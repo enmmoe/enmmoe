@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Check, Ban } from 'lucide-react';
-import { TikTokBackButton } from './TikTokBackButton';
+import { BackButton } from './BackButton';
 import { triggerHaptic } from '../utils/telegram';
 import { useLanguage } from '../utils/i18n';
 
@@ -259,7 +259,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
       >
         <header
           id="bubble-style-top-bar"
-          className={`relative z-50 flex items-center justify-between px-4 sm:px-5 py-3 shrink-0 min-h-[56px] transition-colors ${
+          className={`relative z-50 flex items-center justify-between px-4 py-3 shrink-0 min-h-[56px] transition-colors ${
             isLight
               ? 'bg-[#FFFFFF] text-[#000000]'
               : 'bg-[#000000] text-[#FFFFFF]'
@@ -268,12 +268,11 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
             paddingTop: 'max(12px, env(safe-area-inset-top, 12px))',
           }}
         >
-          <div className="w-20 min-w-[70px] flex justify-start items-center">
-            <TikTokBackButton
+          <div className="min-w-[56px] shrink-0 flex justify-start items-center">
+            <BackButton
               id="bubble-style-cancel-btn"
               onClick={handleCancel}
               isLight={isLight}
-              className="-ml-2"
               ariaLabel={t('back', 'Back')}
               title={t('back', 'Back')}
             />
@@ -288,12 +287,12 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
             {t('bubble_style', 'Bubble Style')}
           </h1>
 
-          <div className="w-20 min-w-[70px] flex justify-end items-center">
+          <div className="min-w-[56px] shrink-0 flex justify-end items-center">
             <button
               id="bubble-style-save-btn"
               type="button"
               onClick={handleSave}
-              className={`text-[17px] font-semibold tracking-normal cursor-pointer py-1.5 px-1 text-[#007AFF] transition-opacity ${
+              className={`text-[16px] font-semibold tracking-normal cursor-pointer py-1.5 px-1 text-[#007AFF] transition-opacity ${
                 hasChanged ? 'opacity-100' : 'opacity-85 hover:opacity-100'
               }`}
             >

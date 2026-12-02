@@ -34,6 +34,10 @@ export interface UserProfileModalProps {
   onToggleSubscribe?: (webtoonId: string) => void;
   likedWebtoons?: Record<string, boolean>;
   onToggleLikeWebtoon?: (webtoonId: string) => void;
+  onUpdateUser?: (updatedFields: Partial<User>) => void;
+  onToggleBlockUser?: (targetUserId: string, block: boolean) => void;
+  onOpenReportModal?: (targetId: string) => void;
+  onReportAccount?: (targetUserId: string, reason: string) => void;
   isLight?: boolean;
 }
 
@@ -59,6 +63,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onToggleSubscribe,
   likedWebtoons,
   onToggleLikeWebtoon,
+  onUpdateUser,
+  onToggleBlockUser,
+  onOpenReportModal,
+  onReportAccount,
 }) => {
   if (!isOpen || !user) return null;
 
@@ -72,7 +80,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         animate={{ x: 0, opacity: 1 }}
         exit={{ x: '100%', opacity: 0.9 }}
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="fixed inset-0 z-50 overflow-y-auto bg-white dark:bg-black text-black dark:text-white"
+        className="fixed inset-0 z-50 overflow-y-auto overflow-x-hidden bg-white dark:bg-black text-black dark:text-white"
       >
         <div className="max-w-3xl mx-auto min-h-full">
           <ProfileView
@@ -97,6 +105,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             onToggleSubscribe={onToggleSubscribe}
             likedWebtoons={likedWebtoons}
             onToggleLikeWebtoon={onToggleLikeWebtoon}
+            onUpdateUser={onUpdateUser}
+            onToggleBlockUser={onToggleBlockUser}
+            onOpenReportModal={onOpenReportModal}
+            onReportAccount={onReportAccount}
           />
         </div>
       </motion.div>

@@ -16,6 +16,8 @@ import {
 } from '../data/webtoonData';
 import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
 import { WebtoonReaderModal } from './WebtoonReaderModal';
+import { BackButton } from './BackButton';
+import { useBackLayer } from '../navigation/NavigationContext';
 import { safeStorage } from '../utils/storage';
 import { isWebtoonLiked, isWebtoonSubscribed } from '../utils/webtoonInteractions';
 import {
@@ -44,6 +46,7 @@ interface DiscoverViewProps {
   likedWebtoons?: Record<string, boolean>;
   onToggleLike?: (webtoonId: string) => void;
   externalSearchTrigger?: { query: string; nonce: number } | null;
+  onBackFromExternalTag?: () => void;
 }
 
 type CategoryTab = 'all' | 'trending' | 'creators' | 'genres';
@@ -69,13 +72,19 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   likedWebtoons,
   onToggleLike,
   externalSearchTrigger,
+  onBackFromExternalTag,
 }) => {
   const { language, t } = useLanguage();
+  const rootRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [activeCategory, setActiveCategory] = useState<CategoryTab>('all');
   const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
+  const [isCreatorsSubpage, setIsCreatorsSubpage] = useState(false);
+  const [cameFromExternalTag, setCameFromExternalTag] = useState(false);
+  const prevCategoryBeforeSubpageRef = useRef<CategoryTab>('all');
+  const savedRootScrollRef = useRef<number>(0);
   const [isFiltering, setIsFiltering] = useState(false);
 
   const [recentSearches, setRecentSearches] = useState<string[]>(() =>
@@ -86,6 +95,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     webtoon: WebtoonItem;
     episode: number;
   } | null>(null);
+
+  useBackLayer(
+    Boolean(activeReadingWebtoon),
+    () => setActiveReadingWebtoon(null),
+    'discover-inline-reader'
+  );
 
   useEffect(() => {
     safeStorage.setJSON(RECENT_SEARCHES_KEY, recentSearches);
@@ -101,9 +116,68 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     if (externalSearchTrigger?.query) {
       setActiveCategory('all');
       setSelectedGenre(null);
+      setIsCreatorsSubpage(false);
+      setCameFromExternalTag(true);
       setSearchQuery(externalSearchTrigger.query);
     }
   }, [externalSearchTrigger?.nonce, externalSearchTrigger?.query]);
+
+  const getScrollParent = (): HTMLElement | null => {
+    let el: HTMLElement | null = rootRef.current?.parentElement || null;
+    while (el) {
+      const style = window.getComputedStyle(el);
+      if (style.overflowY === 'auto' || style.overflowY === 'scroll') return el;
+      el = el.parentElement;
+    }
+    return null;
+  };
+
+  const captureScrollBeforeSubpage = () => {
+    const scroller = getScrollParent();
+    if (scroller) {
+      savedRootScrollRef.current = scroller.scrollTop;
+    }
+  };
+
+  const isInSearchSubpage = Boolean(
+    searchQuery.trim() || selectedGenre !== null || isCreatorsSubpage
+  );
+
+  const handleDiscoverBack = () => {
+    if (cameFromExternalTag && onBackFromExternalTag) {
+      setCameFromExternalTag(false);
+      setSearchQuery('');
+      setSelectedGenre(null);
+      setIsCreatorsSubpage(false);
+      setIsSearchFocused(false);
+      searchInputRef.current?.blur();
+      onBackFromExternalTag();
+      return;
+    }
+
+    setCameFromExternalTag(false);
+    setSearchQuery('');
+    setSelectedGenre(null);
+    if (isCreatorsSubpage) {
+      setIsCreatorsSubpage(false);
+      setActiveCategory(prevCategoryBeforeSubpageRef.current);
+    }
+    setIsSearchFocused(false);
+    searchInputRef.current?.blur();
+
+    requestAnimationFrame(() => {
+      const scroller = getScrollParent();
+      if (scroller) {
+        scroller.scrollTop = savedRootScrollRef.current;
+      }
+    });
+  };
+
+  useBackLayer(
+    isInSearchSubpage && !cameFromExternalTag,
+    handleDiscoverBack,
+    'discover-search-subpage'
+  );
 
   const categories: { id: CategoryTab; label: string }[] = [
     { id: 'all', label: t('all_notifs', 'All') },
@@ -186,13 +260,32 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
   return (
     <div
+      ref={rootRef}
       id="ios-search-screen"
       className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-8 select-none"
     >
-      {/* Sticky iOS Large Title + Search Bar */}
+      {/* Sticky Top Navigation / Large Title + Search Bar */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
-        <div className="px-4 pt-2 pb-3 space-y-3">
-          {!isSearchFocused && !searchQuery && (
+        {isInSearchSubpage && (
+          <div className="h-12 px-4 flex items-center justify-between gap-2">
+            <div className="min-w-[48px] shrink-0 flex items-center justify-start">
+              <BackButton id="discover-back-btn" onClick={handleDiscoverBack} />
+            </div>
+
+            <h1 className="text-[17px] font-semibold tracking-tight truncate text-center">
+              {selectedGenre
+                ? selectedGenre
+                : isCreatorsSubpage && !searchQuery.trim()
+                ? t('people', 'Creators')
+                : t('search_results', 'Search Results')}
+            </h1>
+
+            <div className="min-w-[48px] shrink-0" />
+          </div>
+        )}
+
+        <div className={`px-4 ${isInSearchSubpage ? 'pt-0.5' : 'pt-2'} pb-3 space-y-3`}>
+          {!isInSearchSubpage && !isSearchFocused && !searchQuery && (
             <div className="flex items-center justify-between gap-3">
               <h1 className="text-[34px] font-bold tracking-tight leading-none text-black dark:text-white">
                 {t('search', 'Search')}
@@ -203,9 +296,18 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           <SearchBar
             ref={searchInputRef}
             value={searchQuery}
-            onChange={setSearchQuery}
+            onChange={(val) => {
+              if (!searchQuery.trim() && val.trim()) {
+                captureScrollBeforeSubpage();
+              }
+              if (!val.trim()) {
+                setCameFromExternalTag(false);
+              }
+              setSearchQuery(val);
+            }}
             onFocusChange={setIsSearchFocused}
             onCancel={() => {
+              setCameFromExternalTag(false);
               setSearchQuery('');
               setIsSearchFocused(false);
               searchInputRef.current?.blur();
@@ -225,6 +327,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   type="button"
                   onClick={() => {
                     setActiveCategory(cat.id);
+                    if (cat.id !== 'creators') setIsCreatorsSubpage(false);
                     if (cat.id !== 'genres') setSelectedGenre(null);
                   }}
                   className={`relative py-1.5 text-[13px] font-semibold rounded-lg transition-colors cursor-pointer z-10 ${
@@ -266,7 +369,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   <button
                     key={g}
                     type="button"
-                    onClick={() => setSelectedGenre(isSelected ? null : g)}
+                    onClick={() => {
+                      if (!isSelected) captureScrollBeforeSubpage();
+                      setSelectedGenre(isSelected ? null : g);
+                    }}
                     className={`px-3 py-1.5 rounded-full text-[13px] font-medium shrink-0 cursor-pointer transition-colors ${
                       isSelected
                         ? 'bg-[#007AFF] text-white'
@@ -309,7 +415,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     >
                       <button
                         type="button"
-                        onClick={() => setSearchQuery(term)}
+                        onClick={() => {
+                          captureScrollBeforeSubpage();
+                          setSearchQuery(term);
+                        }}
                         className="flex-1 flex items-center gap-2.5 text-left text-[16px] text-black dark:text-white cursor-pointer"
                       >
                         <Clock className="w-4 h-4 text-[#8E8E93] shrink-0" />
@@ -343,6 +452,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     key={s}
                     type="button"
                     onClick={() => {
+                      captureScrollBeforeSubpage();
                       saveSearchTerm(s);
                       setSearchQuery(s);
                     }}
@@ -372,8 +482,14 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     </h2>
                     {activeCategory !== 'creators' && creators.length > 3 && !searchQuery && (
                       <button
+                        id="discover-see-all-creators-btn"
                         type="button"
-                        onClick={() => setActiveCategory('creators')}
+                        onClick={() => {
+                          captureScrollBeforeSubpage();
+                          prevCategoryBeforeSubpageRef.current = activeCategory;
+                          setIsCreatorsSubpage(true);
+                          setActiveCategory('creators');
+                        }}
                         className="text-[14px] font-medium text-[#007AFF] cursor-pointer"
                       >
                         See All

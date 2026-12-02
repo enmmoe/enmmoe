@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronLeft, Check, Search } from 'lucide-react';
+import { Check, Search } from 'lucide-react';
+import { BackButton } from './BackButton';
 import {
   useLanguage,
   SUPPORTED_LANGUAGES,
@@ -89,23 +90,16 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
       className="min-h-full w-full flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
     >
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe">
-        <div className="max-w-2xl mx-auto h-12 px-2 flex items-center justify-between">
-          <button
-            id="btn-language-back"
-            type="button"
-            onClick={onBack}
-            className="min-w-[44px] min-h-[44px] inline-flex items-center gap-0.5 px-2 text-[#007AFF] hover:opacity-70 transition-opacity cursor-pointer ios-press"
-            aria-label={t('back', 'Back')}
-          >
-            <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
-            <span className="text-[17px]">{t('back', 'Back')}</span>
-          </button>
+        <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
+          <div className="min-w-[48px] shrink-0 flex items-center justify-start">
+            <BackButton id="btn-language-back" onClick={onBack} />
+          </div>
 
-          <h1 className="text-[17px] font-semibold tracking-tight">
+          <h1 className="text-[17px] font-semibold tracking-tight truncate text-center">
             {t('settings_language', 'Language')}
           </h1>
 
-          <div className="w-[72px]" />
+          <div className="min-w-[48px] shrink-0" />
         </div>
 
         <div className="max-w-2xl mx-auto px-4 pb-3 pt-1">

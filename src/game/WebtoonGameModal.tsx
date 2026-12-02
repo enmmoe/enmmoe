@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Camera,
-  ChevronLeft,
   Compass,
   Heart,
   ShoppingBag,
@@ -41,6 +40,7 @@ import { LocationSceneView } from './components/LocationSceneView';
 import { PhotoStudioView } from './components/PhotoStudioView';
 import { RelationshipsAndMenuView } from './components/RelationshipsAndMenuViews';
 import { WorldWalkerView } from './components/WorldWalkerView';
+import { BackButton } from '../components/BackButton';
 import { useToast } from '../components/ui';
 
 export type WebtoonGameMode = 'explore' | 'creator' | 'studio';
@@ -299,15 +299,8 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
       className="fixed inset-0 z-[70] bg-[#FFFDFB] dark:bg-[#121216] text-[#2F242D] dark:text-white flex flex-col overflow-hidden select-none"
     >
       {/* Top Game HUD */}
-      <header className="shrink-0 pt-safe bg-white/95 dark:bg-[#16151D]/95 border-b border-black/8 dark:border-white/10 px-3.5 py-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-[38px] px-2.5 rounded-full bg-[#F4EFF6] dark:bg-[#242230] text-[13px] font-semibold inline-flex items-center gap-1 cursor-pointer ios-press"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          <span>enmmoe</span>
-        </button>
+      <header className="shrink-0 pt-safe bg-white/95 dark:bg-[#16151D]/95 border-b border-black/8 dark:border-white/10 px-4 py-1.5 flex items-center justify-between gap-2">
+        <BackButton id="game-modal-back-btn" onClick={onClose} />
 
         {/* Day & Time Status */}
         <div className="inline-flex items-center gap-1.5 text-[12px] font-bold">

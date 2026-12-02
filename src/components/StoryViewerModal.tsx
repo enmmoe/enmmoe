@@ -36,6 +36,7 @@ import {
 } from '../utils/storyMedia';
 import { useLanguage } from '../utils/i18n';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
+import { BackButton } from './BackButton';
 import { Avatar, BottomSheet, Button, Dialog, VerifiedBadge, useToast } from './ui';
 
 export interface StoryViewerModalProps {
@@ -770,7 +771,16 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2.5">
+            <BackButton
+              id="story-back-btn"
+              tone="overlay"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
+            />
+
             <button
               type="button"
               onClick={(e) => {
@@ -785,14 +795,14 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   isVerified: currentStory.authorVerified,
                 });
               }}
-              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer ios-press"
+              className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer ios-press"
             >
               <Avatar
                 src={currentGroup.authorAvatar}
                 name={currentGroup.authorName}
                 size="sm"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[14px] font-semibold text-white truncate">
                     {currentGroup.authorName}
@@ -837,16 +847,6 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-9 h-9 rounded-full bg-black/45 text-white flex items-center justify-center cursor-pointer"
               >
                 <MoreHorizontal className="w-5 h-5" />
-              </button>
-
-              <button
-                id="close-story-btn"
-                type="button"
-                onClick={onClose}
-                aria-label={t('close_story', 'Close story')}
-                className="w-9 h-9 rounded-full bg-black/45 text-white flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-5 h-5" />
               </button>
             </div>
           </div>

@@ -2,20 +2,27 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   AlertCircle,
+  Ban,
   BookOpen,
   Bookmark,
   CheckCircle2,
-  ChevronLeft,
   ChevronRight,
   Clock,
   ExternalLink,
+  Flag,
   Heart,
+  Info,
+  Link2,
   Lock,
-  Menu,
   MessageCircle,
   Repeat2,
   ShieldBan,
+  Star,
+  UserMinus,
+  UserPlus,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   AchievementItem,
@@ -48,6 +55,9 @@ import {
   loadLikedWebtoons,
 } from '../utils/webtoonInteractions';
 import { EmojiText } from './AppleEmoji';
+import { BackButton } from './BackButton';
+import { HamburgerButton } from './HamburgerButton';
+import { useBackLayer, useOptionalNavigation } from '../navigation/NavigationContext';
 import { SettingsView } from './SettingsView';
 import {
   BadgesExplanationModal,
@@ -56,6 +66,7 @@ import {
 } from './Badges';
 import { AchievementShowcaseModal } from './AchievementShowcaseModal';
 import { ProfilePrivacyModal } from './ProfilePrivacyModal';
+import { ReportModal } from './ReportModal';
 import { UserProfileModal } from './UserProfileModal';
 import { HighlightEditorModal, StoryArchiveModal } from './StoryHighlightsModal';
 import { WebtoonReaderModal, getAllReadingProgress } from './WebtoonReaderModal';
@@ -64,6 +75,7 @@ import {
   BookCover,
   BottomSheet,
   Button,
+  Dialog,
   EmptyState,
   ProgressBar,
   SmartImage,
@@ -95,7 +107,9 @@ export interface ProfileViewProps {
   onToggleFollow?: (authorId: string) => void;
   onSendMessage?: (authorId: string) => void;
   onVotePoll?: (postId: string, optionId: string) => void;
-  onOpenReportModal?: (postId: string) => void;
+  onOpenReportModal?: (targetId: string) => void;
+  onReportAccount?: (targetUserId: string, reason: string) => void;
+  onToggleBlockUser?: (targetUserId: string, block: boolean) => void;
   onUpdateUser?: (updatedFields: Partial<User>) => void;
   onBack?: () => void;
   showBackButton?: boolean;
@@ -155,6 +169,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onToggleSave,
   onToggleRepost,
   onVotePoll,
+  onOpenReportModal,
+  onReportAccount,
+  onToggleBlockUser,
   onUpdateUser,
   onToggleFollow,
   onSendMessage,
@@ -202,18 +219,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const isFollowed = isOtherUser
     ? (currentUser.followingIds || []).includes(displayUser.id) || Boolean(isFollowing)
     : false;
+  const cleanUsername = (displayUser.username || '').replace(/^@+/, '').trim() || 'creator';
   const isBlocked = isOtherUser && (currentUser.blockedUserIds || []).includes(displayUser.id);
   const isPrivateLocked = isOtherUser && Boolean(displayUser.isPrivate) && !isFollowed;
   const canViewProfileContent = !isOtherUser || (!isBlocked && !isPrivateLocked);
   const canMessage = !isOtherUser || (!isBlocked && displayUser.allowMessagesFrom !== 'nobody');
-  const showLikesStat =
-    !isOtherUser || (canViewProfileContent && displayUser.isReadingActivityPublic !== false);
 
-  const [activeTab, setActiveTab] = useState<'posts' | 'library' | 'reposts' | 'achievements'>('posts');
-  const [libraryTab, setLibraryTab] = useState<'continue' | 'saved' | 'completed' | 'likes' | null>(null);
+  const nav = useOptionalNavigation();
+  const savedProfileState = nav?.getViewState<{
+    activeTab?: 'posts' | 'library' | 'reposts' | 'achievements';
+    libraryTab?: 'continue' | 'saved' | 'completed' | 'likes' | null;
+  }>(`profile:${displayUser.id}`);
+
+  const [activeTab, setActiveTab] = useState<'posts' | 'library' | 'reposts' | 'achievements'>(
+    () => savedProfileState?.activeTab || 'posts'
+  );
+  const [libraryTab, setLibraryTab] = useState<
+    'continue' | 'saved' | 'completed' | 'likes' | null
+  >(() => savedProfileState?.libraryTab ?? null);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
 
   const [showSettingsPage, setShowSettingsPage] = useState(false);
+  useBackLayer(libraryTab !== null, () => setLibraryTab(null), `profile-lib-${displayUser.id}`);
+  useBackLayer(showSettingsPage, () => setShowSettingsPage(false), `profile-settings-${displayUser.id}`);
+  useBackLayer(Boolean(selectedPostId), () => setSelectedPostId(null), `profile-post-${displayUser.id}`);
   const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
@@ -226,10 +255,89 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     null
   );
   const [inspectUser, setInspectUser] = useState<User | null>(null);
+  const [isOtherProfileMenuOpen, setIsOtherProfileMenuOpen] = useState(false);
+  const [isOtherAccountInfoOpen, setIsOtherAccountInfoOpen] = useState(false);
+  const [isBlockConfirmOpen, setIsBlockConfirmOpen] = useState(false);
+  const [localReportTargetId, setLocalReportTargetId] = useState<string | null>(null);
   const [activeReadingWebtoon, setActiveReadingWebtoon] = useState<{
     webtoon: WebtoonItem;
     episode: number;
   } | null>(null);
+  useBackLayer(
+    isOtherProfileMenuOpen,
+    () => {
+      if (isOtherAccountInfoOpen) {
+        setIsOtherAccountInfoOpen(false);
+      } else {
+        setIsOtherProfileMenuOpen(false);
+      }
+    },
+    `other-profile-menu-${displayUser.id}`
+  );
+  useBackLayer(
+    isBlockConfirmOpen,
+    () => setIsBlockConfirmOpen(false),
+    `other-profile-block-${displayUser.id}`
+  );
+  useBackLayer(
+    Boolean(localReportTargetId),
+    () => setLocalReportTargetId(null),
+    `other-profile-report-${displayUser.id}`
+  );
+  useBackLayer(Boolean(inspectUser), () => setInspectUser(null), `profile-inspect-${displayUser.id}`);
+  useBackLayer(
+    Boolean(activeReadingWebtoon),
+    () => setActiveReadingWebtoon(null),
+    `profile-reader-${displayUser.id}`
+  );
+
+  const isInCloseFriends = (currentUser.closeFriendIds || []).includes(displayUser.id);
+  const isStoryMuted = (currentUser.mutedStoryAuthorIds || []).includes(displayUser.id);
+
+  const handleSetBlockState = (block: boolean) => {
+    if (onToggleBlockUser) {
+      onToggleBlockUser(displayUser.id, block);
+    } else {
+      const prevBlocked = currentUser.blockedUserIds || [];
+      const nextBlocked = block
+        ? Array.from(new Set([...prevBlocked, displayUser.id]))
+        : prevBlocked.filter((id) => id !== displayUser.id);
+      onUpdateUser?.({ blockedUserIds: nextBlocked });
+    }
+    showToast(
+      block
+        ? `${t('blocked', 'Blocked')} @${cleanUsername}`
+        : `${t('unblocked', 'Unblocked')} @${cleanUsername}`,
+      { type: block ? 'info' : 'success' }
+    );
+  };
+
+  const handleCopyProfileLink = async () => {
+    const profileUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/profile/${displayUser.id}`
+        : `https://enmmoe.app/profile/${displayUser.id}`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(profileUrl);
+      } else if (typeof document !== 'undefined') {
+        const ta = document.createElement('textarea');
+        ta.value = profileUrl;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      showToast(t('profile_link_copied', 'Profile link copied'), { type: 'success' });
+    } catch {
+      showToast(t('profile_link_copied', 'Profile link copied'), { type: 'success' });
+    }
+    setIsOtherProfileMenuOpen(false);
+    setIsOtherAccountInfoOpen(false);
+  };
   const [progressTick, setProgressTick] = useState(0);
 
   const [selectedStatusIcon, setSelectedStatusIcon] = useState<string>(() => {
@@ -261,8 +369,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, [isActive]);
 
   useEffect(() => {
-    setActiveTab('posts');
-    setLibraryTab(null);
+    const restored = nav?.getViewState<{
+      activeTab?: 'posts' | 'library' | 'reposts' | 'achievements';
+      libraryTab?: 'continue' | 'saved' | 'completed' | 'likes' | null;
+    }>(`profile:${displayUser.id}`);
+    setActiveTab(restored?.activeTab || 'posts');
+    setLibraryTab(restored?.libraryTab ?? null);
     setSelectedPostId(null);
     setFollowSheetMode(null);
     setPinnedAchievementIds(
@@ -276,6 +388,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ]
     );
   }, [displayUser.id, isOtherUser]);
+
+  useEffect(() => {
+    nav?.saveViewState(`profile:${displayUser.id}`, { activeTab, libraryTab });
+  }, [nav, displayUser.id, activeTab, libraryTab]);
 
   // Merge static currently-reading list with live persisted reader progress (strictly scoped to own profile)
   const currentlyReading = useMemo<ReadingStoryItem[]>(() => {
@@ -362,24 +478,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     () => (isOtherUser ? getAuthoredWebtoons(displayUser, ALL_WEBTOONS) : []),
     [isOtherUser, displayUser]
   );
-
-  const isLibraryTabVisible = !isOtherUser
-    ? true
-    : canViewProfileContent &&
-      displayUser.isReadingActivityPublic !== false &&
-      otherAuthoredSeries.length > 0;
-
-  const isAchievementsTabVisible = !isOtherUser
-    ? true
-    : canViewProfileContent && displayUser.isAchievementsPublic !== false;
-
-  useEffect(() => {
-    if (activeTab === 'library' && !isLibraryTabVisible) {
-      setActiveTab('posts');
-    } else if (activeTab === 'achievements' && !isAchievementsTabVisible) {
-      setActiveTab('posts');
-    }
-  }, [activeTab, isLibraryTabVisible, isAchievementsTabVisible]);
 
   const selectedPost = useMemo(
     () => (selectedPostId ? safePosts.find((p) => p.id === selectedPostId) ?? null : null),
@@ -516,91 +614,101 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   return (
     <div
       id="webtoon-profile-root"
-      className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-12 select-none"
+      className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-12 select-none overflow-x-clip"
     >
-      {/* Clean Borderless iOS Top Bar */}
+      {/* Unified Instagram-Style Borderless Top Bar */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
-        <div className="h-12 px-4 flex items-center justify-between gap-2">
-          {isOtherUser || showBackButton ? (
-            <button
-              id="profile-top-back-btn"
-              type="button"
-              onClick={onBack}
-              aria-label={t('back', 'Back')}
-              className="min-w-[44px] min-h-[44px] -ml-2 inline-flex items-center gap-0.5 text-[#007AFF] hover:opacity-70 transition-opacity cursor-pointer ios-press"
-            >
-              <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
-              <span className="text-[17px]">{t('back', 'Back')}</span>
-            </button>
-          ) : (
-            <h1 className="text-[28px] font-bold tracking-tight leading-none">
-              {t('nav_profile', 'Profile')}
-            </h1>
-          )}
+        <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
+          <div className="min-w-[48px] shrink-0 flex items-center justify-start">
+            {(isOtherUser || showBackButton) && (
+              <BackButton id="profile-top-back-btn" onClick={onBack} />
+            )}
+          </div>
 
-          {isOtherUser && (
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[17px] font-semibold truncate">
-                @{displayUser.username}
-              </span>
-              {renderBadge()}
-            </div>
-          )}
-
-          {isOtherUser ? (
-            <div className="w-[64px]" aria-hidden="true" />
-          ) : (
-            <button
-              id="profile-top-more-button"
-              type="button"
-              onClick={() => {
-                if (onOpenSettings) onOpenSettings();
-                else setShowSettingsPage(true);
-              }}
-              aria-label={t('settings_title', 'Settings')}
-              className="min-w-[44px] min-h-[44px] -mr-2 inline-flex items-center justify-center text-black dark:text-white hover:opacity-65 transition-opacity cursor-pointer ios-press"
-            >
-              <Menu className="w-[22px] h-[22px] stroke-[1.85]" />
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div className="max-w-3xl mx-auto">
-        {/* Profile Header */}
-        <section className="px-4 pt-5 pb-5 space-y-4">
-          <div className="flex items-center gap-4">
-            <Avatar
-              src={displayUser.avatar}
-              name={displayUser.name}
-              size="xl"
-              onClick={isOtherUser ? undefined : onOpenEditProfile}
-            />
-
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-[24px] sm:text-[26px] font-bold tracking-tight truncate">
-                  {displayUser.name}
-                </h2>
-                {isOtherUser ? (
-                  <span className="shrink-0">{renderBadge()}</span>
-                ) : (
+          <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1">
+            {!isOtherUser && (
+              <>
+                <h1 className="text-[17px] sm:text-[18px] font-bold tracking-tight truncate leading-tight">
+                  @{cleanUsername}
+                </h1>
+                {renderBadge() && (
                   <button
                     type="button"
                     onClick={() => setShowPremiumModal(true)}
-                    className="shrink-0 cursor-pointer"
+                    className="shrink-0 inline-flex items-center cursor-pointer bg-transparent border-0 p-0"
                     aria-label="Profile badge"
                   >
                     {renderBadge()}
                   </button>
                 )}
+              </>
+            )}
+          </div>
+
+          <div className="min-w-[48px] shrink-0 flex items-center justify-end">
+            {!isOtherUser ? (
+              <HamburgerButton
+                id="profile-top-more-button"
+                ariaLabel={t('settings_title', 'Settings')}
+                onClick={() => {
+                  if (onOpenSettings) onOpenSettings();
+                  else setShowSettingsPage(true);
+                }}
+              />
+            ) : (
+              <HamburgerButton
+                id="other-profile-top-menu-btn"
+                ariaLabel={t('more_options', 'More options')}
+                ariaExpanded={isOtherProfileMenuOpen}
+                ariaHaspopup="menu"
+                onClick={() => {
+                  setIsOtherAccountInfoOpen(false);
+                  setIsOtherProfileMenuOpen(true);
+                }}
+              />
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-3xl mx-auto">
+        {/* Unified Profile Header */}
+        <section className="px-4 pt-4 pb-5 space-y-3.5">
+          <div className="flex items-center gap-3.5 sm:gap-5">
+            <Avatar
+              src={displayUser.avatar}
+              name={displayUser.name}
+              size="xl"
+              onClick={isOtherUser ? undefined : onOpenEditProfile}
+              className="!w-[76px] !h-[76px] min-[400px]:!w-[84px] min-[400px]:!h-[84px] sm:!w-[88px] sm:!h-[88px]"
+            />
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h2 className="text-[19px] sm:text-[22px] font-bold tracking-tight truncate leading-tight">
+                  {displayUser.name}
+                </h2>
+                {renderBadge() && (
+                  isOtherUser ? (
+                    <span className="shrink-0 inline-flex items-center">{renderBadge()}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowPremiumModal(true)}
+                      className="shrink-0 inline-flex items-center cursor-pointer bg-transparent border-0 p-0"
+                      aria-label="Profile badge"
+                    >
+                      {renderBadge()}
+                    </button>
+                  )
+                )}
               </div>
-              <p className="text-[15px] text-[#8E8E93] truncate">
-                @{displayUser.username}
+              <p className="text-[14px] sm:text-[15px] text-[#8E8E93] truncate leading-snug mt-0.5">
+                @{cleanUsername}
               </p>
 
-              {/* Clean Tabular Stats Row (Same Layout for Own & Public Profiles) */}
-              <div className="flex items-center gap-6 mt-3 tabular-nums">
+              {/* Clean Tabular 3-Stat Row (Always Visible & Responsive Across Mobile Widths) */}
+              <div className="flex items-center justify-between gap-2 sm:justify-start sm:gap-8 mt-2.5 tabular-nums">
                 <button
                   id="profile-stat-subscribers-btn"
                   type="button"
@@ -614,12 +722,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     }
                     setFollowSheetMode('followers');
                   }}
-                  className="text-left cursor-pointer ios-press"
+                  className="min-w-0 text-left cursor-pointer ios-press bg-transparent border-0 p-0"
                 >
-                  <span className="text-[18px] font-semibold block leading-tight">
+                  <span className="text-[16px] sm:text-[18px] font-semibold block leading-tight truncate">
                     {formatLocalizedNumber(displayUser.followersCount ?? 0, language)}
                   </span>
-                  <span className="text-[13px] text-[#8E8E93]">
+                  <span className="text-[12px] sm:text-[13px] text-[#8E8E93] block leading-tight truncate mt-0.5">
                     {t('subscribers', 'Subscribers')}
                   </span>
                 </button>
@@ -637,9 +745,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     }
                     setFollowSheetMode('following');
                   }}
-                  className="text-left cursor-pointer ios-press"
+                  className="min-w-0 text-left cursor-pointer ios-press bg-transparent border-0 p-0"
                 >
-                  <span className="text-[18px] font-semibold block leading-tight">
+                  <span className="text-[16px] sm:text-[18px] font-semibold block leading-tight truncate">
                     {formatLocalizedNumber(
                       isOtherUser
                         ? displayUser.followingCount ?? 0
@@ -647,38 +755,38 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       language
                     )}
                   </span>
-                  <span className="text-[13px] text-[#8E8E93]">
+                  <span className="text-[12px] sm:text-[13px] text-[#8E8E93] block leading-tight truncate mt-0.5">
                     {t('subscriptions', 'Subscriptions')}
                   </span>
                 </button>
 
-                {showLikesStat && (
-                  <button
-                    id="profile-stat-likes-btn"
-                    type="button"
-                    onClick={() => {
-                      if (!isOtherUser) {
-                        setActiveTab('library');
-                        setLibraryTab('likes');
-                      }
-                    }}
-                    className={`text-left ${!isOtherUser ? 'cursor-pointer ios-press' : 'cursor-default'}`}
-                  >
-                    <span className="text-[18px] font-semibold block leading-tight">
-                      {formatLocalizedNumber(totalLikesCount, language)}
-                    </span>
-                    <span className="text-[13px] text-[#8E8E93]">
-                      {t('profile_stat_likes', 'Likes')}
-                    </span>
-                  </button>
-                )}
+                <button
+                  id="profile-stat-likes-btn"
+                  type="button"
+                  onClick={() => {
+                    if (!isOtherUser) {
+                      setActiveTab('library');
+                      setLibraryTab('likes');
+                    }
+                  }}
+                  className={`min-w-0 text-left bg-transparent border-0 p-0 ${
+                    !isOtherUser ? 'cursor-pointer ios-press' : 'cursor-default'
+                  }`}
+                >
+                  <span className="text-[16px] sm:text-[18px] font-semibold block leading-tight truncate">
+                    {formatLocalizedNumber(totalLikesCount, language)}
+                  </span>
+                  <span className="text-[12px] sm:text-[13px] text-[#8E8E93] block leading-tight truncate mt-0.5">
+                    {t('profile_stat_likes', 'Likes')}
+                  </span>
+                </button>
               </div>
             </div>
           </div>
 
           {/* Bio */}
           {displayUser.bio && (
-            <p className="text-[15px] text-black/85 dark:text-white/85 leading-relaxed">
+            <p className="text-[14.5px] sm:text-[15px] text-black/85 dark:text-white/85 leading-relaxed break-words">
               <EmojiText text={displayUser.bio} />
             </p>
           )}
@@ -709,6 +817,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   id="profile-btn-follow"
                   variant={isFollowed ? 'secondary' : 'primary'}
                   size="md"
+                  className="min-w-0"
                   aria-label={
                     isFollowed
                       ? t('unsubscribe', 'Unsubscribe')
@@ -729,6 +838,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   id="profile-btn-message"
                   variant="secondary"
                   size="md"
+                  className="min-w-0"
                   disabled={!canMessage}
                   title={
                     !canMessage
@@ -753,6 +863,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 id="profile-btn-edit-profile"
                 variant="secondary"
                 size="md"
+                className="min-w-0"
                 onClick={onOpenEditProfile}
               >
                 {t('edit_profile', 'Edit Profile')}
@@ -761,6 +872,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 id="profile-btn-premium"
                 variant="primary"
                 size="md"
+                className="min-w-0"
                 onClick={() => setShowPremiumModal(true)}
               >
                 Premium
@@ -769,548 +881,55 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
         </section>
 
-        {/* OTHER USER PROFILE BODY (Reuses Exact Own-Profile Borderless Tab Architecture + Privacy Gates) */}
-        {isOtherUser ? (
-          isBlocked ? (
-            <div id="profile-blocked-notice" className="px-4 pt-6">
-              <EmptyState
-                icon={<ShieldBan className="w-6 h-6" />}
-                title={`@${displayUser.username} is blocked`}
-                description="You won't see posts or messages from this account while it's blocked."
-              />
-            </div>
-          ) : isPrivateLocked ? (
-            <div id="profile-private-notice" className="px-4 pt-6">
-              <EmptyState
-                icon={<Lock className="w-6 h-6" />}
-                title="This Account is Private"
-                description={`Subscribe to @${displayUser.username} to see their posts and public activity.`}
-              />
-            </div>
-          ) : (
-            <>
-              <div className="px-4 pt-1 pb-2 sticky top-[48px] z-20 bg-white/95 dark:bg-black/95 backdrop-blur-xl">
-                <div
-                  role="tablist"
-                  aria-label="Profile sections"
-                  className="flex items-center justify-between gap-3 sm:gap-6 overflow-x-auto no-scrollbar"
-                >
-                  {(
-                    [
-                      { id: 'posts' as const, label: t('posts', 'Posts'), visible: true },
-                      {
-                        id: 'library' as const,
-                        label: t('library', 'Library'),
-                        visible: isLibraryTabVisible,
-                      },
-                      { id: 'reposts' as const, label: t('reposts_tab', 'Reposts'), visible: true },
-                      {
-                        id: 'achievements' as const,
-                        label: t('achievements', 'Achievements'),
-                        visible: isAchievementsTabVisible,
-                      },
-                    ] as const
-                  )
-                    .filter((tab) => tab.visible)
-                    .map((tab) => {
-                      const tabActive = activeTab === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          id={`other-profile-tab-${tab.id}`}
-                          type="button"
-                          role="tab"
-                          aria-selected={tabActive}
-                          onClick={() => setActiveTab(tab.id)}
-                          className={`relative px-0 pt-0 pb-2 text-[15px] sm:text-[16px] font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer bg-transparent border-0 ${
-                            tabActive
-                              ? 'text-black dark:text-white'
-                              : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
-                          }`}
-                        >
-                          <span>{tab.label}</span>
-                          {tabActive && (
-                            <span
-                              aria-hidden="true"
-                              className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-black dark:bg-white"
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
-
-              {activeTab === 'posts' ? (
-                <div id="profile-posts-section" className="px-4 pt-1">
-                  {userPosts.length === 0 ? (
-                    <EmptyState
-                      icon={<BookOpen className="w-6 h-6" />}
-                      title={t('no_posts_yet', 'No posts yet')}
-                      description={`Posts shared by ${displayUser.name} will appear here.`}
-                    />
-                  ) : (
-                    <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-                      {userPosts.map((post) => {
-                        const isLiked = Boolean(post.userReaction);
-                        const mediaList = Array.isArray(post.mediaUrls) ? post.mediaUrls : [];
-                        return (
-                          <article
-                            key={post.id}
-                            id={`profile-post-item-${post.id}`}
-                            onClick={() => setSelectedPostId(post.id)}
-                            className="py-4 space-y-2.5 cursor-pointer"
-                          >
-                            <div className="flex items-center gap-2.5">
-                              <Avatar
-                                src={post.authorAvatar || displayUser.avatar}
-                                name={post.authorName || displayUser.name}
-                                size="sm"
-                              />
-                              <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                                <span className="text-[14px] font-semibold text-black dark:text-white truncate">
-                                  {post.authorName || displayUser.name}
-                                </span>
-                                {(post.authorVerified || displayUser.isVerified) && (
-                                  <VerifiedBadge size={13} />
-                                )}
-                                <span className="text-[13px] text-[#8E8E93] truncate">
-                                  @{post.authorUsername || displayUser.username}
-                                </span>
-                                <span className="text-[13px] text-[#8E8E93]">
-                                  · {formatRelativePostTime(post.createdAt)}
-                                </span>
-                              </div>
-                            </div>
-
-                            {post.content && (
-                              <p className="text-[15px] leading-[1.45] text-black/90 dark:text-white/90 break-words">
-                                <EmojiText text={post.content} />
-                              </p>
-                            )}
-
-                            {mediaList.length > 0 && (
-                              <div
-                                className={`grid gap-1.5 ${
-                                  mediaList.length > 1 ? 'grid-cols-2' : 'grid-cols-1'
-                                }`}
-                              >
-                                {mediaList.slice(0, 2).map((url, mIdx) => (
-                                  <div
-                                    key={mIdx}
-                                    className="rounded-2xl overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E]"
-                                  >
-                                    <SmartImage
-                                      src={url}
-                                      alt={post.authorName || displayUser.name}
-                                      aspectClassName={
-                                        mediaList.length > 1
-                                          ? 'aspect-square w-full'
-                                          : 'aspect-[16/10] w-full'
-                                      }
-                                    />
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            {post.linkPreview && (
-                              <a
-                                href={post.linkPreview.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="block rounded-2xl overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E] transition-opacity hover:opacity-90"
-                              >
-                                {post.linkPreview.image && (
-                                  <SmartImage
-                                    src={post.linkPreview.image}
-                                    alt={post.linkPreview.title}
-                                    aspectClassName="aspect-[16/9] w-full"
-                                  />
-                                )}
-                                <div className="p-3 space-y-0.5">
-                                  <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
-                                    <span>{post.linkPreview.siteName || 'enmmoe'}</span>
-                                    <ExternalLink className="w-3 h-3" />
-                                  </p>
-                                  <p className="text-[15px] font-semibold text-black dark:text-white line-clamp-1">
-                                    {post.linkPreview.title}
-                                  </p>
-                                </div>
-                              </a>
-                            )}
-
-                            {post.poll && (
-                              <div className="space-y-1.5 pt-0.5">
-                                <p className="text-[14px] font-semibold">{post.poll.question}</p>
-                                <div className="space-y-1.5">
-                                  {post.poll.options.map((opt) => {
-                                    const voted = post.poll?.userVotedOptionId === opt.id;
-                                    const pct = post.poll?.totalVotes
-                                      ? Math.round((opt.votes / post.poll.totalVotes) * 100)
-                                      : 0;
-                                    return (
-                                      <button
-                                        key={opt.id}
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          onVotePoll?.(post.id, opt.id);
-                                        }}
-                                        className={`w-full px-3.5 py-2 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
-                                          voted
-                                            ? 'bg-[#007AFF]/12 text-[#007AFF] font-semibold'
-                                            : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
-                                        }`}
-                                      >
-                                        <span className="truncate">{opt.text}</span>
-                                        <span className="tabular-nums text-[#8E8E93] ml-2">
-                                          {pct}%
-                                        </span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="flex items-center justify-between pt-0.5 -ml-1.5 text-[13px] text-[#8E8E93]">
-                              <div className="flex items-center gap-5">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onReactPost?.(post.id, 'love');
-                                  }}
-                                  aria-label="Like post"
-                                  className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
-                                    isLiked ? 'text-[#007AFF] font-semibold' : ''
-                                  }`}
-                                >
-                                  <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
-                                  <span className="tabular-nums">{post.likesCount}</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onOpenComments?.(post.id);
-                                  }}
-                                  aria-label="Comments"
-                                  className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
-                                >
-                                  <MessageCircle className="w-4 h-4" />
-                                  <span className="tabular-nums">{post.commentsCount}</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onToggleRepost?.(post.id);
-                                  }}
-                                  aria-label="Repost"
-                                  className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
-                                    post.isReposted ? 'text-[#007AFF] font-semibold' : ''
-                                  }`}
-                                >
-                                  <Repeat2 className="w-4 h-4" />
-                                  <span className="tabular-nums">{post.sharesCount}</span>
-                                </button>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onToggleSave?.(post.id);
-                                }}
-                                aria-label={post.isSaved ? 'Remove bookmark' : 'Save post'}
-                                className={`min-w-[34px] min-h-[34px] flex items-center justify-center cursor-pointer ios-press ${
-                                  post.isSaved ? 'text-[#007AFF]' : 'text-[#8E8E93]'
-                                }`}
-                              >
-                                <Bookmark
-                                  className={`w-4 h-4 ${post.isSaved ? 'fill-current' : ''}`}
-                                />
-                              </button>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              ) : activeTab === 'library' && isLibraryTabVisible ? (
-                <div id="profile-library-section" className="px-4 pt-2 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[18px] font-semibold tracking-tight text-black dark:text-white">
-                      Published Series
-                    </h3>
-                    <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
-                      {otherAuthoredSeries.length === 1
-                        ? '1 series'
-                        : `${otherAuthoredSeries.length} series`}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3.5 gap-y-5">
-                    {otherAuthoredSeries.map((series) => (
-                      <BookCover
-                        key={series.id}
-                        title={series.title}
-                        subtitle={`${series.genre} · ${series.totalEpisodes} Eps`}
-                        coverImage={series.coverImage}
-                        onClick={() => handleOpenReader(series.id, 1)}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ) : activeTab === 'reposts' ? (
-                <div id="profile-reposts-section" className="px-4 pt-1">
-                  {repostedPosts.length === 0 ? (
-                    <EmptyState
-                      icon={<Repeat2 className="w-6 h-6" />}
-                      title="No reposts yet"
-                      description={`Posts reposted by ${displayUser.name} will appear here.`}
-                    />
-                  ) : (
-                    <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-                      {repostedPosts.map((post) => {
-                        const isLiked = Boolean(post.userReaction);
-                        const mediaList = Array.isArray(post.mediaUrls) ? post.mediaUrls : [];
-                        return (
-                          <article
-                            key={post.id}
-                            id={`profile-repost-item-${post.id}`}
-                            onClick={() => setSelectedPostId(post.id)}
-                            className="py-4 space-y-2.5 cursor-pointer"
-                          >
-                            <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#8E8E93]">
-                              <Repeat2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{displayUser.name} reposted</span>
-                            </div>
-
-                            <div className="flex items-center gap-2.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenUserProfile?.({
-                                    id: post.authorId,
-                                    name: post.authorName,
-                                    username: post.authorUsername,
-                                    avatar: post.authorAvatar,
-                                    isVerified: post.authorVerified,
-                                  });
-                                }}
-                                aria-label={post.authorName}
-                                className="shrink-0 cursor-pointer bg-transparent border-0 p-0"
-                              >
-                                <Avatar src={post.authorAvatar} name={post.authorName} size="sm" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenUserProfile?.({
-                                    id: post.authorId,
-                                    name: post.authorName,
-                                    username: post.authorUsername,
-                                    avatar: post.authorAvatar,
-                                    isVerified: post.authorVerified,
-                                  });
-                                }}
-                                className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left cursor-pointer bg-transparent border-0 p-0"
-                              >
-                                <span className="text-[14px] font-semibold text-black dark:text-white truncate">
-                                  {post.authorName}
-                                </span>
-                                {post.authorVerified && <VerifiedBadge size={13} />}
-                                <span className="text-[13px] text-[#8E8E93] truncate">
-                                  @{post.authorUsername}
-                                </span>
-                                <span className="text-[13px] text-[#8E8E93]">
-                                  · {formatRelativePostTime(post.createdAt)}
-                                </span>
-                              </button>
-                            </div>
-
-                            {post.content && (
-                              <p className="text-[15px] leading-[1.45] text-black/90 dark:text-white/90 break-words">
-                                <EmojiText text={post.content} />
-                              </p>
-                            )}
-
-                            {mediaList.length > 0 && (
-                              <div
-                                className={`grid gap-1.5 ${
-                                  mediaList.length > 1 ? 'grid-cols-2' : 'grid-cols-1'
-                                }`}
-                              >
-                                {mediaList.slice(0, 2).map((url, mIdx) => (
-                                  <div
-                                    key={mIdx}
-                                    className="rounded-2xl overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E]"
-                                  >
-                                    <SmartImage
-                                      src={url}
-                                      alt={post.authorName}
-                                      aspectClassName={
-                                        mediaList.length > 1
-                                          ? 'aspect-square w-full'
-                                          : 'aspect-[16/10] w-full'
-                                      }
-                                    />
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="flex items-center justify-between pt-0.5 -ml-1.5 text-[13px] text-[#8E8E93]">
-                              <div className="flex items-center gap-5">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onReactPost?.(post.id, 'love');
-                                  }}
-                                  aria-label="Like post"
-                                  className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
-                                    isLiked ? 'text-[#007AFF] font-semibold' : ''
-                                  }`}
-                                >
-                                  <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
-                                  <span className="tabular-nums">{post.likesCount}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onOpenComments?.(post.id);
-                                  }}
-                                  aria-label="Comments"
-                                  className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
-                                >
-                                  <MessageCircle className="w-4 h-4" />
-                                  <span className="tabular-nums">{post.commentsCount}</span>
-                                </button>
-                              </div>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                /* Public Achievements Tab (Scoped Strictly to Target User) */
-                <div id="profile-achievements-section" className="px-4 pt-3 space-y-5">
-                  {publicShowcasedBadges.length === 0 && !displayUser.achievementsCount ? (
-                    <EmptyState
-                      icon={<BookOpen className="w-6 h-6" />}
-                      title="No public achievements yet"
-                      description={`Badges showcased by ${displayUser.name} will appear here.`}
-                    />
-                  ) : (
-                    <>
-                      {typeof displayUser.achievementsCount === 'number' &&
-                        displayUser.achievementsCount > 0 && (
-                          <div className="space-y-2">
-                            <div className="flex items-baseline justify-between">
-                              <h3 className="text-[18px] font-semibold">Progress</h3>
-                              <span className="text-[14px] font-semibold text-[#007AFF] tabular-nums">
-                                {displayUser.achievementsCount} unlocked
-                              </span>
-                            </div>
-                            <ProgressBar
-                              value={displayUser.achievementsCount}
-                              max={57}
-                              heightClass="h-1.5"
-                            />
-                          </div>
-                        )}
-
-                      {publicShowcasedBadges.length > 0 && (
-                        <div className="space-y-2">
-                          <h3 className="text-[18px] font-semibold">Showcased Badges</h3>
-                          <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-                            {publicShowcasedBadges.map((ach) => (
-                              <div key={ach.id} className="py-3 flex items-center gap-3.5">
-                                <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] overflow-hidden shrink-0 flex items-center justify-center p-1.5">
-                                  {ach.imageUrl ? (
-                                    <SmartImage
-                                      src={ach.imageUrl}
-                                      alt={ach.name}
-                                      aspectClassName="w-full h-full"
-                                      className="object-contain"
-                                    />
-                                  ) : (
-                                    <span className="text-xl">{ach.icon}</span>
-                                  )}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-[15px] font-semibold truncate text-black dark:text-white">
-                                    {ach.name}
-                                  </p>
-                                  <p className="text-[13px] text-[#8E8E93] truncate">
-                                    {ach.shortDescription}
-                                  </p>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {displayUser.joinDate && (
-                        <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
-                          <div className="py-3 flex items-center justify-between">
-                            <span className="text-[#8E8E93]">Joined</span>
-                            <span className="font-medium">{displayUser.joinDate}</span>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </>
-          )
+        {/* UNIFIED PROFILE BODY (Same 4-Section Navigation & Layout for Own & Public Profiles) */}
+        {isOtherUser && isBlocked ? (
+          <div id="profile-blocked-notice" className="px-4 pt-6">
+            <EmptyState
+              icon={<ShieldBan className="w-6 h-6" />}
+              title={`@${displayUser.username} is blocked`}
+              description="You won't see posts or messages from this account while it's blocked."
+            />
+          </div>
+        ) : isOtherUser && isPrivateLocked ? (
+          <div id="profile-private-notice" className="px-4 pt-6">
+            <EmptyState
+              icon={<Lock className="w-6 h-6" />}
+              title="This Account is Private"
+              description={`Subscribe to @${displayUser.username} to see their posts and public activity.`}
+            />
+          </div>
         ) : (
-          /* OWN PROFILE BODY (Clean 4-Section Unboxed Navigation: Posts · Library · Reposts · Achievements) */
           <>
             <div className="px-4 pt-1 pb-2 sticky top-[48px] z-20 bg-white/95 dark:bg-black/95 backdrop-blur-xl">
               <div
                 role="tablist"
                 aria-label="Profile sections"
-                className="flex items-center justify-between gap-3 sm:gap-6 overflow-x-auto no-scrollbar"
+                className="flex items-center justify-between gap-2 sm:gap-6"
               >
                 {(
                   [
-                    { id: 'posts', label: t('posts', 'Posts') },
-                    { id: 'library', label: t('library', 'Library') },
-                    { id: 'reposts', label: t('reposts_tab', 'Reposts') },
-                    { id: 'achievements', label: t('achievements', 'Achievements') },
+                    { id: 'posts' as const, label: t('posts', 'Posts') },
+                    { id: 'library' as const, label: t('library', 'Library') },
+                    { id: 'reposts' as const, label: t('reposts_tab', 'Reposts') },
+                    { id: 'achievements' as const, label: t('achievements', 'Achievements') },
                   ] as const
                 ).map((tab) => {
                   const tabActive = activeTab === tab.id;
                   return (
                     <button
                       key={tab.id}
-                      id={`profile-tab-${tab.id}`}
+                      id={isOtherUser ? `other-profile-tab-${tab.id}` : `profile-tab-${tab.id}`}
                       type="button"
                       role="tab"
                       aria-selected={tabActive}
                       onClick={() => {
-                        if (tab.id === 'library' && activeTab === 'library') {
+                        if (tab.id === 'library' && activeTab === 'library' && !isOtherUser) {
                           setLibraryTab(null);
                         } else {
                           setActiveTab(tab.id);
                         }
                       }}
-                      className={`relative px-0 pt-0 pb-2 text-[15px] sm:text-[16px] font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer bg-transparent border-0 ${
+                      className={`relative px-0 pt-0 pb-2 text-[14px] min-[390px]:text-[15px] sm:text-[16px] font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer bg-transparent border-0 ${
                         tabActive
                           ? 'text-black dark:text-white'
                           : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
@@ -1354,7 +973,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <EmptyState
                     icon={<BookOpen className="w-6 h-6" />}
                     title={t('no_posts_yet', 'No posts yet')}
-                    description="Posts you publish will appear here."
+                    description={
+                      isOtherUser
+                        ? `Posts shared by ${displayUser.name} will appear here.`
+                        : 'Posts you publish will appear here.'
+                    }
                   />
                 ) : (
                   <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -1551,6 +1174,47 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 )}
               </div>
             ) : activeTab === 'library' ? (
+              isOtherUser ? (
+                <div id="profile-library-section" className="px-4 pt-2 space-y-4">
+                  {displayUser.isReadingActivityPublic === false ? (
+                    <EmptyState
+                      icon={<Lock className="w-6 h-6" />}
+                      title="Library is Private"
+                      description={`@${displayUser.username}'s library activity is private.`}
+                    />
+                  ) : otherAuthoredSeries.length === 0 ? (
+                    <EmptyState
+                      icon={<BookOpen className="w-6 h-6" />}
+                      title="No public library items yet"
+                      description={`Public library items shared by ${displayUser.name} will appear here.`}
+                    />
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-[18px] font-semibold tracking-tight text-black dark:text-white">
+                          Published Series
+                        </h3>
+                        <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
+                          {otherAuthoredSeries.length === 1
+                            ? '1 series'
+                            : `${otherAuthoredSeries.length} series`}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3.5 gap-y-5">
+                        {otherAuthoredSeries.map((series) => (
+                          <BookCover
+                            key={series.id}
+                            title={series.title}
+                            subtitle={`${series.genre} · ${series.totalEpisodes} Eps`}
+                            coverImage={series.coverImage}
+                            onClick={() => handleOpenReader(series.id, 1)}
+                          />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : (
               <div id="profile-library-section" className="px-4 pt-2">
                 {libraryTab === null ? (
                   /* YouTube Library-Inspired Collections List */
@@ -1663,15 +1327,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   /* Selected Collection Detail View */
                   <div id={`profile-library-collection-${libraryTab}`} className="space-y-4">
                     <div className="flex items-center justify-between gap-3">
-                      <button
+                      <BackButton
                         id="profile-library-back-btn"
-                        type="button"
                         onClick={() => setLibraryTab(null)}
-                        className="inline-flex items-center gap-0.5 -ml-1.5 text-[15px] font-medium text-[#007AFF] hover:opacity-75 transition-opacity cursor-pointer ios-press bg-transparent border-0 p-0"
-                      >
-                        <ChevronLeft className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
-                        <span>{t('library', 'Library')}</span>
-                      </button>
+                      />
 
                       <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
                         {libraryTab === 'continue'
@@ -1882,6 +1541,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 )}
               </div>
+              )
             ) : activeTab === 'reposts' ? (
               <div id="profile-reposts-section" className="px-4 pt-1">
                 {isLoadingPosts ? (
@@ -1906,7 +1566,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <EmptyState
                     icon={<Repeat2 className="w-6 h-6" />}
                     title="No reposts yet"
-                    description="Posts you repost from the feed will appear here."
+                    description={
+                      isOtherUser
+                        ? `Posts reposted by ${displayUser.name} will appear here.`
+                        : 'Posts you repost from the feed will appear here.'
+                    }
                   />
                 ) : (
                   <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -1922,7 +1586,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         >
                           <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#8E8E93]">
                             <Repeat2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>You reposted</span>
+                            <span>{isOtherUser ? `${displayUser.name} reposted` : 'You reposted'}</span>
                           </div>
 
                           <div className="flex items-center gap-2.5">
@@ -2129,9 +1793,86 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 )}
               </div>
+            ) : isOtherUser ? (
+              /* Public Achievements Tab (Scoped Strictly to Target User) */
+              <div id="profile-achievements-section" className="px-4 pt-3 space-y-5">
+                {displayUser.isAchievementsPublic === false ? (
+                  <EmptyState
+                    icon={<Lock className="w-6 h-6" />}
+                    title="Achievements are Private"
+                    description={`@${displayUser.username}'s achievements are private.`}
+                  />
+                ) : publicShowcasedBadges.length === 0 && !displayUser.achievementsCount ? (
+                  <EmptyState
+                    icon={<BookOpen className="w-6 h-6" />}
+                    title="No public achievements yet"
+                    description={`Badges showcased by ${displayUser.name} will appear here.`}
+                  />
+                ) : (
+                  <>
+                    {typeof displayUser.achievementsCount === 'number' &&
+                      displayUser.achievementsCount > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex items-baseline justify-between">
+                            <h3 className="text-[18px] font-semibold">Progress</h3>
+                            <span className="text-[14px] font-semibold text-[#007AFF] tabular-nums">
+                              {displayUser.achievementsCount} unlocked
+                            </span>
+                          </div>
+                          <ProgressBar
+                            value={displayUser.achievementsCount}
+                            max={57}
+                            heightClass="h-1.5"
+                          />
+                        </div>
+                      )}
+
+                    {publicShowcasedBadges.length > 0 && (
+                      <div className="space-y-2">
+                        <h3 className="text-[18px] font-semibold">Showcased Badges</h3>
+                        <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                          {publicShowcasedBadges.map((ach) => (
+                            <div key={ach.id} className="py-3 flex items-center gap-3.5">
+                              <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] overflow-hidden shrink-0 flex items-center justify-center p-1.5">
+                                {ach.imageUrl ? (
+                                  <SmartImage
+                                    src={ach.imageUrl}
+                                    alt={ach.name}
+                                    aspectClassName="w-full h-full"
+                                    className="object-contain"
+                                  />
+                                ) : (
+                                  <span className="text-xl">{ach.icon}</span>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-[15px] font-semibold truncate text-black dark:text-white">
+                                  {ach.name}
+                                </p>
+                                <p className="text-[13px] text-[#8E8E93] truncate">
+                                  {ach.shortDescription}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {displayUser.joinDate && (
+                      <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
+                        <div className="py-3 flex items-center justify-between">
+                          <span className="text-[#8E8E93]">Joined</span>
+                          <span className="font-medium">{displayUser.joinDate}</span>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             ) : (
-              /* Calm Achievements Redesign (No Nested Boxes) */
-              <div className="px-4 pt-3 space-y-6">
+              /* Own Achievements Tab */
+              <div id="profile-achievements-section" className="px-4 pt-3 space-y-6">
                 {/* Clean Overall Progress */}
                 <div className="space-y-2.5">
                   <div className="flex items-baseline justify-between">
@@ -2430,6 +2171,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               setInspectUser(null);
               handleOpenReader(bookId, ep);
             }}
+            onUpdateUser={onUpdateUser}
+            onToggleBlockUser={onToggleBlockUser}
+            onOpenReportModal={onOpenReportModal}
+            onReportAccount={onReportAccount}
             onClose={() => setInspectUser(null)}
           />
         )}
@@ -2717,6 +2462,291 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         )}
       </BottomSheet>
+
+      {/* Other User's Profile Hamburger Action Menu */}
+      {isOtherUser && (
+        <>
+          <BottomSheet
+            isOpen={isOtherProfileMenuOpen}
+            onClose={() => {
+              setIsOtherProfileMenuOpen(false);
+              setIsOtherAccountInfoOpen(false);
+            }}
+            title={
+              isOtherAccountInfoOpen
+                ? t('about_this_account', 'About This Account')
+                : `@${cleanUsername}`
+            }
+          >
+            {isOtherAccountInfoOpen ? (
+              <div id="other-profile-account-info" className="px-4 py-2 space-y-4">
+                <div className="flex items-center justify-between -mt-1">
+                  <BackButton
+                    id="other-profile-info-back-btn"
+                    onClick={() => setIsOtherAccountInfoOpen(false)}
+                  />
+                </div>
+
+                <div className="flex items-center gap-3 px-1">
+                  <Avatar src={displayUser.avatar} name={displayUser.name} size="md" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-[17px] font-bold truncate">{displayUser.name}</p>
+                      {renderBadge() && <span className="shrink-0">{renderBadge()}</span>}
+                    </div>
+                    <p className="text-[14px] text-[#8E8E93] truncate">@{cleanUsername}</p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden text-[15px]">
+                  <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                    <span className="text-[#8E8E93]">{t('account_status', 'Status')}</span>
+                    <span className="font-medium text-right">
+                      {displayUser.isVerified
+                        ? t('verified_creator', 'Verified Creator')
+                        : t('standard_account', 'Public Account')}
+                    </span>
+                  </div>
+                  {displayUser.joinDate && (
+                    <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                      <span className="text-[#8E8E93]">{t('date_joined', 'Date Joined')}</span>
+                      <span className="font-medium text-right">{displayUser.joinDate}</span>
+                    </div>
+                  )}
+                  {displayUser.location && (
+                    <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                      <span className="text-[#8E8E93]">{t('location', 'Account Based In')}</span>
+                      <span className="font-medium text-right">{displayUser.location}</span>
+                    </div>
+                  )}
+                  <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                    <span className="text-[#8E8E93]">{t('subscribers', 'Subscribers')}</span>
+                    <span className="font-medium tabular-nums">
+                      {formatLocalizedNumber(displayUser.followersCount ?? 0, language)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                id="other-profile-menu-content"
+                role="menu"
+                aria-label={`Options for @${cleanUsername}`}
+                className="px-4 py-2 space-y-3"
+              >
+                {/* Account & Interaction Actions */}
+                <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
+                  {!isBlocked && canMessage && onSendMessage && (
+                    <button
+                      id="other-profile-menu-message"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsOtherProfileMenuOpen(false);
+                        onSendMessage(displayUser.id);
+                      }}
+                      className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                    >
+                      <MessageCircle className="w-5 h-5 text-[#007AFF] shrink-0" />
+                      <span className="font-medium">{t('send_message', 'Send Message')}</span>
+                    </button>
+                  )}
+
+                  {!isBlocked && onToggleFollow && (
+                    <button
+                      id="other-profile-menu-subscribe"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onToggleFollow(displayUser.id);
+                        setIsOtherProfileMenuOpen(false);
+                      }}
+                      className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                    >
+                      {isFollowed ? (
+                        <UserMinus className="w-5 h-5 text-black dark:text-white shrink-0" />
+                      ) : (
+                        <UserPlus className="w-5 h-5 text-[#007AFF] shrink-0" />
+                      )}
+                      <span className="font-medium">
+                        {isFollowed
+                          ? t('unsubscribe', 'Unsubscribe')
+                          : t('subscribe', 'Subscribe')}
+                      </span>
+                    </button>
+                  )}
+
+                  {!isBlocked && onUpdateUser && (
+                    <button
+                      id="other-profile-menu-close-friends"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const prev = currentUser.closeFriendIds || [];
+                        const next = isInCloseFriends
+                          ? prev.filter((id) => id !== displayUser.id)
+                          : Array.from(new Set([...prev, displayUser.id]));
+                        onUpdateUser({ closeFriendIds: next });
+                        showToast(
+                          isInCloseFriends
+                            ? `Removed @${cleanUsername} from Close Friends`
+                            : `Added @${cleanUsername} to Close Friends`,
+                          { type: 'success' }
+                        );
+                        setIsOtherProfileMenuOpen(false);
+                      }}
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Star
+                          className={`w-5 h-5 shrink-0 ${
+                            isInCloseFriends ? 'text-[#34C759] fill-[#34C759]' : 'text-[#007AFF]'
+                          }`}
+                        />
+                        <span className="font-medium truncate">
+                          {isInCloseFriends
+                            ? t('remove_close_friends', 'Remove from Close Friends')
+                            : t('add_close_friends', 'Add to Close Friends')}
+                        </span>
+                      </span>
+                    </button>
+                  )}
+
+                  {!isBlocked && onUpdateUser && (
+                    <button
+                      id="other-profile-menu-mute-stories"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const prev = currentUser.mutedStoryAuthorIds || [];
+                        const next = isStoryMuted
+                          ? prev.filter((id) => id !== displayUser.id)
+                          : Array.from(new Set([...prev, displayUser.id]));
+                        onUpdateUser({ mutedStoryAuthorIds: next });
+                        showToast(
+                          isStoryMuted
+                            ? `Unmuted stories from @${cleanUsername}`
+                            : `Muted stories from @${cleanUsername}`,
+                          { type: 'info' }
+                        );
+                        setIsOtherProfileMenuOpen(false);
+                      }}
+                      className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                    >
+                      {isStoryMuted ? (
+                        <Volume2 className="w-5 h-5 text-[#007AFF] shrink-0" />
+                      ) : (
+                        <VolumeX className="w-5 h-5 text-[#8E8E93] shrink-0" />
+                      )}
+                      <span className="font-medium">
+                        {isStoryMuted
+                          ? t('unmute_stories', 'Unmute Stories')
+                          : t('mute_stories', 'Mute Stories')}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    id="other-profile-menu-copy-link"
+                    type="button"
+                    role="menuitem"
+                    onClick={handleCopyProfileLink}
+                    className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                  >
+                    <Link2 className="w-5 h-5 text-[#007AFF] shrink-0" />
+                    <span className="font-medium">{t('copy_profile_url', 'Copy Profile URL')}</span>
+                  </button>
+
+                  <button
+                    id="other-profile-menu-about"
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setIsOtherAccountInfoOpen(true)}
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Info className="w-5 h-5 text-[#007AFF] shrink-0" />
+                      <span className="font-medium">
+                        {t('about_this_account', 'About This Account')}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0" />
+                  </button>
+                </div>
+
+                {/* Safety & Moderation Actions */}
+                <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
+                  <button
+                    id="other-profile-menu-block"
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsOtherProfileMenuOpen(false);
+                      if (isBlocked) {
+                        handleSetBlockState(false);
+                      } else {
+                        setIsBlockConfirmOpen(true);
+                      }
+                    }}
+                    className={`w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer ${
+                      isBlocked ? 'text-[#007AFF]' : 'text-[#FF3B30]'
+                    }`}
+                  >
+                    <Ban className="w-5 h-5 shrink-0" />
+                    <span className="font-semibold">
+                      {isBlocked
+                        ? `${t('unblock', 'Unblock')} @${cleanUsername}`
+                        : `${t('block', 'Block')} @${cleanUsername}`}
+                    </span>
+                  </button>
+
+                  <button
+                    id="other-profile-menu-report"
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsOtherProfileMenuOpen(false);
+                      if (onOpenReportModal) {
+                        onOpenReportModal(displayUser.id);
+                      } else {
+                        setLocalReportTargetId(displayUser.id);
+                      }
+                    }}
+                    className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-[#FF3B30] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                  >
+                    <Flag className="w-5 h-5 shrink-0" />
+                    <span className="font-semibold">
+                      {t('report_account', 'Report')} @{cleanUsername}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </BottomSheet>
+
+          {/* Block Confirmation Dialog */}
+          <Dialog
+            isOpen={isBlockConfirmOpen}
+            onClose={() => setIsBlockConfirmOpen(false)}
+            title={`${t('block', 'Block')} @${cleanUsername}?`}
+            description={`They won't be able to message you or find your posts and stories on enmmoe.`}
+            confirmLabel={t('block', 'Block')}
+            cancelLabel={t('cancel', 'Cancel')}
+            destructive
+            onConfirm={() => handleSetBlockState(true)}
+          />
+
+          {/* Local Fallback ReportModal when rendered outside root App (e.g., inside modals) */}
+          <ReportModal
+            isOpen={Boolean(localReportTargetId)}
+            onClose={() => setLocalReportTargetId(null)}
+            targetId={localReportTargetId || ''}
+            onSubmitReport={(id, reason) => {
+              onReportAccount?.(id, reason);
+            }}
+          />
+        </>
+      )}
     </div>
   );
 };

@@ -60,7 +60,7 @@ import {
   getCanonicalWebtoonId,
   resolveWebtoonById,
 } from './data/webtoonData';
-import { NavigationProvider, useNavigation } from './navigation/NavigationContext';
+import { NavigationProvider, useNavigation, useBackLayer } from './navigation/NavigationContext';
 import { AnimatePresence, motion } from 'motion/react';
 import { safeStorage } from './utils/storage';
 import {
@@ -114,6 +114,8 @@ function AppContent() {
     openChapter,
     openSettings,
     goBack,
+    saveViewState,
+    getViewState,
   } = useNavigation();
 
   // Online / Offline Connectivity State
@@ -172,8 +174,29 @@ function AppContent() {
     openDiscover();
   };
 
-  // User State (with one-time migration to crisp white iOS default theme & enmmoe default avatar)
+  // User State (supports ?userId= override for multi-user sessions + clean white iOS default theme)
   const [user, setUser] = useState<User>(() => {
+    const queryUserId =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('userId')?.trim() || ''
+        : '';
+    if (queryUserId) {
+      if (queryUserId === CURRENT_USER.id) {
+        return { ...CURRENT_USER, avatar: CURRENT_USER.avatar || ENMMOE_AVATARS[0].src, theme: 'light' };
+      }
+      const matchedCreator = INITIAL_CREATORS.find((c) => c.id === queryUserId);
+      if (matchedCreator) {
+        return { ...matchedCreator, theme: 'light' };
+      }
+      return {
+        ...CURRENT_USER,
+        id: queryUserId,
+        name: queryUserId,
+        username: queryUserId.replace(/^user-/, ''),
+        theme: 'light',
+      };
+    }
+
     let loaded = loadWithLegacy<User>(USER_STORAGE_KEY, LEGACY_USER_STORAGE_KEY, CURRENT_USER);
     if (!safeStorage.getItem(LIGHT_MIGRATION_KEY)) {
       safeStorage.setItem(LIGHT_MIGRATION_KEY, '1');
@@ -201,11 +224,15 @@ function AppContent() {
     loadWithLegacy<ShortVideo[]>(REELS_STORAGE_KEY, LEGACY_REELS_STORAGE_KEY, INITIAL_REELS)
   );
   const [conversations, setConversations] = useState<SocialConversation[]>(() => {
-    const loaded = loadWithLegacy<SocialConversation[]>(
-      CONVS_STORAGE_KEY,
-      LEGACY_CONVS_STORAGE_KEY,
-      INITIAL_SOCIAL_CONVERSATIONS
-    );
+    const convKey = user.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${user.id}`;
+    const loaded =
+      user.id === 'user-me'
+        ? loadWithLegacy<SocialConversation[]>(
+            convKey,
+            LEGACY_CONVS_STORAGE_KEY,
+            INITIAL_SOCIAL_CONVERSATIONS
+          )
+        : safeStorage.getJSON<SocialConversation[]>(convKey, []);
     if (Array.isArray(loaded)) {
       return loaded.map((c) => ({
         ...c,
@@ -213,7 +240,7 @@ function AppContent() {
         participants: Array.isArray(c.participants) ? c.participants : [],
       }));
     }
-    return INITIAL_SOCIAL_CONVERSATIONS;
+    return user.id === 'user-me' ? INITIAL_SOCIAL_CONVERSATIONS : [];
   });
   const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
     const loaded = loadWithLegacy<NotificationItem[]>(
@@ -301,14 +328,45 @@ function AppContent() {
   const [messageToForward, setMessageToForward] = useState<SocialMessage | null>(null);
   const [storyToShare, setStoryToShare] = useState<Story | null>(null);
 
+  // Android / browser hardware back integration for global overlays & modals
+  useBackLayer(
+    activeStoryAuthorId !== null || activeHighlightPlayback !== null,
+    () => {
+      setActiveStoryAuthorId(null);
+      setActiveHighlightPlayback(null);
+    },
+    'global-story-viewer'
+  );
+  useBackLayer(showStoryCreatorModal, () => setShowStoryCreatorModal(false), 'global-story-creator');
+  useBackLayer(showCreateModal, () => setShowCreateModal(false), 'global-create-modal');
+  useBackLayer(Boolean(activeCommentPostId), () => setActiveCommentPostId(null), 'global-comments');
+  useBackLayer(showNotificationsModal, () => setShowNotificationsModal(false), 'global-notifications');
+  useBackLayer(showEditProfileModal, () => setShowEditProfileModal(false), 'global-edit-profile');
+  useBackLayer(Boolean(reportingTargetId), () => setReportingTargetId(null), 'global-report');
+  useBackLayer(showAuthModal, () => setShowAuthModal(false), 'global-auth');
+  useBackLayer(
+    Boolean(messageToForward || storyToShare),
+    () => {
+      setMessageToForward(null);
+      setStoryToShare(null);
+    },
+    'global-forward'
+  );
+
   const wsRef = useRef<WebSocket | null>(null);
   const activeConvIdRef = useRef<string>('');
   const userRef = useRef<User>(user);
+  const conversationsRef = useRef<SocialConversation[]>(conversations);
+  const conversationsOwnerRef = useRef<string>(user.id);
   const typingClearTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   useEffect(() => {
     activeConvIdRef.current = activeConversationId;
   }, [activeConversationId]);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
 
   useEffect(() => {
     userRef.current = user;
@@ -318,6 +376,7 @@ function AppContent() {
     try {
       const data = await socialApi.bootstrap(targetUserId);
       if (!data.success) return;
+      if (userRef.current.id !== targetUserId) return;
 
       const onlineSet = new Set(data.onlineUserIds || []);
       const currentAvatar = userRef.current.avatar;
@@ -330,6 +389,7 @@ function AppContent() {
       );
 
       if (Array.isArray(data.conversations)) {
+        conversationsOwnerRef.current = targetUserId;
         setConversations(
           data.conversations.map((conv) => ({
             ...conv,
@@ -378,6 +438,10 @@ function AppContent() {
     (async () => {
       try {
         await socialApi.updatePrivacy(user.id, {
+          name: user.name,
+          username: user.username,
+          avatar: user.avatar,
+          isVerified: user.isVerified,
           showActivityStatus: user.showActivityStatus !== false,
           readReceiptsEnabled: user.readReceiptsEnabled !== false,
           typingIndicatorsEnabled: user.typingIndicatorsEnabled !== false,
@@ -494,21 +558,25 @@ function AppContent() {
             const incomingMsg = data.message as SocialMessage;
             const convId = String(data.conversationId);
             const isViewingNow = activeConvIdRef.current === convId;
-            let foundConv = false;
+            const prevTargetConv = conversationsRef.current.find((c) => c.id === convId);
+            const isUnacceptedRequest = Boolean(
+              prevTargetConv?.isRequest && prevTargetConv?.requestStatus !== 'accepted'
+            );
+            const foundConv = Boolean(prevTargetConv);
 
             setConversations((prev) =>
               prev.map((c) => {
                 if (c.id !== convId) return c;
-                foundConv = true;
                 const existing = c.messages || [];
                 if (existing.some((m) => m.id === incomingMsg.id)) return c;
+                const keepUnreadForRequest = Boolean(c.isRequest && c.requestStatus !== 'accepted');
                 return {
                   ...c,
                   isTyping: false,
                   typingUserId: undefined,
                   typingUserName: undefined,
                   unreadCount:
-                    incomingMsg.senderId !== me.id && !isViewingNow
+                    incomingMsg.senderId !== me.id && (!isViewingNow || keepUnreadForRequest)
                       ? (c.unreadCount || 0) + 1
                       : c.unreadCount || 0,
                   lastMessage: incomingMsg,
@@ -519,7 +587,7 @@ function AppContent() {
 
             if (!foundConv) {
               hydrateFromServer(me.id);
-            } else if (incomingMsg.senderId !== me.id && isViewingNow) {
+            } else if (incomingMsg.senderId !== me.id && isViewingNow && !isUnacceptedRequest) {
               socialApi.markConversationRead(convId, me.id).catch(() => {});
             }
             return;
@@ -567,9 +635,16 @@ function AppContent() {
             return;
           }
 
+          if (data.type === 'dm:conversation' && data.conversationId) {
+            hydrateFromServer(me.id);
+            return;
+          }
+
           if (data.type === 'dm:delete' && data.conversationId && data.messageId) {
+            const isGlobalDelete =
+              data.mode === 'delete_for_everyone' || data.mode === 'unsend';
             const shouldRemoveForMe =
-              data.mode === 'unsend' ||
+              isGlobalDelete ||
               !data.deletedByUserId ||
               data.deletedByUserId === me.id;
             if (!shouldRemoveForMe) return;
@@ -653,12 +728,23 @@ function AppContent() {
     }
   }, [user.theme]);
 
-  // Persist State Changes
-  useEffect(() => safeStorage.setJSON(USER_STORAGE_KEY, user), [user]);
+  // Persist State Changes (scoped per active user for multi-account accuracy)
+  useEffect(() => {
+    const hasQueryUserOverride =
+      typeof window !== 'undefined' &&
+      Boolean(new URLSearchParams(window.location.search).get('userId')?.trim());
+    if (!hasQueryUserOverride) {
+      safeStorage.setJSON(USER_STORAGE_KEY, user);
+    }
+  }, [user]);
   useEffect(() => safeStorage.setJSON(POSTS_STORAGE_KEY, posts), [posts]);
   useEffect(() => safeStorage.setJSON(STORIES_STORAGE_KEY, stories), [stories]);
   useEffect(() => safeStorage.setJSON(REELS_STORAGE_KEY, reels), [reels]);
-  useEffect(() => safeStorage.setJSON(CONVS_STORAGE_KEY, conversations), [conversations]);
+  useEffect(() => {
+    if (conversationsOwnerRef.current !== user.id) return;
+    const convKey = user.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${user.id}`;
+    safeStorage.setJSON(convKey, conversations);
+  }, [conversations, user.id]);
   useEffect(() => safeStorage.setJSON(NOTIFS_STORAGE_KEY, notifications), [notifications]);
   useEffect(
     () => saveSubscribedWebtoons(subscribedWebtoons),
@@ -1018,7 +1104,7 @@ function AppContent() {
     };
     setPosts((prev) => [newPost, ...prev]);
     setUser((prev) => ({ ...prev, postsCount: prev.postsCount + 1 }));
-    openPulse();
+    openHome();
   };
 
   const storyGroups = useMemo(() => groupStoriesByAuthor(stories, user), [stories, user]);
@@ -1458,12 +1544,18 @@ function AppContent() {
     }
   };
 
-  // Mark active conversation read & broadcast real receipt via backend
+  // Mark active conversation read & broadcast real receipt via backend (NEVER for unaccepted requests)
   useEffect(() => {
     if (!activeConversationId) return;
+    const targetConv = conversationsRef.current.find((c) => c.id === activeConversationId);
+    if (!targetConv || (targetConv.isRequest && targetConv.requestStatus !== 'accepted')) {
+      return;
+    }
+
     setConversations((prev) =>
       prev.map((c) => {
         if (c.id !== activeConversationId) return c;
+        if (c.isRequest && c.requestStatus !== 'accepted') return c;
         const msgList = c.messages || [];
         const hasUnread =
           c.unreadCount > 0 || msgList.some((m) => m.senderId !== user.id && m.status !== 'read');
@@ -1510,8 +1602,9 @@ function AppContent() {
   const handleDeleteMessage = async (
     convId: string,
     messageId: string,
-    mode: 'unsend' | 'delete_for_me' = 'delete_for_me'
+    mode: 'delete_for_everyone' | 'delete_for_me' | 'unsend' = 'delete_for_me'
   ): Promise<{ ok: boolean; deletedForEveryone: boolean; error?: string }> => {
+    const isGlobalDelete = mode === 'delete_for_everyone' || mode === 'unsend';
     const removeFromLocalState = () => {
       setConversations((prev) =>
         prev.map((c) => {
@@ -1524,8 +1617,8 @@ function AppContent() {
 
     try {
       const res = await socialApi.deleteMessage(convId, messageId, user.id, mode);
-      const deletedForEveryone = mode === 'unsend' && res.deletedForEveryone === true;
-      if (mode === 'unsend' && !deletedForEveryone) {
+      const deletedForEveryone = isGlobalDelete && res.deletedForEveryone === true;
+      if (isGlobalDelete && !deletedForEveryone) {
         return {
           ok: false,
           deletedForEveryone: false,
@@ -1535,7 +1628,7 @@ function AppContent() {
       removeFromLocalState();
       return { ok: true, deletedForEveryone };
     } catch (err: any) {
-      if (mode === 'delete_for_me') {
+      if (!isGlobalDelete) {
         removeFromLocalState();
         return { ok: true, deletedForEveryone: false };
       }
@@ -1549,28 +1642,52 @@ function AppContent() {
 
   const handleRequestAction = async (
     convId: string,
-    action: 'accept' | 'decline' | 'block' | 'spam'
+    action: 'accept' | 'decline' | 'block' | 'spam' | 'restore'
   ) => {
     const targetConv = conversations.find((c) => c.id === convId);
     const partnerId = targetConv?.participants?.[0]?.id;
 
     if (action === 'accept') {
+      const isViewingNow = activeConvIdRef.current === convId;
       setConversations((prev) =>
-        prev.map((c) =>
-          c.id === convId ? { ...c, isRequest: false, requestStatus: 'accepted', unreadCount: 0 } : c
-        )
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const msgs = (c.messages || []).map((m) =>
+            isViewingNow && m.senderId !== user.id ? { ...m, status: 'read' as const } : m
+          );
+          return {
+            ...c,
+            isRequest: false,
+            requestStatus: 'accepted',
+            unreadCount: isViewingNow ? 0 : c.unreadCount,
+            messages: msgs,
+            lastMessage: msgs[msgs.length - 1] || c.lastMessage,
+          };
+        })
       );
       showToast('Message request accepted', { type: 'success' });
+      try {
+        await socialApi.handleRequestAction(convId, user.id, 'accept');
+        if (isViewingNow) {
+          await socialApi.markConversationRead(convId, user.id);
+        }
+      } catch {}
+      return;
     } else if (action === 'decline') {
       setConversations((prev) => prev.filter((c) => c.id !== convId));
       if (activeConversationId === convId) setActiveConversationId('');
       showToast('Request deleted', { type: 'info' });
     } else if (action === 'spam') {
       setConversations((prev) =>
-        prev.map((c) => (c.id === convId ? { ...c, requestStatus: 'spam' } : c))
+        prev.map((c) => (c.id === convId ? { ...c, isRequest: true, requestStatus: 'spam' } : c))
       );
       if (activeConversationId === convId) setActiveConversationId('');
-      showToast('Moved to filtered requests', { type: 'info' });
+      showToast('Moved to Spam', { type: 'info' });
+    } else if (action === 'restore') {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, isRequest: true, requestStatus: 'pending' } : c))
+      );
+      showToast('Moved to Message requests', { type: 'info' });
     } else if (action === 'block') {
       if (partnerId) {
         handleToggleBlockUser(partnerId, true);
@@ -1580,6 +1697,33 @@ function AppContent() {
     }
 
     socialApi.handleRequestAction(convId, user.id, action).catch(() => {});
+  };
+
+  const handleDeleteRequests = async (
+    scope: 'requests' | 'spam',
+    conversationIds?: string[]
+  ): Promise<boolean> => {
+    try {
+      const res = await socialApi.deleteMessageRequests({
+        userId: user.id,
+        scope,
+        conversationIds,
+      });
+      const deletedSet = new Set(res.deletedIds || conversationIds || []);
+      setConversations((prev) =>
+        prev.filter((c) => {
+          if (deletedSet.size > 0) return !deletedSet.has(c.id);
+          if (scope === 'spam') return c.requestStatus !== 'spam';
+          return !(c.isRequest && c.requestStatus !== 'accepted' && c.requestStatus !== 'spam');
+        })
+      );
+      if (activeConversationId && deletedSet.has(activeConversationId)) {
+        setActiveConversationId('');
+      }
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const handleToggleBlockUser = (targetUserId: string, block: boolean) => {
@@ -1811,7 +1955,7 @@ function AppContent() {
       setActiveConversationId(notif.actorId || '');
       openMessages(notif.actorId || undefined);
     } else if (notif.targetType === 'post') {
-      openPulse();
+      openHome();
     } else if (notif.actorId && notif.actorId !== 'system' && notif.type !== 'system') {
       const actor = creators.find((c) => c.id === notif.actorId);
       openProfile(
@@ -1857,25 +2001,41 @@ function AppContent() {
   // Restore saved tab scrollTop whenever switching back to a tab
   React.useLayoutEffect(() => {
     if (isHomeVisible && homeScrollRef.current) {
-      homeScrollRef.current.scrollTop = tabScrollTopRef.current.home;
+      const y = tabScrollTopRef.current.home;
+      homeScrollRef.current.scrollTop = y;
+      requestAnimationFrame(() => {
+        if (homeScrollRef.current) homeScrollRef.current.scrollTop = y;
+      });
     }
   }, [isHomeVisible]);
 
   React.useLayoutEffect(() => {
     if (isDiscoverVisible && discoverScrollRef.current) {
-      discoverScrollRef.current.scrollTop = tabScrollTopRef.current.discover;
+      const y = tabScrollTopRef.current.discover;
+      discoverScrollRef.current.scrollTop = y;
+      requestAnimationFrame(() => {
+        if (discoverScrollRef.current) discoverScrollRef.current.scrollTop = y;
+      });
     }
   }, [isDiscoverVisible]);
 
   React.useLayoutEffect(() => {
     if (isPulseVisible && pulseScrollRef.current) {
-      pulseScrollRef.current.scrollTop = tabScrollTopRef.current.pulse;
+      const y = tabScrollTopRef.current.pulse;
+      pulseScrollRef.current.scrollTop = y;
+      requestAnimationFrame(() => {
+        if (pulseScrollRef.current) pulseScrollRef.current.scrollTop = y;
+      });
     }
   }, [isPulseVisible]);
 
   React.useLayoutEffect(() => {
     if (isProfileVisible && profileScrollRef.current) {
-      profileScrollRef.current.scrollTop = tabScrollTopRef.current.profile;
+      const y = tabScrollTopRef.current.profile;
+      profileScrollRef.current.scrollTop = y;
+      requestAnimationFrame(() => {
+        if (profileScrollRef.current) profileScrollRef.current.scrollTop = y;
+      });
     }
   }, [isProfileVisible]);
 
@@ -1891,7 +2051,7 @@ function AppContent() {
 
         {/* Persistent Tab Panels + Overlay Stack */}
         <main className="flex-1 min-h-0 w-full relative flex flex-col overflow-hidden">
-          {/* TAB 1: HOME (Kept mounted to preserve scroll position & state) */}
+          {/* TAB 1: HOME (Stories, X-style Posts, Shared Media & 3D Game World; kept mounted to preserve scroll & state) */}
           <div
             ref={homeScrollRef}
             onScroll={(e) => {
@@ -1907,26 +2067,25 @@ function AppContent() {
             }
             aria-hidden={!showHomeTab}
           >
-            <HomeFeedView
+            <PulseView
               currentUser={user}
-              onToggleTheme={() =>
-                setUser((prev) => ({
-                  ...prev,
-                  theme: prev.theme === 'light' ? 'dark' : 'light',
-                }))
-              }
-              onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
-              onOpenChapter={(chId, bookId, ep) =>
-                openChapter(chId, bookId ? getCanonicalWebtoonId(bookId) : undefined, ep)
-              }
-              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+              stories={stories}
+              posts={posts}
+              onUpdateUser={handleUpdateUserAndSync}
+              onPublishStory={handlePublishStory}
+              onPublishPost={handlePublishPost}
+              onOpenStory={handleOpenStoryAtIndex}
+              onOpenAuthorStory={handleOpenAuthorStory}
+              onOpenCreate={() => setShowCreateModal(true)}
+              onOpenCreateStory={() => setShowStoryCreatorModal(true)}
               onOpenNotifications={() => setShowNotificationsModal(true)}
               unreadNotificationsCount={unreadNotifsCount}
-              subscribedWebtoons={subscribedWebtoons}
-              onToggleSubscribe={handleToggleSubscribeWebtoon}
-              likedWebtoons={likedWebtoons}
-              onToggleLike={handleToggleLikeWebtoon}
-              isActive={isHomeVisible}
+              onReactPost={handleReactPost}
+              onOpenComments={(pId) => setActiveCommentPostId(pId)}
+              onToggleSave={handleToggleSavePost}
+              onToggleRepost={handleToggleRepost}
+              onVotePoll={handleVotePoll}
+              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
             />
           </div>
 
@@ -1972,6 +2131,7 @@ function AppContent() {
               onUserTyping={handleUserTyping}
               onToggleFollow={handleToggleFollow}
               onRequestAction={handleRequestAction}
+              onDeleteRequests={handleDeleteRequests}
               onToggleBlockUser={handleToggleBlockUser}
               onReportTarget={handleReportTarget}
               onUpdatePrivacy={handleUpdateUserAndSync}
@@ -2006,14 +2166,19 @@ function AppContent() {
               likedWebtoons={likedWebtoons}
               onToggleLike={handleToggleLikeWebtoon}
               externalSearchTrigger={discoverSearchTagTrigger}
+              onBackFromExternalTag={() => {
+                if (canGoBack) {
+                  goBack();
+                }
+              }}
               onToggleFollow={handleToggleFollow}
-              onOpenReel={() => openHome()}
+              onOpenReel={() => openPulse()}
               onOpenWebtoon={(w) => openBook(getCanonicalWebtoonId(w.id))}
               onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
             />
           </div>
 
-          {/* TAB 4: ENMMOE+ (Stories, X-style Posts, Shared Media & 3D Game World) */}
+          {/* TAB 4: ENMMOE+ (Featured Series, Continue Reading & Webtoon Feed; kept mounted to preserve scroll & state) */}
           <div
             ref={pulseScrollRef}
             onScroll={(e) => {
@@ -2029,25 +2194,26 @@ function AppContent() {
             }
             aria-hidden={!showPulseTab}
           >
-            <PulseView
+            <HomeFeedView
               currentUser={user}
-              stories={stories}
-              posts={posts}
-              onUpdateUser={handleUpdateUserAndSync}
-              onPublishStory={handlePublishStory}
-              onPublishPost={handlePublishPost}
-              onOpenStory={handleOpenStoryAtIndex}
-              onOpenAuthorStory={handleOpenAuthorStory}
-              onOpenCreate={() => setShowCreateModal(true)}
-              onOpenCreateStory={() => setShowStoryCreatorModal(true)}
+              onToggleTheme={() =>
+                setUser((prev) => ({
+                  ...prev,
+                  theme: prev.theme === 'light' ? 'dark' : 'light',
+                }))
+              }
+              onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
+              onOpenChapter={(chId, bookId, ep) =>
+                openChapter(chId, bookId ? getCanonicalWebtoonId(bookId) : undefined, ep)
+              }
+              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
               onOpenNotifications={() => setShowNotificationsModal(true)}
               unreadNotificationsCount={unreadNotifsCount}
-              onReactPost={handleReactPost}
-              onOpenComments={(pId) => setActiveCommentPostId(pId)}
-              onToggleSave={handleToggleSavePost}
-              onToggleRepost={handleToggleRepost}
-              onVotePoll={handleVotePoll}
-              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+              subscribedWebtoons={subscribedWebtoons}
+              onToggleSubscribe={handleToggleSubscribeWebtoon}
+              likedWebtoons={likedWebtoons}
+              onToggleLike={handleToggleLikeWebtoon}
+              isActive={isPulseVisible}
             />
           </div>
 
@@ -2121,6 +2287,10 @@ function AppContent() {
               }}
               onVotePoll={handleVotePoll}
               onOpenReportModal={(targetId) => setReportingTargetId(targetId)}
+              onReportAccount={(targetUserId, reason) =>
+                handleReportTarget('account', targetUserId, reason)
+              }
+              onToggleBlockUser={handleToggleBlockUser}
               onUpdateUser={handleUpdateUserAndSync}
               onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
               onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
@@ -2162,11 +2332,25 @@ function AppContent() {
               return (
                 <motion.div
                   key={`route-profile-${currentRoute.userId}`}
+                  ref={(el) => {
+                    if (el) {
+                      const saved = getViewState<number>(`route-scroll-${currentRoute.userId}`) ?? 0;
+                      if (saved > 0 && el.scrollTop !== saved) {
+                        el.scrollTop = saved;
+                        requestAnimationFrame(() => {
+                          el.scrollTop = saved;
+                        });
+                      }
+                    }
+                  }}
+                  onScroll={(e) => {
+                    saveViewState(`route-scroll-${currentRoute.userId}`, e.currentTarget.scrollTop);
+                  }}
                   initial={{ x: '100%', opacity: 0.9 }}
                   animate={{ x: 0, opacity: 1 }}
                   exit={{ x: '100%', opacity: 0.9 }}
                   transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute inset-0 z-20 overflow-y-auto bg-white dark:bg-black"
+                  className="absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-white dark:bg-black"
                 >
                   <ProfileView
                     currentUser={user}
@@ -2203,6 +2387,10 @@ function AppContent() {
                     }}
                     onVotePoll={handleVotePoll}
                     onOpenReportModal={(targetId) => setReportingTargetId(targetId)}
+                    onReportAccount={(targetUserId, reason) =>
+                      handleReportTarget('account', targetUserId, reason)
+                    }
+                    onToggleBlockUser={handleToggleBlockUser}
                     onUpdateUser={handleUpdateUserAndSync}
                     onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
                     onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
@@ -2330,6 +2518,14 @@ function AppContent() {
             isOpen={showAuthModal}
             onClose={() => setShowAuthModal(false)}
             onSuccess={(newUser) => {
+              if (newUser.id !== user.id) {
+                const convKey =
+                  newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
+                const nextCached = safeStorage.getJSON<SocialConversation[]>(convKey, []);
+                conversationsOwnerRef.current = newUser.id;
+                setConversations(Array.isArray(nextCached) ? nextCached : []);
+                setActiveConversationId('');
+              }
               setUser(newUser);
               setShowAuthModal(false);
             }}
@@ -2447,6 +2643,9 @@ function AppContent() {
           isOpen={Boolean(reportingTargetId)}
           onClose={() => setReportingTargetId(null)}
           targetId={reportingTargetId || ''}
+          onSubmitReport={(id, reason) => {
+            if (id) handleReportTarget('account', id, reason);
+          }}
         />
       </div>
     </div>

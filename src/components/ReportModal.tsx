@@ -7,6 +7,7 @@ interface ReportModalProps {
   isOpen: boolean;
   onClose: () => void;
   targetId: string;
+  onSubmitReport?: (targetId: string, reason: string, details: string) => void;
 }
 
 const REASONS = [
@@ -17,7 +18,12 @@ const REASONS = [
   { id: 'misinformation', label: 'False or harmful information' },
 ];
 
-export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => {
+export const ReportModal: React.FC<ReportModalProps> = ({
+  isOpen,
+  onClose,
+  targetId,
+  onSubmitReport,
+}) => {
   const { t } = useLanguage();
   const { showToast } = useToast();
   const [selectedReason, setSelectedReason] = useState<string>('spam');
@@ -25,6 +31,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose }) => 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    onSubmitReport?.(targetId, selectedReason, extraDetails.trim());
     showToast(t('report_submitted', 'Report submitted for review'), { type: 'success' });
     setExtraDetails('');
     onClose();

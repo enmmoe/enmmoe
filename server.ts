@@ -994,6 +994,10 @@ function formatConversationForViewer(conv: any, viewerId: string) {
       return m;
     });
 
+  const formattedLastMsg = formattedMessages[formattedMessages.length - 1];
+  const computedUnreadCount =
+    formattedLastMsg?.senderId === viewerId ? 0 : Number(conv.unreadCount || 0);
+
   return {
     ...conv,
     memberIds,
@@ -1001,8 +1005,9 @@ function formatConversationForViewer(conv: any, viewerId: string) {
     isBlockedByMe,
     isBlockedByThem,
     isMuted: viewerPriv.mutedUserIds.includes(partnerId) || Boolean(conv.isMuted),
+    unreadCount: computedUnreadCount,
     messages: formattedMessages,
-    lastMessage: formattedMessages[formattedMessages.length - 1],
+    lastMessage: formattedLastMsg,
   };
 }
 
@@ -1113,36 +1118,45 @@ app.post('/api/users/privacy', (req, res) => {
 // 3. Start or retrieve DM / group conversation (privacy-enforced)
 app.post('/api/messages/conversation', (req, res) => {
   const { userId = 'user-me', targetUserId, targetUserData, title, participantIds } = req.body || {};
-  const senderPriv = getOrCreateUserPrivacy(String(userId));
+  const uid = String(userId);
+  const senderPriv = getOrCreateUserPrivacy(uid);
 
   if (Array.isArray(participantIds) && participantIds.length > 0) {
-    const cleanIds = participantIds.map(String).filter((id: string) => !senderPriv.blockedUserIds.includes(id));
+    const cleanIds = participantIds
+      .map(String)
+      .filter((id: string) => id !== uid && !senderPriv.blockedUserIds.includes(id));
     if (cleanIds.length === 0) {
       return res.status(400).json({ error: 'Select at least one eligible participant.' });
     }
     const convId = `conv-grp-${Date.now()}`;
-    const participants = cleanIds.map((pid: string) => {
-      const dir = serverUserDirectory.get(pid);
-      return {
-        id: pid,
-        name: dir?.name || 'Creator',
-        username: dir?.username || 'creator',
-        avatar: dir?.avatar || '',
-        isVerified: dir?.isVerified,
-        isOnline: isUserVisiblyOnline(pid),
-      };
-    });
+    const memberIds = Array.from(new Set([uid, ...cleanIds]));
+    const participants = memberIds
+      .filter((id) => id !== uid)
+      .map((pid: string) => {
+        const dir = serverUserDirectory.get(pid);
+        return {
+          id: pid,
+          name: dir?.name || 'Creator',
+          username: dir?.username || 'creator',
+          avatar: dir?.avatar || '',
+          isVerified: dir?.isVerified,
+          isOnline: isUserVisiblyOnline(pid),
+        };
+      });
     const newGroup = {
       id: convId,
       type: 'group',
       title: String(title || 'Creators Group').slice(0, 60),
+      memberIds,
       participants,
       unreadCount: 0,
       isRequest: false,
       messages: [],
     };
     serverConversations.unshift(newGroup);
-    return res.json({ success: true, conversation: formatConversationForViewer(newGroup, String(userId)) });
+    saveSocialDb();
+    broadcastSocialEvent({ type: 'dm:conversation', conversationId: newGroup.id }, memberIds);
+    return res.json({ success: true, conversation: formatConversationForViewer(newGroup, uid) });
   }
 
   const targetId = String(targetUserId || '');
@@ -1150,29 +1164,43 @@ app.post('/api/messages/conversation', (req, res) => {
     return res.status(400).json({ error: 'targetUserId is required.' });
   }
 
+  if (targetUserData?.name || targetUserData?.username) {
+    const existingDir = serverUserDirectory.get(targetId);
+    serverUserDirectory.set(targetId, {
+      id: targetId,
+      name: targetUserData.name || existingDir?.name || 'Creator',
+      username: targetUserData.username || existingDir?.username || 'creator',
+      avatar: targetUserData.avatar || existingDir?.avatar || '',
+      isVerified: targetUserData.isVerified ?? existingDir?.isVerified,
+    });
+  }
+
   const targetPriv = getOrCreateUserPrivacy(targetId);
-  if (senderPriv.blockedUserIds.includes(targetId) || targetPriv.blockedUserIds.includes(String(userId))) {
+  if (senderPriv.blockedUserIds.includes(targetId) || targetPriv.blockedUserIds.includes(uid)) {
     return res.status(403).json({ error: 'Messaging is unavailable because this account is blocked.' });
   }
 
-  const existing = serverConversations.find(
-    (c) => c.type === 'direct' && c.participants.some((p: any) => p.id === targetId || (targetUserData?.username && p.username === targetUserData.username))
-  );
+  const existing = serverConversations.find((c) => {
+    if (c.type !== 'direct') return false;
+    const members = getConversationMemberIds(c);
+    return members.includes(uid) && members.includes(targetId);
+  });
   if (existing) {
-    return res.json({ success: true, conversation: formatConversationForViewer(existing, String(userId)) });
+    return res.json({ success: true, conversation: formatConversationForViewer(existing, uid) });
   }
 
   if (targetPriv.allowMessagesFrom === 'nobody') {
     return res.status(403).json({ error: 'This user does not accept new messages.' });
   }
 
-  const isSubscriber = targetPriv.followingIds.includes(String(userId)) || senderPriv.followingIds.includes(targetId);
+  const isSubscriber = targetPriv.followingIds.includes(uid) || senderPriv.followingIds.includes(targetId);
   const shouldRouteToRequests = targetPriv.allowMessagesFrom === 'following' && !isSubscriber;
 
   const dir = serverUserDirectory.get(targetId);
   const newConv = {
     id: `conv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     type: 'direct',
+    memberIds: Array.from(new Set([uid, targetId])),
     participants: [
       {
         id: targetId,
@@ -1191,12 +1219,15 @@ app.post('/api/messages/conversation', (req, res) => {
   };
 
   serverConversations.unshift(newConv);
-  res.json({ success: true, conversation: formatConversationForViewer(newConv, String(userId)) });
+  saveSocialDb();
+  broadcastSocialEvent({ type: 'dm:conversation', conversationId: newConv.id }, newConv.memberIds);
+  res.json({ success: true, conversation: formatConversationForViewer(newConv, uid) });
 });
 
 // 4. Send Direct Message
 app.post('/api/messages/send', (req, res) => {
   const { conversationId, senderId = 'user-me', senderName, senderUsername, senderAvatar, text, replyTo, storyReply, bubbleStyle } = req.body || {};
+  const uid = String(senderId);
   const cleanText = typeof text === 'string' ? text.trim() : '';
   if (!conversationId || !cleanText) {
     return res.status(400).json({ error: 'conversationId and non-empty message text are required.' });
@@ -1207,10 +1238,27 @@ app.post('/api/messages/send', (req, res) => {
     return res.status(404).json({ error: 'Conversation not found.' });
   }
 
-  const senderPriv = getOrCreateUserPrivacy(String(senderId));
-  for (const p of conv.participants || []) {
-    const pPriv = getOrCreateUserPrivacy(p.id);
-    if (senderPriv.blockedUserIds.includes(p.id) || pPriv.blockedUserIds.includes(String(senderId))) {
+  const memberIds = getConversationMemberIds(conv);
+  if (!memberIds.includes(uid)) {
+    return res.status(403).json({ error: 'You are not a participant in this conversation.' });
+  }
+
+  if (senderName || senderUsername || senderAvatar) {
+    const existingDir = serverUserDirectory.get(uid);
+    serverUserDirectory.set(uid, {
+      id: uid,
+      name: senderName || existingDir?.name || 'User',
+      username: senderUsername || existingDir?.username || uid,
+      avatar: senderAvatar || existingDir?.avatar || '',
+      isVerified: existingDir?.isVerified,
+    });
+  }
+
+  const senderPriv = getOrCreateUserPrivacy(uid);
+  const peerIds = memberIds.filter((id) => id !== uid);
+  for (const pid of peerIds) {
+    const pPriv = getOrCreateUserPrivacy(pid);
+    if (senderPriv.blockedUserIds.includes(pid) || pPriv.blockedUserIds.includes(uid)) {
       return res.status(403).json({ error: 'Cannot send messages to a blocked account.' });
     }
     if (conv.type === 'direct' && pPriv.allowMessagesFrom === 'nobody') {
@@ -1218,11 +1266,11 @@ app.post('/api/messages/send', (req, res) => {
     }
   }
 
-  const dir = serverUserDirectory.get(String(senderId));
+  const dir = serverUserDirectory.get(uid);
   const msg = {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     conversationId,
-    senderId: String(senderId),
+    senderId: uid,
     senderName: senderName || dir?.name || 'User',
     senderUsername: senderUsername || dir?.username || 'user',
     senderAvatar: senderAvatar || dir?.avatar || '',
@@ -1236,15 +1284,21 @@ app.post('/api/messages/send', (req, res) => {
 
   conv.messages.push(msg);
   conv.lastMessage = msg;
+  conv.unreadCount = (conv.unreadCount || 0) + 1;
   conv.isTyping = false;
   conv.typingUserId = undefined;
   conv.typingUserName = undefined;
 
-  broadcastSocialEvent({
-    type: 'dm:message',
-    conversationId,
-    message: msg,
-  });
+  saveSocialDb();
+
+  broadcastSocialEvent(
+    {
+      type: 'dm:message',
+      conversationId,
+      message: msg,
+    },
+    memberIds
+  );
 
   res.json({ success: true, message: msg });
 });
@@ -1252,20 +1306,31 @@ app.post('/api/messages/send', (req, res) => {
 // 5. Mark conversation read (enforces readReceiptsEnabled)
 app.post('/api/messages/read', (req, res) => {
   const { conversationId, readerId = 'user-me' } = req.body || {};
+  const uid = String(readerId);
   const conv = serverConversations.find((c) => c.id === conversationId);
   if (!conv) {
     return res.status(404).json({ error: 'Conversation not found.' });
   }
 
-  const readerPriv = getOrCreateUserPrivacy(String(readerId));
-  const partnerId = conv.participants?.[0]?.id;
+  // Opening an unaccepted message request or spam thread MUST NOT mark it as seen or clear unread state
+  if (conv.isRequest && conv.requestStatus !== 'accepted') {
+    return res.json({
+      success: true,
+      receiptVisible: false,
+      blockedByRequest: true,
+    });
+  }
+
+  const memberIds = getConversationMemberIds(conv);
+  const readerPriv = getOrCreateUserPrivacy(uid);
+  const partnerId = memberIds.find((id) => id !== uid);
   const partnerPriv = partnerId ? getOrCreateUserPrivacy(partnerId) : null;
   const allowSeenReceipt = readerPriv.readReceiptsEnabled && (partnerPriv ? partnerPriv.readReceiptsEnabled : true);
   const seenAt = Date.now();
 
   conv.unreadCount = 0;
   conv.messages = conv.messages.map((m: any) => {
-    if (m.senderId !== readerId && m.status !== 'read') {
+    if (m.senderId !== uid && m.status !== 'read') {
       return {
         ...m,
         status: allowSeenReceipt ? 'read' : 'delivered',
@@ -1275,14 +1340,18 @@ app.post('/api/messages/read', (req, res) => {
     return m;
   });
   conv.lastMessage = conv.messages[conv.messages.length - 1];
+  saveSocialDb();
 
-  broadcastSocialEvent({
-    type: 'dm:read',
-    conversationId,
-    readerId,
-    seenAt: allowSeenReceipt ? seenAt : undefined,
-    receiptVisible: allowSeenReceipt,
-  });
+  broadcastSocialEvent(
+    {
+      type: 'dm:read',
+      conversationId,
+      readerId: uid,
+      seenAt: allowSeenReceipt ? seenAt : undefined,
+      receiptVisible: allowSeenReceipt,
+    },
+    memberIds
+  );
 
   res.json({ success: true, receiptVisible: allowSeenReceipt, seenAt });
 });
@@ -1302,33 +1371,45 @@ app.post('/api/messages/react', (req, res) => {
   } else if (emoji) {
     msg.reactions[userId] = String(emoji).slice(0, 8);
   }
+  saveSocialDb();
 
-  broadcastSocialEvent({
-    type: 'dm:reaction',
-    conversationId,
-    messageId,
-    userId,
-    reactions: msg.reactions,
-  });
+  broadcastSocialEvent(
+    {
+      type: 'dm:reaction',
+      conversationId,
+      messageId,
+      userId,
+      reactions: msg.reactions,
+    },
+    getConversationMemberIds(conv)
+  );
 
   res.json({ success: true, reactions: msg.reactions });
 });
 
-// 7. Delete / Unsend message (enforces sender ownership for delete-for-everyone; per-user for delete-for-me)
+// 7. Delete message (enforces membership + sender ownership for delete_for_everyone; per-user isolation for delete_for_me)
 app.delete('/api/messages/:convId/:msgId', (req, res) => {
   const { convId, msgId } = req.params;
   const userId = String(req.query.userId || req.body?.userId || 'user-me');
   const rawMode = String(req.query.mode || req.body?.mode || 'delete_for_me');
-  const mode: 'unsend' | 'delete_for_me' = rawMode === 'unsend' ? 'unsend' : 'delete_for_me';
+  const isDeleteForEveryone = rawMode === 'delete_for_everyone' || rawMode === 'unsend';
+  const normalizedMode: 'delete_for_everyone' | 'delete_for_me' = isDeleteForEveryone
+    ? 'delete_for_everyone'
+    : 'delete_for_me';
 
   const conv = serverConversations.find((c) => c.id === convId);
   if (!conv) return res.status(404).json({ error: 'Conversation not found.' });
+
+  const memberIds = getConversationMemberIds(conv);
+  if (!memberIds.includes(userId)) {
+    return res.status(403).json({ error: 'You are not a participant in this conversation.' });
+  }
 
   const msgIdx = conv.messages.findIndex((m: any) => m.id === msgId);
   if (msgIdx === -1) return res.status(404).json({ error: 'Message not found.' });
 
   const msg = conv.messages[msgIdx];
-  if (mode === 'unsend') {
+  if (normalizedMode === 'delete_for_everyone') {
     if (msg.senderId !== userId) {
       return res.status(403).json({
         error: 'Only the sender can delete this message for everyone.',
@@ -1336,19 +1417,24 @@ app.delete('/api/messages/:convId/:msgId', (req, res) => {
     }
     conv.messages.splice(msgIdx, 1);
     conv.lastMessage = conv.messages[conv.messages.length - 1];
+    saveSocialDb();
 
-    broadcastSocialEvent({
-      type: 'dm:delete',
-      conversationId: convId,
-      messageId: msgId,
-      mode: 'unsend',
-      deletedByUserId: userId,
-    });
+    broadcastSocialEvent(
+      {
+        type: 'dm:delete',
+        conversationId: convId,
+        messageId: msgId,
+        mode: 'delete_for_everyone',
+        deletedByUserId: userId,
+        lastMessage: conv.lastMessage || null,
+      },
+      memberIds
+    );
 
     return res.json({
       success: true,
       messageId: msgId,
-      mode: 'unsend',
+      mode: 'delete_for_everyone',
       deletedForEveryone: true,
     });
   }
@@ -1357,14 +1443,18 @@ app.delete('/api/messages/:convId/:msgId', (req, res) => {
   if (!prevDeletedFor.includes(userId)) {
     msg.deletedForUserIds = [...prevDeletedFor, userId];
   }
+  saveSocialDb();
 
-  broadcastSocialEvent({
-    type: 'dm:delete',
-    conversationId: convId,
-    messageId: msgId,
-    mode: 'delete_for_me',
-    deletedByUserId: userId,
-  });
+  broadcastSocialEvent(
+    {
+      type: 'dm:delete',
+      conversationId: convId,
+      messageId: msgId,
+      mode: 'delete_for_me',
+      deletedByUserId: userId,
+    },
+    [userId]
+  );
 
   return res.json({
     success: true,
@@ -1374,30 +1464,100 @@ app.delete('/api/messages/:convId/:msgId', (req, res) => {
   });
 });
 
-// 8. Message Request actions (Accept / Decline / Block / Spam)
+// 8. Message Request actions (Accept / Decline / Block / Spam / Restore)
 app.post('/api/messages/request-action', (req, res) => {
   const { conversationId, userId = 'user-me', action } = req.body || {};
+  const uid = String(userId);
   const idx = serverConversations.findIndex((c) => c.id === conversationId);
   if (idx === -1) return res.status(404).json({ error: 'Request not found.' });
 
   const conv = serverConversations[idx];
-  const partnerId = conv.participants?.[0]?.id;
+  const memberIds = getConversationMemberIds(conv);
+  if (!memberIds.includes(uid)) {
+    return res.status(403).json({ error: 'You are not a participant in this conversation.' });
+  }
+
+  const partnerId = memberIds.find((id) => id !== uid) || conv.participants?.[0]?.id;
   if (action === 'accept') {
     conv.isRequest = false;
     conv.requestStatus = 'accepted';
-    return res.json({ success: true, conversation: formatConversationForViewer(conv, String(userId)) });
+    saveSocialDb();
+    broadcastSocialEvent({ type: 'dm:conversation', conversationId: conv.id }, memberIds);
+    return res.json({ success: true, conversation: formatConversationForViewer(conv, uid) });
+  }
+  if (action === 'spam') {
+    conv.isRequest = true;
+    conv.requestStatus = 'spam';
+    saveSocialDb();
+    broadcastSocialEvent({ type: 'dm:conversation', conversationId: conv.id }, memberIds);
+    return res.json({ success: true, conversation: formatConversationForViewer(conv, uid) });
+  }
+  if (action === 'restore') {
+    conv.isRequest = true;
+    conv.requestStatus = 'pending';
+    saveSocialDb();
+    broadcastSocialEvent({ type: 'dm:conversation', conversationId: conv.id }, memberIds);
+    return res.json({ success: true, conversation: formatConversationForViewer(conv, uid) });
   }
   if (action === 'block' && partnerId) {
-    const priv = getOrCreateUserPrivacy(String(userId));
+    const priv = getOrCreateUserPrivacy(uid);
     if (!priv.blockedUserIds.includes(partnerId)) {
       priv.blockedUserIds.push(partnerId);
     }
     serverConversations.splice(idx, 1);
+    saveSocialDb();
+    broadcastSocialEvent({ type: 'dm:conversation', conversationId: conv.id }, memberIds);
     return res.json({ success: true, blockedUserId: partnerId });
   }
-  // Decline or mark spam
+  // Decline / delete single request
   serverConversations.splice(idx, 1);
+  saveSocialDb();
+  broadcastSocialEvent({ type: 'dm:conversation', conversationId: conv.id }, memberIds);
   return res.json({ success: true, removed: true });
+});
+
+// 8b. Bulk Delete Message Requests / Spam
+app.post('/api/messages/requests/delete-all', (req, res) => {
+  const { userId = 'user-me', scope = 'requests', conversationIds } = req.body || {};
+  const uid = String(userId);
+  const idFilterSet = Array.isArray(conversationIds) && conversationIds.length > 0
+    ? new Set(conversationIds.map((id: unknown) => String(id)))
+    : null;
+
+  const deletedIds: string[] = [];
+  const affectedMembers = new Set<string>([uid]);
+
+  for (let i = serverConversations.length - 1; i >= 0; i -= 1) {
+    const conv = serverConversations[i];
+    const memberIds = getConversationMemberIds(conv);
+    if (!memberIds.includes(uid)) continue;
+
+    const isPendingRequest = Boolean(
+      conv.isRequest && conv.requestStatus !== 'accepted' && conv.requestStatus !== 'spam'
+    );
+    const isSpamRequest = conv.requestStatus === 'spam';
+
+    const shouldDelete = idFilterSet
+      ? idFilterSet.has(conv.id) && (isPendingRequest || isSpamRequest)
+      : scope === 'spam'
+      ? isSpamRequest
+      : isPendingRequest;
+
+    if (shouldDelete) {
+      deletedIds.push(conv.id);
+      memberIds.forEach((m) => affectedMembers.add(m));
+      serverConversations.splice(i, 1);
+    }
+  }
+
+  saveSocialDb();
+  if (deletedIds.length > 0) {
+    broadcastSocialEvent(
+      { type: 'dm:conversation', conversationId: deletedIds[0], deletedIds },
+      Array.from(affectedMembers)
+    );
+  }
+  return res.json({ success: true, deletedIds });
 });
 
 // 9. Block / Unblock / Mute user sync
@@ -1412,6 +1572,7 @@ app.post('/api/messages/block', (req, res) => {
   } else {
     priv.blockedUserIds = priv.blockedUserIds.filter((id) => id !== String(targetUserId));
   }
+  saveSocialDb();
   broadcastSocialEvent({
     type: 'dm:presence',
     onlineUserIds: getVisibleOnlineUserIds(),
@@ -1739,14 +1900,18 @@ app.post('/api/stories/:id/reply', (req, res) => {
     return res.status(403).json({ error: 'Only subscribers can reply to this story.' });
   }
 
-  let conv = serverConversations.find(
-    (c) => c.type === 'direct' && c.participants.some((p: any) => p.id === story.authorId)
-  );
+  const uid = String(senderId);
+  let conv = serverConversations.find((c) => {
+    if (c.type !== 'direct') return false;
+    const members = getConversationMemberIds(c);
+    return members.includes(uid) && members.includes(story.authorId);
+  });
   if (!conv) {
     const dir = serverUserDirectory.get(story.authorId);
     conv = {
       id: `conv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type: 'direct',
+      memberIds: Array.from(new Set([uid, story.authorId])),
       participants: [
         {
           id: story.authorId,
@@ -1767,7 +1932,7 @@ app.post('/api/stories/:id/reply', (req, res) => {
   const msg = {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     conversationId: conv.id,
-    senderId: String(senderId),
+    senderId: uid,
     senderName: String(senderName),
     senderUsername: String(senderUsername),
     senderAvatar: String(senderAvatar),
@@ -1783,8 +1948,12 @@ app.post('/api/stories/:id/reply', (req, res) => {
   };
   conv.messages.push(msg);
   conv.lastMessage = msg;
+  saveSocialDb();
 
-  broadcastSocialEvent({ type: 'dm:message', conversationId: conv.id, message: msg });
+  broadcastSocialEvent(
+    { type: 'dm:message', conversationId: conv.id, message: msg },
+    getConversationMemberIds(conv)
+  );
   res.json({ success: true, conversationId: conv.id, message: msg });
 });
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Check,
@@ -42,6 +42,8 @@ import {
   useToast,
 } from './ui';
 import { EmojiText } from './AppleEmoji';
+import { BackButton } from './BackButton';
+import { useBackLayer, useOptionalNavigation } from '../navigation/NavigationContext';
 import { formatLocalizedDate, formatLocalizedNumber, useLanguage } from '../utils/i18n';
 
 export interface SavedReadingProgress {
@@ -260,6 +262,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 }) => {
   const { language, t } = useLanguage();
   const { showToast } = useToast();
+  const nav = useOptionalNavigation();
+  const detailsScrollRef = useRef<HTMLDivElement>(null);
 
   const webtoon = rawWebtoon ? resolveWebtoonById(rawWebtoon.id) || rawWebtoon : null;
   const bookId = webtoon?.id || '';
@@ -267,6 +271,17 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   const savedProgress = bookId ? getBookReadingProgress(bookId) : null;
 
   const [activeTab, setActiveTab] = useState<'episodes' | 'reader' | 'details'>(initialTab);
+  useBackLayer(
+    Boolean(isOpen && activeTab === 'reader' && initialTab !== 'reader' && !onSelectChapter),
+    () => setActiveTab('episodes'),
+    `webtoon-inline-reader-${bookId}`
+  );
+
+  useLayoutEffect(() => {
+    if (!isOpen || activeTab === 'reader' || !bookId || !detailsScrollRef.current) return;
+    const savedScroll = nav?.getViewState<number>(`book-scroll:${bookId}`) ?? 0;
+    detailsScrollRef.current.scrollTop = savedScroll;
+  }, [isOpen, activeTab, bookId, nav]);
   const [currentEpisodeIndex, setCurrentEpisodeIndex] = useState<number>(() => {
     if (initialEpisodeId) {
       const idx = episodes.findIndex((e) => e.id === initialEpisodeId);
@@ -896,23 +911,19 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               onClick={(e) => e.stopPropagation()}
               className="fixed top-0 inset-x-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl text-black dark:text-white pt-safe"
             >
-              <div className="max-w-3xl mx-auto h-12 px-2 flex items-center justify-between gap-2">
-                <button
-                  id="chapter-back-button"
-                  type="button"
-                  onClick={() => {
-                    flushLatestProgress();
-                    if (onBack) onBack();
-                    else if (onClose) onClose();
-                    else if (onBackToBook) onBackToBook();
-                    else setActiveTab('episodes');
-                  }}
-                  aria-label={t('back', 'Back')}
-                  className="min-w-[44px] min-h-[44px] inline-flex items-center gap-0.5 px-2 text-[#007AFF] cursor-pointer ios-press"
-                >
-                  <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
-                  <span className="text-[16px]">{t('back', 'Back')}</span>
-                </button>
+              <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
+                <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+                  <BackButton
+                    id="chapter-back-button"
+                    onClick={() => {
+                      flushLatestProgress();
+                      if (onBack) onBack();
+                      else if (onClose) onClose();
+                      else if (onBackToBook) onBackToBook();
+                      else setActiveTab('episodes');
+                    }}
+                  />
+                </div>
 
                 <div className="flex-1 min-w-0 text-center">
                   <p className="text-[15px] font-semibold truncate">{webtoon.title}</p>
@@ -921,7 +932,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center">
+                <div className="min-w-[76px] shrink-0 flex items-center justify-end -mr-1">
                   <button
                     type="button"
                     onClick={() => setShowPreferencesSheet(true)}
@@ -1190,25 +1201,21 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-white dark:bg-black text-black dark:text-white flex flex-col overflow-hidden select-none">
-      {/* iOS Top Navigation Bar */}
+      {/* Navigation Bar */}
       <header className="shrink-0 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
-        <div className="max-w-3xl mx-auto h-12 px-2 flex items-center justify-between gap-2">
-          <button
-            id="book-back-button"
-            type="button"
-            onClick={onBack || onClose}
-            aria-label={t('back', 'Back')}
-            className="min-w-[44px] min-h-[44px] inline-flex items-center gap-0.5 px-2 text-[#007AFF] cursor-pointer ios-press"
-          >
-            <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
-            <span className="text-[17px]">{t('back', 'Back')}</span>
-          </button>
+        <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
+          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+            <BackButton
+              id="book-back-button"
+              onClick={onBack || onClose}
+            />
+          </div>
 
           <h2 className="text-[17px] font-semibold truncate flex-1 text-center">
             {webtoon.title}
           </h2>
 
-          <div className="flex items-center -mr-1">
+          <div className="min-w-[76px] shrink-0 flex items-center justify-end -mr-1">
             <button
               type="button"
               onClick={() => setShowPreferencesSheet(true)}
@@ -1230,7 +1237,15 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
       </header>
 
       {/* Scrollable Details & Episodes */}
-      <div className="flex-1 overflow-y-auto">
+      <div
+        ref={detailsScrollRef}
+        onScroll={(e) => {
+          if (bookId) {
+            nav?.saveViewState(`book-scroll:${bookId}`, e.currentTarget.scrollTop);
+          }
+        }}
+        className="flex-1 overflow-y-auto"
+      >
         <div className="max-w-3xl mx-auto pb-12">
           {/* Editorial Artwork Banner */}
           <div className="px-4 pt-4">

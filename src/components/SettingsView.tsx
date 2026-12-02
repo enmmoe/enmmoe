@@ -19,6 +19,8 @@ import {
   Trash2,
   UserX,
 } from 'lucide-react';
+import { BackButton } from './BackButton';
+import { useBackLayer } from '../navigation/NavigationContext';
 import { LanguageScreen } from './LanguageScreen';
 import { ProfilePrivacyModal } from './ProfilePrivacyModal';
 import {
@@ -61,6 +63,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const { showToast } = useToast();
 
   const [activeSubScreen, setActiveSubScreen] = useState<'language' | null>(null);
+  useBackLayer(activeSubScreen === 'language', () => setActiveSubScreen(null), 'settings-language');
   const [activeSubModal, setActiveSubModal] = useState<
     | null
     | 'blocked'
@@ -342,31 +345,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       id="settings-view-container"
       className="w-full min-h-full bg-[#F2F2F7] dark:bg-black text-black dark:text-white pb-14 select-none"
     >
-      {/* iOS Navigation Bar */}
+      {/* Navigation Bar */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe">
-        <div className="max-w-2xl mx-auto h-12 px-2 flex items-center justify-between">
-          <button
-            id="settings-back-btn"
-            type="button"
-            onClick={onBack}
-            className="min-w-[44px] min-h-[44px] inline-flex items-center gap-0.5 px-2 text-[#007AFF] cursor-pointer ios-press"
-          >
-            <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
-            <span className="text-[17px]">{t('back', 'Back')}</span>
-          </button>
+        <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
+          <div className="min-w-[56px] shrink-0 flex items-center justify-start">
+            <BackButton id="settings-back-btn" onClick={onBack} />
+          </div>
 
-          <h1 className="text-[17px] font-semibold tracking-tight">
+          <h1 className="text-[17px] font-semibold tracking-tight truncate text-center">
             {t('settings_title', 'Settings')}
           </h1>
 
-          <button
-            id="settings-header-save-btn"
-            type="button"
-            onClick={handleSaveAll}
-            className="min-h-[44px] px-3 text-[17px] font-semibold text-[#007AFF] cursor-pointer ios-press"
-          >
-            {t('save_button', 'Save')}
-          </button>
+          <div className="min-w-[56px] shrink-0 flex items-center justify-end">
+            <button
+              id="settings-header-save-btn"
+              type="button"
+              onClick={handleSaveAll}
+              className="min-h-[44px] px-1 text-[16px] font-semibold text-[#007AFF] cursor-pointer ios-press"
+            >
+              {t('save_button', 'Save')}
+            </button>
+          </div>
         </div>
       </header>
 

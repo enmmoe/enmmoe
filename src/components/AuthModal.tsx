@@ -199,10 +199,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
+    const rawHandle = (loginIdentifier.includes('@') ? loginIdentifier.split('@')[0] : loginIdentifier)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_.]/g, '');
+    const knownAccountMap: Record<string, { id: string; name: string }> = {
+      alex_creator: { id: 'user-me', name: 'Alex' },
+      elena_sound: { id: 'user-1', name: 'Elena Rostova' },
+      marcus_lens: { id: 'user-2', name: 'Marcus Vance' },
+      chloe_art: { id: 'user-3', name: 'Chloe Kim' },
+      tariq_tech: { id: 'user-4', name: 'Tariq Al-Mansoor' },
+      selam_vibe: { id: 'user-5', name: 'Selamawit Bekele' },
+      mina_sketch: { id: 'user-6', name: 'Mina Park' },
+    };
+    const matchedKnown = knownAccountMap[rawHandle];
+    const resolvedId = matchedKnown?.id || (rawHandle ? `user-${rawHandle}` : 'user-me');
+    const resolvedName =
+      matchedKnown?.name ||
+      (loginIdentifier.includes('@') ? loginIdentifier.split('@')[0] : loginIdentifier.trim());
+
     const loggedUser: User = {
-      id: 'user-me',
-      name: loginIdentifier.includes('@') ? loginIdentifier.split('@')[0] : loginIdentifier,
-      username: loginIdentifier.replace('@', '').toLowerCase(),
+      id: resolvedId,
+      name: resolvedName,
+      username: rawHandle || 'alex_creator',
       avatar: AVATAR_PRESETS[0] || '',
       gender: 'Girl',
       age: 22,

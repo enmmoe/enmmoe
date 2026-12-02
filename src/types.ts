@@ -402,6 +402,7 @@ export interface SocialConversation {
   isBlockedByThem?: boolean;
   isRequest?: boolean;
   requestStatus?: 'pending' | 'accepted' | 'spam';
+  inboxCategory?: 'primary' | 'general';
   messages: SocialMessage[];
   isTyping?: boolean;
   typingUserName?: string;

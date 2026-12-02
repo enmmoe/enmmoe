@@ -3,22 +3,24 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   AlertCircle,
   ArrowDown,
+  ArrowLeft,
   ArrowUpToLine,
+  BadgeCheck,
   Ban,
   BellOff,
   Check,
-  ChevronLeft,
   ChevronRight,
   Clock,
   Copy,
-  EyeOff,
   Flag,
+  FolderInput,
+  Inbox,
   Languages,
   Loader2,
   Lock,
-  Menu,
   MessageCircle,
   MoreHorizontal,
+  OctagonAlert,
   Palette,
   PenLine,
   Pin,
@@ -26,6 +28,7 @@ import {
   Reply,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Smile,
   SmilePlus,
   Sparkles,
@@ -67,6 +70,9 @@ import {
 } from './TikTokBubbleStyleModal';
 import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
+import { BackButton } from './BackButton';
+import { HamburgerButton } from './HamburgerButton';
+import { useBackLayer } from '../navigation/NavigationContext';
 
 interface MessagesHubViewProps {
   currentUser: User;
@@ -87,7 +93,7 @@ interface MessagesHubViewProps {
   onDeleteMessage: (
     convId: string,
     messageId: string,
-    mode?: 'unsend' | 'delete_for_me'
+    mode?: 'delete_for_everyone' | 'delete_for_me' | 'unsend'
   ) =>
     | void
     | boolean
@@ -97,7 +103,14 @@ interface MessagesHubViewProps {
   onBackToList?: () => void;
   onUserTyping?: (convId: string, isTyping: boolean) => void;
   onToggleFollow?: (userId: string) => void;
-  onRequestAction?: (convId: string, action: 'accept' | 'decline' | 'block' | 'spam') => void;
+  onRequestAction?: (
+    convId: string,
+    action: 'accept' | 'decline' | 'block' | 'spam' | 'restore'
+  ) => void;
+  onDeleteRequests?: (
+    scope: 'requests' | 'spam',
+    conversationIds?: string[]
+  ) => Promise<boolean> | boolean | void;
   onToggleBlockUser?: (targetUserId: string, block: boolean) => void;
   onReportTarget?: (targetType: 'conversation' | 'message' | 'account', targetId: string, reason: string) => void;
   onUpdatePrivacy?: (updates: Partial<User>) => void;
@@ -122,6 +135,20 @@ export function formatClockTime(timestamp: number): string {
 
 export function formatChatTimestamp(timestamp: number): string {
   return formatClockTime(timestamp);
+}
+
+export function formatCompactRequestTime(timestamp: number): string {
+  if (!timestamp || isNaN(timestamp)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diffSec < 60) return 'now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 7) return `${diffDays}d`;
+  const diffWeeks = Math.floor(diffDays / 7);
+  return `${diffWeeks}w`;
 }
 
 export interface DeleteMessageDialogConfig {
@@ -315,6 +342,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   onUserTyping,
   onToggleFollow,
   onRequestAction,
+  onDeleteRequests,
   onToggleBlockUser,
   onReportTarget,
   onUpdatePrivacy,
@@ -327,8 +355,20 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
 
   // Inbox list controls
   const [listSearchQuery, setListSearchQuery] = useState('');
-  const [inboxTab, setInboxTab] = useState<'primary' | 'requests'>('primary');
+  const [inboxTab, setInboxTab] = useState<'primary' | 'requests' | 'general'>('primary');
+  const [inboxFilter, setInboxFilter] = useState<
+    'all' | 'unread' | 'unanswered' | 'verified' | 'groups'
+  >('all');
+  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isSpamOpen, setIsSpamOpen] = useState(false);
+  const [isEditRequestsMode, setIsEditRequestsMode] = useState(false);
+  const [selectedRequestIds, setSelectedRequestIds] = useState<string[]>([]);
+  const [isMessageControlsSheetOpen, setIsMessageControlsSheetOpen] = useState(false);
+  const [deleteRequestsConfirm, setDeleteRequestsConfirm] = useState<{
+    scope: 'requests' | 'spam';
+    ids?: string[];
+  } | null>(null);
+  const [isDeletingRequests, setIsDeletingRequests] = useState(false);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [composeSearch, setComposeSearch] = useState('');
   const [customUsername, setCustomUsername] = useState('');
@@ -384,6 +424,9 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   const [disappearingByConv, setDisappearingByConv] = useState<
     Record<string, 'off' | '24h' | '7d' | '90d'>
   >(() => safeStorage.getJSON('social_conv_disappearing', {}));
+  const [convCategories, setConvCategories] = useState<Record<string, 'primary' | 'general'>>(() =>
+    safeStorage.getJSON('social_conv_categories', {})
+  );
 
   const [globalBubbleStyle, setGlobalBubbleStyle] = useState<string>(
     () => safeStorage.getItem('enmmoe_bubble_style') || safeStorage.getItem('tiktok_bubble_style') || 'default'
@@ -393,6 +436,37 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isThemeSheetOpen, setIsThemeSheetOpen] = useState(false);
   const [isBubbleStyleModalOpen, setIsBubbleStyleModalOpen] = useState(false);
+
+  // Android / browser hardware back integration for Messages subscreens
+  useBackLayer(
+    !activeConversationId && inboxTab === 'requests',
+    () => {
+      setIsSpamOpen(false);
+      setIsEditRequestsMode(false);
+      setSelectedRequestIds([]);
+      setInboxTab('primary');
+    },
+    'messages-requests-tab'
+  );
+  useBackLayer(
+    !activeConversationId && inboxTab === 'requests' && isSpamOpen,
+    () => {
+      setIsSpamOpen(false);
+      setIsEditRequestsMode(false);
+      setSelectedRequestIds([]);
+    },
+    'messages-spam-screen'
+  );
+  useBackLayer(
+    Boolean(activeConversationId) && isDetailsOpen,
+    () => setIsDetailsOpen(false),
+    'messages-chat-details'
+  );
+  useBackLayer(
+    isBubbleStyleModalOpen,
+    () => setIsBubbleStyleModalOpen(false),
+    'messages-bubble-style'
+  );
   const [isChatControlsOpen, setIsChatControlsOpen] = useState(false);
   const [isPrivacySheetOpen, setIsPrivacySheetOpen] = useState(false);
   const [isNicknameSheetOpen, setIsNicknameSheetOpen] = useState(false);
@@ -453,6 +527,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   useEffect(() => safeStorage.setJSON('social_conv_nicknames', nicknames), [nicknames]);
   useEffect(() => safeStorage.setJSON('social_conv_chat_themes', chatThemes), [chatThemes]);
   useEffect(() => safeStorage.setJSON('social_conv_disappearing', disappearingByConv), [disappearingByConv]);
+  useEffect(() => safeStorage.setJSON('social_conv_categories', convCategories), [convCategories]);
 
   const activeConversation = allConversations.find((c) => c.id === activeConversationId);
   const activeConvId = activeConversation?.id || '';
@@ -652,7 +727,9 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
     const targetMsg = pendingDeleteMessage;
     const requestEveryone =
       deleteDialogConfig.canDeleteForEveryone && deleteForEveryoneChecked;
-    const mode: 'unsend' | 'delete_for_me' = requestEveryone ? 'unsend' : 'delete_for_me';
+    const mode: 'delete_for_everyone' | 'delete_for_me' = requestEveryone
+      ? 'delete_for_everyone'
+      : 'delete_for_me';
 
     setIsDeletingMessage(true);
     try {
@@ -661,19 +738,19 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
       );
 
       let succeeded = true;
-      let deletedForEveryone = mode === 'unsend';
+      let deletedForEveryone = mode === 'delete_for_everyone';
       let errorMsg: string | undefined;
 
       if (typeof rawResult === 'boolean') {
         succeeded = rawResult;
-        deletedForEveryone = rawResult && mode === 'unsend';
+        deletedForEveryone = rawResult && mode === 'delete_for_everyone';
       } else if (rawResult && typeof rawResult === 'object') {
         succeeded = rawResult.ok !== false;
         deletedForEveryone = rawResult.deletedForEveryone === true;
         errorMsg = rawResult.error;
       }
 
-      if (!succeeded || (mode === 'unsend' && !deletedForEveryone)) {
+      if (!succeeded || (mode === 'delete_for_everyone' && !deletedForEveryone)) {
         showToast(
           errorMsg ||
             t(
@@ -846,10 +923,26 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
     closeMessageMenu();
   };
 
-  // Split conversations cleanly: Primary vs Pending Requests vs Filtered Spam
-  const { primaryConversations, requestConversations, spamConversations } = useMemo(() => {
+  // Close Filters popover on Escape
+  useEffect(() => {
+    if (!isFilterMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFilterMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFilterMenuOpen]);
+
+  // Split conversations cleanly: Primary vs Pending Requests vs General vs Filtered Spam
+  const {
+    primaryConversations,
+    requestConversations,
+    generalConversations,
+    spamConversations,
+    totalRequestCount,
+  } = useMemo(() => {
     const q = listSearchQuery.toLowerCase().trim();
-    const matches = (conv: SocialConversation) => {
+    const matchesSearch = (conv: SocialConversation) => {
       if (!q) return true;
       const p = conv.participants[0];
       const title = conv.type === 'group' ? conv.title : p?.name;
@@ -861,7 +954,29 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
           lastText.toLowerCase().includes(q)
       );
     };
-    const sorted = [...allConversations].filter(matches).sort((a, b) => {
+
+    const matchesFilter = (conv: SocialConversation) => {
+      if (inboxFilter === 'all') return true;
+      if (inboxFilter === 'unread') return conv.unreadCount > 0;
+      if (inboxFilter === 'unanswered') {
+        const last = conv.lastMessage;
+        return Boolean(
+          last &&
+            last.senderId !== currentUser.id &&
+            last.senderId !== 'user-me' &&
+            last.senderId !== 'user'
+        );
+      }
+      if (inboxFilter === 'verified') {
+        return (conv.participants || []).some((p) => Boolean(p.isVerified));
+      }
+      if (inboxFilter === 'groups') {
+        return conv.type === 'group';
+      }
+      return true;
+    };
+
+    const sortedAllByTime = [...allConversations].sort((a, b) => {
       const ap = (pinnedConvs[a.id] ?? Boolean(a.isPinned)) ? 1 : 0;
       const bp = (pinnedConvs[b.id] ?? Boolean(b.isPinned)) ? 1 : 0;
       if (ap !== bp) return bp - ap;
@@ -870,29 +985,57 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
 
     const primary: SocialConversation[] = [];
     const requests: SocialConversation[] = [];
+    const general: SocialConversation[] = [];
     const spam: SocialConversation[] = [];
-    sorted.forEach((c) => {
+    let pendingCount = 0;
+
+    sortedAllByTime.forEach((c) => {
       if (c.requestStatus === 'spam') {
         spam.push(c);
-      } else if (c.isRequest && c.requestStatus !== 'accepted') {
+        return;
+      }
+      if (c.isRequest && c.requestStatus !== 'accepted') {
+        pendingCount += 1;
         requests.push(c);
+        return;
+      }
+      if (!matchesSearch(c) || !matchesFilter(c)) return;
+      const resolvedCategory =
+        convCategories[c.id] || c.inboxCategory || (mutedConvs[c.id] ? 'general' : 'primary');
+      if (resolvedCategory === 'general') {
+        general.push(c);
       } else {
         primary.push(c);
       }
     });
+
     return {
       primaryConversations: primary,
       requestConversations: requests,
+      generalConversations: general,
       spamConversations: spam,
+      totalRequestCount: pendingCount,
     };
-  }, [allConversations, listSearchQuery, pinnedConvs]);
+  }, [
+    allConversations,
+    listSearchQuery,
+    pinnedConvs,
+    inboxFilter,
+    currentUser.id,
+    convCategories,
+    mutedConvs,
+  ]);
 
-  const displayedConversations = primaryConversations;
+  const displayedConversations =
+    inboxTab === 'general' ? generalConversations : primaryConversations;
 
-  const handleSwitchInboxTab = (next: 'primary' | 'requests') => {
+  const handleSwitchInboxTab = (next: 'primary' | 'requests' | 'general') => {
+    setIsFilterMenuOpen(false);
     if (next === inboxTab) return;
     setInboxTab(next);
     setIsSpamOpen(false);
+    setIsEditRequestsMode(false);
+    setSelectedRequestIds([]);
     setIsTabLoading(true);
     setTimeout(() => setIsTabLoading(false), 180);
   };
@@ -919,8 +1062,401 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
       id="messages-hub-container"
       className="w-full h-full flex-1 min-h-0 flex flex-col select-none relative overflow-hidden bg-white dark:bg-black text-black dark:text-white"
     >
-      {/* ==================== VIEW 1: INBOX CONVERSATION LIST ==================== */}
-      {!activeConversation && (
+      {/* ==================== VIEW 1A: MESSAGE REQUESTS SCREEN (INSTAGRAM-STYLE) ==================== */}
+      {!activeConversation && inboxTab === 'requests' && (
+        <div
+          id="message-requests-screen"
+          data-testid="message-requests-screen"
+          className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-black text-black dark:text-white"
+        >
+          {/* Header: Top-left Back control, Centered bold title, Top-right blue Edit */}
+          <header className="px-4 pt-safe h-[52px] shrink-0 relative flex items-center justify-between bg-white dark:bg-black">
+            <BackButton
+              id="message-requests-back-btn"
+              dataTestId="message-requests-back-btn"
+              className="relative z-10"
+              onClick={() => {
+                if (isSpamOpen) {
+                  setIsSpamOpen(false);
+                  setIsEditRequestsMode(false);
+                  setSelectedRequestIds([]);
+                } else {
+                  handleSwitchInboxTab('primary');
+                }
+              }}
+            />
+
+            <h1
+              data-testid="message-requests-title"
+              className="absolute left-1/2 -translate-x-1/2 pointer-events-none text-[17px] font-bold tracking-[-0.01em] text-black dark:text-white whitespace-nowrap"
+            >
+              {isSpamOpen ? t('spam', 'Spam') : t('message_requests', 'Message requests')}
+            </h1>
+
+            <button
+              id="message-requests-edit-btn"
+              data-testid="message-requests-edit-btn"
+              type="button"
+              onClick={() => {
+                setIsEditRequestsMode((prev) => {
+                  const next = !prev;
+                  if (!next) setSelectedRequestIds([]);
+                  return next;
+                });
+              }}
+              className="relative z-10 min-w-[44px] min-h-[44px] px-3 inline-flex items-center justify-center text-[16px] font-medium text-[#007AFF] hover:opacity-75 transition-opacity cursor-pointer whitespace-nowrap"
+            >
+              {isEditRequestsMode ? t('done', 'Done') : t('edit', 'Edit')}
+            </button>
+          </header>
+
+          {/* Scrollable Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch]">
+            {isSpamOpen ? (
+              <div data-testid="message-requests-spam-view">
+                <div className="px-6 py-3 text-center border-b border-black/[0.08] dark:border-white/[0.1]">
+                  <p className="text-[13px] leading-[1.4] text-[#8E8E93] max-w-[330px] mx-auto">
+                    {t(
+                      'spam_info_desc',
+                      'Messages filtered as spam appear here. Opening a chat will not notify the sender.'
+                    )}
+                  </p>
+                </div>
+
+                {spamConversations.length === 0 ? (
+                  <div className="py-16 px-6 text-center">
+                    <div className="w-14 h-14 rounded-full bg-[#EFEFF4] dark:bg-[#1C1C1E] flex items-center justify-center mx-auto mb-3">
+                      <OctagonAlert className="w-6 h-6 text-[#8E8E93] stroke-[1.75]" />
+                    </div>
+                    <p className="text-[16px] font-semibold text-black dark:text-white">
+                      {t('no_spam_messages', 'No spam messages')}
+                    </p>
+                    <p className="text-[13px] text-[#8E8E93] mt-1">
+                      {t('no_spam_desc', 'Messages marked as spam will appear here.')}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="py-1">
+                    {spamConversations.map((conv) => {
+                      const rp = conv.participants[0];
+                      const rName = rp?.name || conv.title || 'Creator';
+                      const rHandle = rp?.username || rName;
+                      const isSelected = selectedRequestIds.includes(conv.id);
+                      const hasUnread =
+                        conv.unreadCount > 0 ||
+                        Boolean(
+                          conv.lastMessage &&
+                            conv.lastMessage.senderId !== currentUser.id &&
+                            conv.lastMessage.status !== 'read'
+                        );
+                      const timeStr = conv.lastMessage?.timestamp
+                        ? formatCompactRequestTime(conv.lastMessage.timestamp)
+                        : '';
+
+                      return (
+                        <div
+                          key={conv.id}
+                          data-testid={`spam-request-row-${conv.id}`}
+                          onClick={() => {
+                            if (isEditRequestsMode) {
+                              setSelectedRequestIds((prev) =>
+                                prev.includes(conv.id)
+                                  ? prev.filter((id) => id !== conv.id)
+                                  : [...prev, conv.id]
+                              );
+                            } else {
+                              onSelectConversation(conv.id);
+                            }
+                          }}
+                          className="px-4 py-3 flex items-center gap-3.5 cursor-pointer hover:bg-black/[0.025] dark:hover:bg-white/[0.04] active:bg-black/[0.05] transition-colors"
+                        >
+                          {isEditRequestsMode && (
+                            <span
+                              aria-hidden="true"
+                              className={`w-[22px] h-[22px] rounded-full border-2 shrink-0 flex items-center justify-center transition-colors ${
+                                isSelected
+                                  ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                                  : 'border-[#C7C7CC] dark:border-[#636366]'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            </span>
+                          )}
+
+                          <Avatar
+                            src={rp?.avatar}
+                            name={rName}
+                            size="md"
+                            className="w-[52px] h-[52px] shrink-0"
+                          />
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className="text-[15px] font-bold text-black dark:text-white truncate leading-snug">
+                                {rHandle}
+                              </span>
+                              {rp?.isVerified && (
+                                <VerifiedBadge size={13} className="shrink-0" />
+                              )}
+                            </div>
+                            <div
+                              className={`flex items-center gap-1 mt-0.5 text-[14px] leading-snug min-w-0 ${
+                                hasUnread
+                                  ? 'text-black dark:text-white font-medium'
+                                  : 'text-[#8E8E93]'
+                              }`}
+                            >
+                              <span className="truncate min-w-0">
+                                {conv.lastMessage?.text ? (
+                                  <EmojiText text={conv.lastMessage.text} emojiSize={14} />
+                                ) : (
+                                  t('sent_a_message', 'Sent a message')
+                                )}
+                              </span>
+                              {timeStr && (
+                                <span className="shrink-0 whitespace-nowrap text-[#8E8E93] font-normal tabular-nums">
+                                  · {timeStr}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {hasUnread && !isEditRequestsMode && (
+                            <span
+                              aria-label="Unread spam request"
+                              className="w-[8px] h-[8px] rounded-full bg-[#0095F6] dark:bg-[#0A84FF] shrink-0"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                {/* Information Section + Subtle Horizontal Divider */}
+                <div className="px-7 pt-2 pb-4 text-center border-b border-black/[0.08] dark:border-white/[0.1]">
+                  <p className="text-[13px] leading-[1.4] text-[#8E8E93] max-w-[330px] mx-auto">
+                    {t(
+                      'message_requests_info_copy',
+                      "Open a chat to get more info about who's messaging you. They won't know that you've seen it until you accept."
+                    )}
+                  </p>
+                  <button
+                    id="decide-who-can-message-btn"
+                    data-testid="decide-who-can-message-btn"
+                    type="button"
+                    onClick={() => setIsMessageControlsSheetOpen(true)}
+                    className="mt-2 text-[13.5px] font-semibold text-[#0095F6] dark:text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer inline-block py-1 px-2"
+                  >
+                    {t('decide_who_can_message_you', 'Decide who can message you')}
+                  </button>
+                </div>
+
+                {/* Incoming Request List */}
+                {requestConversations.length === 0 ? (
+                  <div className="py-10 px-6 text-center">
+                    <p className="text-[15px] font-semibold text-black dark:text-white">
+                      {t('no_message_requests', 'No message requests')}
+                    </p>
+                    <p className="text-[13px] text-[#8E8E93] mt-1">
+                      {t(
+                        'no_requests_desc',
+                        "Messages from people you don't subscribe to will appear here."
+                      )}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="pt-1">
+                    {requestConversations.map((reqConv) => {
+                      const rp = reqConv.participants[0];
+                      const rName = rp?.name || reqConv.title || 'Creator';
+                      const rHandle = rp?.username || rName;
+                      const isSelected = selectedRequestIds.includes(reqConv.id);
+                      const hasUnread =
+                        reqConv.unreadCount > 0 ||
+                        Boolean(
+                          reqConv.lastMessage &&
+                            reqConv.lastMessage.senderId !== currentUser.id &&
+                            reqConv.lastMessage.status !== 'read'
+                        );
+                      const timeStr = reqConv.lastMessage?.timestamp
+                        ? formatCompactRequestTime(reqConv.lastMessage.timestamp)
+                        : '';
+
+                      return (
+                        <div
+                          key={reqConv.id}
+                          data-testid={`message-request-row-${reqConv.id}`}
+                          onClick={() => {
+                            if (isEditRequestsMode) {
+                              setSelectedRequestIds((prev) =>
+                                prev.includes(reqConv.id)
+                                  ? prev.filter((id) => id !== reqConv.id)
+                                  : [...prev, reqConv.id]
+                              );
+                            } else {
+                              onSelectConversation(reqConv.id);
+                            }
+                          }}
+                          className="px-4 py-3 flex items-center gap-3.5 cursor-pointer hover:bg-black/[0.025] dark:hover:bg-white/[0.04] active:bg-black/[0.05] transition-colors"
+                        >
+                          {isEditRequestsMode && (
+                            <span
+                              aria-hidden="true"
+                              className={`w-[22px] h-[22px] rounded-full border-2 shrink-0 flex items-center justify-center transition-colors ${
+                                isSelected
+                                  ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                                  : 'border-[#C7C7CC] dark:border-[#636366]'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            </span>
+                          )}
+
+                          <Avatar
+                            src={rp?.avatar}
+                            name={rName}
+                            size="md"
+                            className="w-[52px] h-[52px] shrink-0"
+                          />
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className="text-[15px] font-bold text-black dark:text-white truncate leading-snug">
+                                {rHandle}
+                              </span>
+                              {rp?.isVerified && (
+                                <VerifiedBadge size={13} className="shrink-0" />
+                              )}
+                            </div>
+
+                            <div
+                              className={`flex items-center gap-1 mt-0.5 text-[14px] leading-snug min-w-0 ${
+                                hasUnread
+                                  ? 'text-black dark:text-white font-medium'
+                                  : 'text-[#8E8E93]'
+                              }`}
+                            >
+                              <span className="truncate min-w-0">
+                                {reqConv.lastMessage?.text ? (
+                                  <EmojiText text={reqConv.lastMessage.text} emojiSize={14} />
+                                ) : (
+                                  t('sent_a_message', 'Sent a message')
+                                )}
+                              </span>
+                              {timeStr && (
+                                <span className="shrink-0 whitespace-nowrap text-[#8E8E93] font-normal tabular-nums">
+                                  · {timeStr}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {hasUnread && !isEditRequestsMode && (
+                            <span
+                              aria-label="Unread message request"
+                              className="w-[8px] h-[8px] rounded-full bg-[#0095F6] dark:bg-[#0A84FF] shrink-0"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Spam Section (BELOW incoming requests) */}
+                <button
+                  id="message-requests-spam-row"
+                  data-testid="message-requests-spam-row"
+                  type="button"
+                  onClick={() => {
+                    setIsEditRequestsMode(false);
+                    setSelectedRequestIds([]);
+                    setIsSpamOpen(true);
+                  }}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-3.5 hover:bg-black/[0.025] dark:hover:bg-white/[0.04] active:bg-black/[0.05] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-[52px] h-[52px] rounded-full bg-[#EFEFF4] dark:bg-[#1C1C1E] flex items-center justify-center shrink-0">
+                      <OctagonAlert className="w-[22px] h-[22px] text-black dark:text-white stroke-[1.75]" />
+                    </div>
+                    <span className="text-[15px] font-semibold text-black dark:text-white">
+                      {t('spam', 'Spam')}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {spamConversations.length > 0 && (
+                      <span className="text-[14px] text-[#8E8E93] tabular-nums">
+                        {spamConversations.length}
+                      </span>
+                    )}
+                    <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366] shrink-0" />
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Delete All / Edit Selection Bar */}
+          <div className="shrink-0 px-4 pt-2 pb-3 bg-white dark:bg-black">
+            {isEditRequestsMode && selectedRequestIds.length > 0 ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  id="message-requests-bulk-secondary-btn"
+                  type="button"
+                  onClick={() => {
+                    const action = isSpamOpen ? 'restore' : 'spam';
+                    selectedRequestIds.forEach((id) => onRequestAction?.(id, action));
+                    setSelectedRequestIds([]);
+                    setIsEditRequestsMode(false);
+                  }}
+                  className="h-[46px] rounded-[12px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-black dark:text-white text-[15px] font-semibold flex items-center justify-center cursor-pointer active:opacity-75 transition-opacity"
+                >
+                  {isSpamOpen
+                    ? `${t('restore', 'Restore')} (${selectedRequestIds.length})`
+                    : `${t('spam', 'Spam')} (${selectedRequestIds.length})`}
+                </button>
+                <button
+                  id="message-requests-bulk-delete-btn"
+                  type="button"
+                  onClick={() =>
+                    setDeleteRequestsConfirm({
+                      scope: isSpamOpen ? 'spam' : 'requests',
+                      ids: selectedRequestIds,
+                    })
+                  }
+                  className="h-[46px] rounded-[12px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-[#FF3B30] text-[15px] font-semibold flex items-center justify-center cursor-pointer active:opacity-75 transition-opacity"
+                >
+                  {`${t('delete', 'Delete')} (${selectedRequestIds.length})`}
+                </button>
+              </div>
+            ) : (
+              <button
+                id="message-requests-delete-all-btn"
+                data-testid="message-requests-delete-all-btn"
+                type="button"
+                disabled={
+                  (isSpamOpen ? spamConversations.length : requestConversations.length) === 0
+                }
+                onClick={() =>
+                  setDeleteRequestsConfirm({
+                    scope: isSpamOpen ? 'spam' : 'requests',
+                  })
+                }
+                className="w-full h-[46px] rounded-[12px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-[#FF3B30] text-[15px] font-semibold flex items-center justify-center cursor-pointer hover:opacity-90 active:opacity-75 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {t('delete_all', 'Delete All')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== VIEW 1B: MAIN INBOX CONVERSATION LIST ==================== */}
+      {!activeConversation && inboxTab !== 'requests' && (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {/* Header: Clean Inbox Title + Compose Action */}
           <header className="px-4 pt-safe pt-2.5 pb-1.5 flex items-center justify-between bg-white/95 dark:bg-black/95 backdrop-blur-2xl shrink-0">
@@ -971,57 +1507,174 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             />
           )}
 
-          {/* Clean Borderless Tabs: Messages | Requests */}
-          <div className="px-4 pt-1 pb-1 shrink-0">
-            <div
-              role="tablist"
-              aria-label="Inbox sections"
-              className="flex items-center gap-7"
-            >
+          {/* Clean Borderless Controls: Filters | Primary | Requests | General */}
+          <div className="px-4 pt-1 pb-1 shrink-0 relative">
+            <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
+              {/* 1. Filters */}
               <button
-                id="messages-primary-tab-btn"
+                id="messages-filters-btn"
+                data-testid="messages-filters-btn"
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={isFilterMenuOpen}
+                onClick={() => setIsFilterMenuOpen((prev) => !prev)}
+                className={`relative py-2.5 text-[15px] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  isFilterMenuOpen || inboxFilter !== 'all'
+                    ? 'font-semibold text-black dark:text-white'
+                    : 'font-medium text-[#8E8E93] hover:text-black dark:hover:text-white'
+                }`}
+              >
+                <SlidersHorizontal className="w-[15px] h-[15px] stroke-[2] shrink-0" />
+                <span>{t('filters', 'Filters')}</span>
+                {inboxFilter !== 'all' && (
+                  <span
+                    aria-label="Filter active"
+                    className="w-1.5 h-1.5 rounded-full bg-[#007AFF] shrink-0"
+                  />
+                )}
+              </button>
+
+              <div
+                role="tablist"
+                aria-label="Inbox sections"
+                className="flex items-center gap-6 shrink-0"
+              >
+                {/* 2. Primary */}
+                <button
+                  id="messages-primary-tab-btn"
                 type="button"
                 role="tab"
                 aria-selected={inboxTab === 'primary'}
                 onClick={() => handleSwitchInboxTab('primary')}
-                className={`relative py-2.5 text-[15px] transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative py-2.5 text-[15px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   inboxTab === 'primary'
                     ? 'font-semibold text-black dark:text-white'
                     : 'font-medium text-[#8E8E93] hover:text-black dark:hover:text-white'
                 }`}
               >
-                <span>
-                  {t('messages_title', 'Messages')}
-                  {displayedConversations.length > 0 ? ` (${displayedConversations.length})` : ''}
-                </span>
+                <span>{t('primary', 'Primary')}</span>
                 {inboxTab === 'primary' && (
                   <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-black dark:bg-white" />
                 )}
               </button>
 
+              {/* 3. Requests */}
               <button
                 id="messages-requests-header-btn"
                 type="button"
                 role="tab"
-                aria-selected={inboxTab === 'requests'}
+                aria-selected={false}
                 onClick={() => handleSwitchInboxTab('requests')}
-                className={`relative py-2.5 text-[15px] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
-                  inboxTab === 'requests'
+                className="relative py-2.5 text-[15px] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 font-medium text-[#8E8E93] hover:text-black dark:hover:text-white"
+              >
+                <span>{t('requests', 'Requests')}</span>
+                {totalRequestCount > 0 && (
+                  <span className="min-w-[17px] h-[17px] px-1 rounded-full bg-[#007AFF] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums leading-none">
+                    {totalRequestCount}
+                  </span>
+                )}
+              </button>
+
+              {/* 4. General */}
+              <button
+                id="messages-general-tab-btn"
+                type="button"
+                role="tab"
+                aria-selected={inboxTab === 'general'}
+                onClick={() => handleSwitchInboxTab('general')}
+                className={`relative py-2.5 text-[15px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  inboxTab === 'general'
                     ? 'font-semibold text-black dark:text-white'
                     : 'font-medium text-[#8E8E93] hover:text-black dark:hover:text-white'
                 }`}
               >
-                <span>{t('requests', 'Requests')}</span>
-                {requestConversations.length > 0 && (
-                  <span className="min-w-[17px] h-[17px] px-1 rounded-full bg-[#007AFF] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums leading-none">
-                    {requestConversations.length}
-                  </span>
-                )}
-                {inboxTab === 'requests' && (
+                <span>{t('general', 'General')}</span>
+                {inboxTab === 'general' && (
                   <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-black dark:bg-white" />
                 )}
               </button>
+              </div>
             </div>
+
+            {/* Compact Instagram-Inspired Filters Menu */}
+            <AnimatePresence>
+              {isFilterMenuOpen && (
+                <>
+                  <div
+                    data-testid="messages-filter-backdrop"
+                    onClick={() => setIsFilterMenuOpen(false)}
+                    className="fixed inset-0 z-30"
+                  />
+                  <motion.div
+                    role="menu"
+                    aria-label={t('filters', 'Filters')}
+                    data-testid="messages-filter-menu"
+                    initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96, y: -4 }}
+                    transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute left-4 top-full mt-1 z-40 w-[220px] rounded-[20px] bg-white dark:bg-[#262628] shadow-[0_12px_36px_rgba(0,0,0,0.16)] py-1.5 text-black dark:text-white origin-top-left"
+                  >
+                    {[
+                      {
+                        id: 'all' as const,
+                        label: t('filter_all_messages', 'All messages'),
+                        icon: <Inbox className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                      },
+                      {
+                        id: 'unread' as const,
+                        label: t('filter_unread', 'Unread'),
+                        icon: <MessageCircle className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                      },
+                      {
+                        id: 'unanswered' as const,
+                        label: t('filter_unanswered', 'Unanswered'),
+                        icon: <Reply className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                      },
+                      {
+                        id: 'verified' as const,
+                        label: t('filter_verified', 'Verified accounts'),
+                        icon: <BadgeCheck className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                      },
+                      {
+                        id: 'groups' as const,
+                        label: t('filter_groups', 'Groups'),
+                        icon: <Users className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                      },
+                    ].map((opt) => {
+                      const isSelected = inboxFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          onClick={() => {
+                            setInboxFilter((prev) =>
+                              opt.id !== 'all' && prev === opt.id ? 'all' : opt.id
+                            );
+                            setIsFilterMenuOpen(false);
+                          }}
+                          className="w-full px-3.5 py-[9px] flex items-center justify-between gap-2.5 text-[14.5px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <span className={isSelected ? 'text-[#007AFF]' : 'text-black dark:text-white'}>
+                              {opt.icon}
+                            </span>
+                            <span className={`truncate ${isSelected ? 'font-semibold' : 'font-normal'}`}>
+                              {opt.label}
+                            </span>
+                          </span>
+                          {isSelected && (
+                            <Check className="w-4 h-4 text-[#007AFF] shrink-0 stroke-[2.4]" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Scrollable Body */}
@@ -1034,164 +1687,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             }}
             className="flex-1 overflow-y-auto pb-28"
           >
-            {inboxTab === 'requests' ? (
-              isSpamOpen ? (
-                <div className="p-4 space-y-4">
-                  <button
-                    type="button"
-                    onClick={() => setIsSpamOpen(false)}
-                    className="inline-flex items-center gap-1 text-[15px] font-medium text-[#007AFF] cursor-pointer ios-press"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                    <span>{t('back', 'Back')}</span>
-                  </button>
-                  {spamConversations.length === 0 ? (
-                    <EmptyState
-                      icon={<ShieldCheck className="w-7 h-7 text-[#007AFF]" />}
-                      title={t('no_filtered_messages', 'No Filtered Messages')}
-                      description={t('no_filtered_desc', 'Filtered message requests will appear here safely.')}
-                    />
-                  ) : (
-                    <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-                      {spamConversations.map((conv) => {
-                        const rp = conv.participants[0];
-                        return (
-                          <div key={conv.id} className="py-3 flex items-center justify-between gap-3">
-                            <button
-                              type="button"
-                              onClick={() => rp && handleOpenUserProfile(rp)}
-                              className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                            >
-                              <Avatar src={rp?.avatar} name={rp?.name || 'User'} size="md" className="w-11 h-11" />
-                              <div className="min-w-0">
-                                <p className="text-[15px] font-semibold truncate">{rp?.name}</p>
-                                <p className="text-[13px] text-[#8E8E93] truncate">
-                                  {conv.lastMessage?.text ? (
-                                    <EmojiText text={conv.lastMessage.text} emojiSize={14} />
-                                  ) : (
-                                    t('filtered_requests', 'Filtered Requests')
-                                  )}
-                                </p>
-                              </div>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onRequestAction?.(conv.id, 'decline')}
-                              className="text-[13px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
-                            >
-                              {t('delete', 'Delete')}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-                  <button
-                    id="message-requests-spam-row"
-                    type="button"
-                    onClick={() => {
-                      setIsSpamOpen(true);
-                    }}
-                    className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#F2F2F7]/60 dark:hover:bg-[#1C1C1E]/60 transition-colors cursor-pointer ios-press"
-                  >
-                    <div className="flex items-center gap-3.5">
-                      <div className="w-12 h-12 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center">
-                        <EyeOff className="w-5 h-5 text-[#8E8E93]" />
-                      </div>
-                      <div className="text-left">
-                        <p className="text-[16px] font-semibold">{t('filtered_requests', 'Filtered Requests')}</p>
-                        <p className="text-[14px] text-[#8E8E93]">{spamConversations.length}</p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366]" />
-                  </button>
-
-                  {requestConversations.length === 0 ? (
-                    <div className="pt-8">
-                      <EmptyState
-                        icon={<MessageCircle className="w-7 h-7" />}
-                        title={t('no_message_requests', 'No Message Requests')}
-                        description={t('no_requests_desc', "Messages from people you don't subscribe to will appear here.")}
-                      />
-                    </div>
-                  ) : (
-                    requestConversations.map((reqConv) => {
-                      const rp = reqConv.participants[0];
-                      const rName = rp?.name || reqConv.title || 'Creator';
-                      return (
-                        <div
-                          key={reqConv.id}
-                          onClick={() => onSelectConversation(reqConv.id)}
-                          className="px-4 py-3.5 flex items-center gap-3.5 cursor-pointer hover:bg-[#F2F2F7]/60 dark:hover:bg-[#1C1C1E]/60 transition-colors"
-                        >
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (rp) handleOpenUserProfile(rp);
-                            }}
-                            aria-label={rName}
-                            className="shrink-0 ios-press cursor-pointer"
-                          >
-                            <Avatar src={rp?.avatar} name={rName} size="md" className="w-[52px] h-[52px]" />
-                          </button>
-
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1 min-w-0">
-                                <span className="text-[16px] font-semibold truncate">{rName}</span>
-                                {rp?.isVerified && <VerifiedBadge size={14} />}
-                              </div>
-                              {reqConv.lastMessage?.timestamp && (
-                                <span className="text-[12px] text-[#8E8E93] tabular-nums">
-                                  {formatLocalizedTime(reqConv.lastMessage.timestamp, language)}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[14px] text-[#8E8E93] truncate mt-0.5">
-                              {reqConv.lastMessage?.text ? (
-                                <EmojiText text={reqConv.lastMessage.text} emojiSize={14} />
-                              ) : (
-                                t('message_request_from', 'Message request from')
-                              )}
-                            </p>
-                            <div
-                              className="flex items-center gap-2 mt-2"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => onRequestAction?.(reqConv.id, 'accept')}
-                                className="h-8 px-3.5 rounded-lg bg-[#007AFF] text-white text-[13px] font-semibold cursor-pointer ios-press"
-                              >
-                                {t('accept', 'Accept')}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onRequestAction?.(reqConv.id, 'decline')}
-                                className="h-8 px-3 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white text-[13px] font-medium cursor-pointer ios-press"
-                              >
-                                {t('delete', 'Delete')}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onRequestAction?.(reqConv.id, 'block')}
-                                className="h-8 px-3 rounded-lg text-[#8E8E93] hover:text-black dark:hover:text-white text-[13px] font-medium cursor-pointer"
-                              >
-                                {t('block', 'Block')}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              )
-            ) : isTabLoading ? (
+            {isTabLoading ? (
               <div className="px-4 divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <ConversationRowSkeleton key={i} />
@@ -1204,20 +1700,31 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   title={
                     listSearchQuery
                       ? t('no_conversations_found', 'No Conversations Found')
+                      : inboxFilter !== 'all'
+                      ? t('no_matching_conversations', 'No Matching Conversations')
+                      : inboxTab === 'general'
+                      ? t('no_general_messages', 'No General Messages')
                       : t('no_messages_yet', 'No Messages Yet')
                   }
                   description={
                     listSearchQuery
                       ? `"${listSearchQuery}"`
+                      : inboxFilter !== 'all'
+                      ? t('clear_filter_desc', 'No conversations match the selected filter.')
+                      : inboxTab === 'general'
+                      ? t('general_inbox_desc', 'Other conversations or muted threads appear here.')
                       : t('start_conversation_desc', 'Start a conversation with a creator or friend.')
                   }
                   actionLabel={
                     listSearchQuery
                       ? t('clear_search', 'Clear Search')
+                      : inboxFilter !== 'all'
+                      ? t('clear_filter', 'Clear Filter')
                       : t('new_message', 'New Message')
                   }
                   onAction={() => {
                     if (listSearchQuery) setListSearchQuery('');
+                    else if (inboxFilter !== 'all') setInboxFilter('all');
                     else setIsComposeOpen(true);
                   }}
                 />
@@ -1365,18 +1872,17 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             /* -------------------- CONVERSATION DETAILS SUBSCREEN -------------------- */
             <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-[#F2F2F7] dark:bg-black pb-10">
               <header className="sticky top-0 z-20 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
-                <div className="h-12 px-2 flex items-center justify-between">
-                  <button
-                    id="tiktok-details-back-btn"
-                    type="button"
-                    onClick={() => setIsDetailsOpen(false)}
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center gap-0.5 px-2 text-[#007AFF] hover:opacity-70 transition-opacity cursor-pointer ios-press"
-                  >
-                    <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
-                    <span className="text-[17px]">{t('back', 'Back')}</span>
-                  </button>
-                  <span className="text-[17px] font-semibold">{t('details', 'Details')}</span>
-                  <div className="w-16" />
+                <div className="h-12 px-4 flex items-center justify-between gap-2">
+                  <div className="min-w-[48px] shrink-0 flex items-center justify-start">
+                    <BackButton
+                      id="tiktok-details-back-btn"
+                      onClick={() => setIsDetailsOpen(false)}
+                    />
+                  </div>
+                  <span className="text-[17px] font-semibold truncate text-center">
+                    {t('details', 'Details')}
+                  </span>
+                  <div className="min-w-[48px] shrink-0" />
                 </div>
               </header>
 
@@ -1575,6 +2081,46 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       />
                     </div>
 
+                    {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const currentCat =
+                            convCategories[activeConvId] ||
+                            activeConversation.inboxCategory ||
+                            (isCurrentMuted ? 'general' : 'primary');
+                          const nextCat: 'primary' | 'general' =
+                            currentCat === 'general' ? 'primary' : 'general';
+                          setConvCategories((prev) => ({ ...prev, [activeConvId]: nextCat }));
+                          showToast(
+                            nextCat === 'general'
+                              ? t('moved_to_general', 'Moved to General')
+                              : t('moved_to_primary', 'Moved to Primary'),
+                            { type: 'info', durationMs: 1800 }
+                          );
+                        }}
+                        className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3">
+                          <FolderInput className="w-5 h-5 text-[#007AFF]" />
+                          <span className="text-[16px]">
+                            {(convCategories[activeConvId] ||
+                              activeConversation.inboxCategory ||
+                              (isCurrentMuted ? 'general' : 'primary')) === 'general'
+                              ? t('move_to_primary', 'Move to Primary')
+                              : t('move_to_general', 'Move to General')}
+                          </span>
+                        </div>
+                        <span className="text-[14px] text-[#8E8E93]">
+                          {(convCategories[activeConvId] ||
+                            activeConversation.inboxCategory ||
+                            (isCurrentMuted ? 'general' : 'primary')) === 'general'
+                            ? t('general', 'General')
+                            : t('primary', 'Primary')}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setIsChatControlsOpen(true)}
@@ -1655,23 +2201,18 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             <>
               {/* Borderless Sticky Chat Header with Screen-Centered Recipient Identity */}
               <header className="shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-2xl pt-safe">
-                <div className="relative h-14 px-2 flex items-center justify-between">
-                  {/* Far Left: Arrow + Back Text */}
-                  <button
+                <div className="relative h-14 px-4 flex items-center justify-between">
+                  {/* Far Left: Arrow-Only Back Button */}
+                  <BackButton
                     id="chat-screen-back-btn"
-                    type="button"
                     onClick={onBackToList}
-                    aria-label={t('back', 'Back')}
-                    className="relative z-10 min-w-[44px] min-h-[44px] inline-flex items-center gap-0.5 pr-1 text-[#007AFF] hover:opacity-70 transition-opacity cursor-pointer ios-press shrink-0"
-                  >
-                    <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
-                    <span className="text-[17px] leading-none">{t('back', 'Back')}</span>
-                  </button>
+                    className="relative z-10"
+                  />
 
                   {/* Visually Screen-Centered Recipient Group */}
                   <div
                     id="chat-header-centered-identity"
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[calc(100%-164px)] flex items-center justify-center gap-2.5 pointer-events-auto"
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[calc(100%-136px)] flex items-center justify-center gap-2.5 pointer-events-auto"
                   >
                     <button
                       type="button"
@@ -1742,15 +2283,12 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   </div>
 
                   {/* Far Right: Hamburger Menu */}
-                  <button
+                  <HamburgerButton
                     id="chat-topbar-tiktok-menu-btn"
-                    type="button"
                     onClick={() => setIsDetailsOpen(true)}
-                    aria-label={t('details', 'Details')}
-                    className="relative z-10 min-w-[44px] min-h-[44px] -mr-1 inline-flex items-center justify-center text-[#007AFF] hover:opacity-70 transition-opacity cursor-pointer ios-press shrink-0"
-                  >
-                    <Menu className="w-[22px] h-[22px] stroke-[1.85]" />
-                  </button>
+                    ariaLabel={t('details', 'Details')}
+                    className="relative z-10"
+                  />
                 </div>
 
                 {/* Pending Message Request Action Banner */}
@@ -2439,7 +2977,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       onClick={() => setShowMoreMenuActions(false)}
                       className="w-full px-3.5 py-2 flex items-center gap-2 text-[14px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer border-b border-black/[0.06] dark:border-white/[0.08]"
                     >
-                      <ChevronLeft className="w-4 h-4 shrink-0" />
+                      <ArrowLeft className="w-4 h-4 shrink-0" />
                       <span>{t('back', 'Back')}</span>
                     </button>
                     <button
@@ -2925,32 +3463,68 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 )}
               </p>
 
-              {deleteDialogConfig.canDeleteForEveryone && deleteDialogConfig.alsoDeleteLabel && (
-                <label
-                  htmlFor="delete-for-everyone-checkbox"
-                  className="mt-4 flex items-center gap-3 py-1 cursor-pointer select-none"
+              {deleteDialogConfig.canDeleteForEveryone && deleteDialogConfig.alsoDeleteLabel ? (
+                <button
+                  id="delete-for-everyone-checkbox"
+                  data-testid="delete-for-everyone-checkbox"
+                  type="button"
+                  role="checkbox"
+                  aria-checked={deleteForEveryoneChecked}
+                  disabled={isDeletingMessage}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isDeletingMessage) {
+                      setDeleteForEveryoneChecked((prev) => !prev);
+                    }
+                  }}
+                  className="mt-4 w-full flex items-center gap-3 py-2 px-2 -mx-2 rounded-xl text-left cursor-pointer select-none hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors disabled:opacity-50"
                 >
-                  <input
-                    id="delete-for-everyone-checkbox"
-                    type="checkbox"
-                    checked={deleteForEveryoneChecked}
-                    onChange={(e) => setDeleteForEveryoneChecked(e.target.checked)}
-                    className="sr-only"
-                  />
                   <span
                     aria-hidden="true"
-                    className={`w-5 h-5 rounded-[6px] flex items-center justify-center shrink-0 transition-colors ${
+                    className={`w-[22px] h-[22px] rounded-[6px] shrink-0 inline-flex items-center justify-center transition-colors ${
                       deleteForEveryoneChecked
-                        ? 'bg-[#007AFF] text-white'
-                        : 'border-[1.75px] border-[#C7C7CC] dark:border-[#48484A] bg-transparent'
+                        ? 'bg-[#007AFF] border-2 border-[#007AFF]'
+                        : 'border-2 border-[#C7C7CC] dark:border-[#636366] bg-white dark:bg-[#2C2C2E]'
                     }`}
                   >
-                    {deleteForEveryoneChecked && <Check className="w-3.5 h-3.5 stroke-[2.8]" />}
+                    {deleteForEveryoneChecked && (
+                      <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                    )}
                   </span>
                   <span className="text-[14px] font-medium text-black dark:text-white leading-snug">
                     {deleteDialogConfig.alsoDeleteLabel}
                   </span>
-                </label>
+                </button>
+              ) : (
+                <div className="mt-4 space-y-1.5">
+                  <div
+                    id="delete-for-everyone-checkbox-disabled"
+                    data-testid="delete-for-everyone-checkbox-disabled"
+                    role="checkbox"
+                    aria-checked="false"
+                    aria-disabled="true"
+                    className="flex items-center gap-3 py-1 opacity-55 cursor-not-allowed select-none"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-[22px] h-[22px] rounded-[6px] border-2 border-[#C7C7CC] dark:border-[#48484A] bg-[#F2F2F7] dark:bg-[#2C2C2E] shrink-0 inline-flex items-center justify-center text-[#8E8E93]"
+                    >
+                      <Lock className="w-3 h-3 stroke-[2.2]" />
+                    </span>
+                    <span className="text-[14px] font-medium text-black dark:text-white leading-snug">
+                      {deleteDialogConfig.isGroup
+                        ? t('also_delete_for_everyone', 'Also delete for everyone')
+                        : `${t('also_delete_for', 'Also delete for')} ${deleteDialogConfig.recipientName}`}
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-[#8E8E93] leading-snug pl-[34px]">
+                    {t(
+                      'only_sender_can_delete_everyone',
+                      'Only messages you sent can be deleted for others.'
+                    )}
+                  </p>
+                </div>
               )}
 
               <div className="mt-5 flex items-center justify-end gap-2">
@@ -3032,8 +3606,177 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
               setIsDetailsOpen(false);
               setInspectedUser(null);
             }}
+            onUpdateUser={onUpdatePrivacy}
+            onToggleBlockUser={onToggleBlockUser}
+            onReportAccount={(targetUserId, reason) => {
+              onReportTarget?.('account', targetUserId, reason);
+            }}
             isLight={currentUser.theme === 'light'}
           />
+        )}
+      </AnimatePresence>
+
+      {/* ==================== WHO CAN MESSAGE YOU SHEET ==================== */}
+      <BottomSheet
+        isOpen={isMessageControlsSheetOpen}
+        onClose={() => setIsMessageControlsSheetOpen(false)}
+        title={t('who_can_message_you', 'Who can message you')}
+      >
+        <div className="px-4 py-3 space-y-2.5">
+          <p className="text-[13px] text-[#8E8E93] leading-relaxed pb-1">
+            {t(
+              'message_controls_desc',
+              'Choose whether new people can send you message requests or if only people you follow can reach your inbox.'
+            )}
+          </p>
+          {[
+            {
+              id: 'everyone' as const,
+              title: t('everyone', 'Everyone'),
+              desc: t('msg_everyone_desc', 'Receive message requests from anyone on enmmoe.'),
+            },
+            {
+              id: 'following' as const,
+              title: t('people_you_follow', 'People you follow'),
+              desc: t('msg_following_desc', 'Filter messages from others into your requests folder.'),
+            },
+            {
+              id: 'nobody' as const,
+              title: t('dont_receive_requests', "Don't receive requests"),
+              desc: t('msg_nobody_desc', 'Stop new message requests from people you do not chat with.'),
+            },
+          ].map((opt) => {
+            const currentSetting = currentUser.allowMessagesFrom || 'everyone';
+            const isSelected = currentSetting === opt.id;
+            return (
+              <button
+                key={opt.id}
+                data-testid={`message-control-option-${opt.id}`}
+                type="button"
+                onClick={() => {
+                  onUpdatePrivacy?.({ allowMessagesFrom: opt.id });
+                  setIsMessageControlsSheetOpen(false);
+                  showToast(t('status_updated', 'Message preferences updated'), {
+                    type: 'success',
+                  });
+                }}
+                className="w-full p-3.5 rounded-2xl flex items-center justify-between gap-3 text-left bg-[#F2F2F7] dark:bg-[#2C2C2E] cursor-pointer ios-press"
+              >
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold text-black dark:text-white">{opt.title}</p>
+                  <p className="text-[13px] text-[#8E8E93] mt-0.5 leading-snug">{opt.desc}</p>
+                </div>
+                <div
+                  className={`w-6 h-6 rounded-full border-2 shrink-0 flex items-center justify-center transition-colors ${
+                    isSelected
+                      ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                      : 'border-[#C7C7CC] dark:border-[#636366]'
+                  }`}
+                >
+                  {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </BottomSheet>
+
+      {/* ==================== DELETE MESSAGE REQUESTS CONFIRMATION DIALOG ==================== */}
+      <AnimatePresence>
+        {deleteRequestsConfirm && (
+          <div
+            data-testid="delete-requests-dialog-backdrop"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-6"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              onClick={() => {
+                if (!isDeletingRequests) setDeleteRequestsConfirm(null);
+              }}
+              className="absolute inset-0 bg-black/35 dark:bg-black/65 backdrop-blur-[2px]"
+            />
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-requests-dialog-title"
+              data-testid="delete-requests-dialog"
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.94 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative z-10 w-full max-w-[320px] rounded-[22px] bg-white dark:bg-[#1C1C1E] shadow-[0_16px_48px_rgba(0,0,0,0.22)] p-5 text-left"
+            >
+              <h3
+                id="delete-requests-dialog-title"
+                className="text-[18px] font-semibold text-black dark:text-white tracking-tight"
+              >
+                {deleteRequestsConfirm.ids?.length
+                  ? t('delete_selected_requests', `Delete ${deleteRequestsConfirm.ids.length} requests?`)
+                  : deleteRequestsConfirm.scope === 'spam'
+                  ? t('delete_all_spam', 'Delete all spam?')
+                  : t('delete_all_requests', 'Delete all requests?')}
+              </h3>
+              <p className="text-[14px] text-[#8E8E93] mt-1.5 leading-snug">
+                {t(
+                  'delete_all_requests_desc',
+                  'These message requests will be permanently deleted from your inbox.'
+                )}
+              </p>
+
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  data-testid="delete-requests-cancel-btn"
+                  disabled={isDeletingRequests}
+                  onClick={() => setDeleteRequestsConfirm(null)}
+                  className="px-3.5 py-2 rounded-xl text-[15px] font-medium text-[#007AFF] hover:bg-[#007AFF]/8 active:bg-[#007AFF]/12 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {t('cancel', 'Cancel')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="delete-requests-confirm-btn"
+                  disabled={isDeletingRequests}
+                  onClick={async () => {
+                    if (isDeletingRequests) return;
+                    setIsDeletingRequests(true);
+                    try {
+                      if (onDeleteRequests) {
+                        await onDeleteRequests(
+                          deleteRequestsConfirm.scope,
+                          deleteRequestsConfirm.ids
+                        );
+                      } else if (onRequestAction) {
+                        const targetIds =
+                          deleteRequestsConfirm.ids ||
+                          (deleteRequestsConfirm.scope === 'spam'
+                            ? spamConversations.map((c) => c.id)
+                            : requestConversations.map((c) => c.id));
+                        targetIds.forEach((id) => onRequestAction(id, 'decline'));
+                      }
+                      setSelectedRequestIds([]);
+                      setIsEditRequestsMode(false);
+                      setDeleteRequestsConfirm(null);
+                      showToast(t('requests_deleted', 'Message requests deleted'), { type: 'info' });
+                    } finally {
+                      setIsDeletingRequests(false);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-[15px] font-semibold text-[#FF3B30] hover:bg-[#FF3B30]/10 active:bg-[#FF3B30]/15 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isDeletingRequests
+                    ? t('deleting', 'Deleting...')
+                    : deleteRequestsConfirm.ids?.length
+                    ? t('delete', 'Delete')
+                    : t('delete_all', 'Delete All')}
+                </button>
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
     </div>

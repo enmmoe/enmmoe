@@ -33,7 +33,10 @@ export const socialApi = {
   bootstrap: (userId: string) =>
     apiJson<BootstrapResponse>(`/api/social/bootstrap?userId=${encodeURIComponent(userId)}`),
 
-  updatePrivacy: (userId: string, updates: Partial<User>) =>
+  updatePrivacy: (
+    userId: string,
+    updates: Partial<User> & { name?: string; username?: string; avatar?: string; isVerified?: boolean }
+  ) =>
     apiJson<{ success: boolean; privacy: Partial<User> }>('/api/users/privacy', {
       method: 'POST',
       body: JSON.stringify({ userId, ...updates }),
@@ -83,12 +86,12 @@ export const socialApi = {
     conversationId: string,
     messageId: string,
     userId: string,
-    mode: 'unsend' | 'delete_for_me' = 'unsend'
+    mode: 'delete_for_everyone' | 'delete_for_me' | 'unsend' = 'delete_for_me'
   ) =>
     apiJson<{
       success: boolean;
       messageId: string;
-      mode?: 'unsend' | 'delete_for_me';
+      mode?: 'delete_for_everyone' | 'delete_for_me' | 'unsend';
       deletedForEveryone?: boolean;
     }>(
       `/api/messages/${encodeURIComponent(conversationId)}/${encodeURIComponent(messageId)}?userId=${encodeURIComponent(userId)}&mode=${mode}`,
@@ -98,7 +101,7 @@ export const socialApi = {
   handleRequestAction: (
     conversationId: string,
     userId: string,
-    action: 'accept' | 'decline' | 'block' | 'spam'
+    action: 'accept' | 'decline' | 'block' | 'spam' | 'restore'
   ) =>
     apiJson<{ success: boolean; conversation?: SocialConversation; blockedUserId?: string }>(
       '/api/messages/request-action',
@@ -107,6 +110,16 @@ export const socialApi = {
         body: JSON.stringify({ conversationId, userId, action }),
       }
     ),
+
+  deleteMessageRequests: (payload: {
+    userId: string;
+    scope?: 'requests' | 'spam';
+    conversationIds?: string[];
+  }) =>
+    apiJson<{ success: boolean; deletedIds: string[] }>('/api/messages/requests/delete-all', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   toggleBlockUser: (userId: string, targetUserId: string, block: boolean) =>
     apiJson<{ success: boolean; blockedUserIds: string[] }>('/api/messages/block', {

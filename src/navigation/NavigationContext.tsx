@@ -1,6 +1,20 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useId,
+} from 'react';
 import { AppRoute, parsePathToRoute } from './types';
 import { User } from '../types';
+
+interface BackLayerEntry {
+  id: string;
+  routeKey: string;
+  onBack: () => void;
+}
 
 interface NavigationContextValue {
   currentRoute: AppRoute;
@@ -23,6 +37,9 @@ interface NavigationContextValue {
   setScrollContainerRef: (el: HTMLElement | null) => void;
   saveCurrentScroll: () => void;
   restoreScroll: (routeKey?: string) => void;
+  saveViewState: (key: string, state: unknown) => void;
+  getViewState: <T = unknown>(key: string) => T | undefined;
+  registerBackLayer: (id: string, onBack: () => void) => () => void;
 }
 
 const NavigationContext = createContext<NavigationContextValue | null>(null);
@@ -31,7 +48,14 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Track scroll container and saved scroll positions
   const scrollContainerRef = useRef<HTMLElement | null>(null);
   const scrollPositionsRef = useRef<Record<string, number>>({});
+  const savedViewStatesRef = useRef<Record<string, unknown>>({});
   const pushedCountRef = useRef(0);
+
+  // Local overlay/subpage back stack synchronized with browser / Android back (`popstate`)
+  const backLayersRef = useRef<BackLayerEntry[]>([]);
+  const backLayerCallbacksRef = useRef<Record<string, () => void>>({});
+  const poppedLayerIdsRef = useRef<Set<string>>(new Set());
+  const suppressNextPopCountRef = useRef(0);
 
   // Initialize route from current browser window.location.pathname
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => {
@@ -57,6 +81,9 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return [{ key: 'home', type: 'home', path: '/', title: 'enmmoe' }];
   });
 
+  const historyStackRef = useRef(historyStack);
+  historyStackRef.current = historyStack;
+
   const setScrollContainerRef = useCallback((el: HTMLElement | null) => {
     scrollContainerRef.current = el;
   }, []);
@@ -70,12 +97,61 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const restoreScroll = useCallback((routeKey?: string) => {
     const key = routeKey || currentRouteRef.current.key;
     const targetScroll = scrollPositionsRef.current[key] ?? 0;
-    // Restore on next animation frame to ensure DOM is painted
     requestAnimationFrame(() => {
       if (scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = targetScroll;
       }
     });
+  }, []);
+
+  const saveViewState = useCallback((key: string, state: unknown) => {
+    savedViewStatesRef.current[key] = state;
+  }, []);
+
+  const getViewState = useCallback(<T = unknown,>(key: string): T | undefined => {
+    return savedViewStatesRef.current[key] as T | undefined;
+  }, []);
+
+  const registerBackLayer = useCallback((id: string, onBack: () => void) => {
+    backLayerCallbacksRef.current[id] = onBack;
+    const ownerRouteKey = currentRouteRef.current.key;
+
+    // Avoid duplicate entry if already registered
+    const alreadyExists = backLayersRef.current.some((l) => l.id === id);
+    if (!alreadyExists) {
+      backLayersRef.current = [...backLayersRef.current, { id, routeKey: ownerRouteKey, onBack }];
+      if (typeof window !== 'undefined') {
+        window.history.pushState(
+          {
+            route: currentRouteRef.current,
+            __backLayerId: id,
+          },
+          '',
+          window.location.pathname + window.location.search
+        );
+      }
+    }
+
+    return () => {
+      delete backLayerCallbacksRef.current[id];
+      backLayersRef.current = backLayersRef.current.filter((l) => l.id !== id);
+
+      if (poppedLayerIdsRef.current.has(id)) {
+        poppedLayerIdsRef.current.delete(id);
+        return;
+      }
+
+      // If closed via in-app UI while this layer is still the top browser history entry,
+      // step browser history back cleanly without altering currentRoute.
+      if (
+        typeof window !== 'undefined' &&
+        window.history.state &&
+        window.history.state.__backLayerId === id
+      ) {
+        suppressNextPopCountRef.current += 1;
+        window.history.back();
+      }
+    };
   }, []);
 
   // Navigate to a new route
@@ -143,14 +219,18 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       scrollPositionsRef.current[currentRouteRef.current.key] = scrollContainerRef.current.scrollTop;
     }
 
-    if (pushedCountRef.current > 0 && historyStack.length > 1 && typeof window !== 'undefined') {
+    if (
+      pushedCountRef.current > 0 &&
+      historyStackRef.current.length > 1 &&
+      typeof window !== 'undefined'
+    ) {
       pushedCountRef.current = Math.max(0, pushedCountRef.current - 1);
       window.history.back();
       return;
     }
 
-    if (historyStack.length > 1) {
-      const target = historyStack[historyStack.length - 2];
+    if (historyStackRef.current.length > 1) {
+      const target = historyStackRef.current[historyStackRef.current.length - 2];
       setHistoryStack((prev) => prev.slice(0, Math.max(1, prev.length - 1)));
       if (typeof window !== 'undefined') {
         window.history.replaceState({ route: target }, '', target.path);
@@ -163,15 +243,34 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Fallback to Home if at the root of the stack
     const homeRoute: AppRoute = { key: 'home', type: 'home', path: '/', title: 'enmmoe' };
     navigate(homeRoute, { replace: true });
-  }, [historyStack, navigate]);
+  }, [navigate]);
 
   // Handle browser / Android back and forward events (`popstate`)
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
+      if (suppressNextPopCountRef.current > 0) {
+        suppressNextPopCountRef.current -= 1;
+        return;
+      }
+
+      // If an in-app overlay / local subpage layer is open on the CURRENT route, close only its top layer
+      const activeKey = currentRouteRef.current.key;
+      const routeLayers = backLayersRef.current.filter((l) => l.routeKey === activeKey);
+      if (routeLayers.length > 0) {
+        const topLayer = routeLayers[routeLayers.length - 1];
+        backLayersRef.current = backLayersRef.current.filter((l) => l.id !== topLayer.id);
+        poppedLayerIdsRef.current.add(topLayer.id);
+        const cb = backLayerCallbacksRef.current[topLayer.id] || topLayer.onBack;
+        cb();
+        return;
+      }
+
       // Save scroll of screen being exited
       if (scrollContainerRef.current) {
         scrollPositionsRef.current[currentRouteRef.current.key] = scrollContainerRef.current.scrollTop;
       }
+
+      pushedCountRef.current = Math.max(0, pushedCountRef.current - 1);
 
       let targetRoute: AppRoute;
       if (event.state && event.state.route) {
@@ -185,7 +284,6 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       setHistoryStack((prev) => {
         if (prev.length > 1) {
-          // Check if targetRoute is earlier in the stack
           const existingIdx = prev.findIndex((r) => r.key === targetRoute.key);
           if (existingIdx >= 0) {
             return prev.slice(0, existingIdx + 1);
@@ -222,16 +320,19 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     navigate({ key: 'pulse', type: 'pulse', path: '/pulse', title: 'enmmoe+' });
   }, [navigate]);
 
-  const openMessages = useCallback((conversationId?: string) => {
-    const path = conversationId ? `/messages/${conversationId}` : '/messages';
-    navigate({
-      key: conversationId ? `messages-${conversationId}` : 'messages',
-      type: 'messages',
-      path,
-      conversationId,
-      title: conversationId ? 'Chat' : 'Messages',
-    });
-  }, [navigate]);
+  const openMessages = useCallback(
+    (conversationId?: string) => {
+      const path = conversationId ? `/messages/${conversationId}` : '/messages';
+      navigate({
+        key: conversationId ? `messages-${conversationId}` : 'messages',
+        type: 'messages',
+        path,
+        conversationId,
+        title: conversationId ? 'Chat' : 'Messages',
+      });
+    },
+    [navigate]
+  );
 
   const openProfile = useCallback(
     (
@@ -250,28 +351,34 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [navigate]
   );
 
-  const openBook = useCallback((bookId: string, initialEpisodeNumber?: number) => {
-    navigate({
-      key: `book-${bookId}`,
-      type: 'book',
-      bookId,
-      initialEpisodeNumber,
-      path: `/book/${bookId}`,
-      title: 'Book',
-    });
-  }, [navigate]);
+  const openBook = useCallback(
+    (bookId: string, initialEpisodeNumber?: number) => {
+      navigate({
+        key: `book-${bookId}`,
+        type: 'book',
+        bookId,
+        initialEpisodeNumber,
+        path: `/book/${bookId}`,
+        title: 'Book',
+      });
+    },
+    [navigate]
+  );
 
-  const openChapter = useCallback((chapterId: string, bookId?: string, episodeNumber?: number) => {
-    navigate({
-      key: `chapter-${chapterId}`,
-      type: 'chapter',
-      chapterId,
-      bookId,
-      episodeNumber,
-      path: `/chapter/${chapterId}`,
-      title: 'Chapter',
-    });
-  }, [navigate]);
+  const openChapter = useCallback(
+    (chapterId: string, bookId?: string, episodeNumber?: number) => {
+      navigate({
+        key: `chapter-${chapterId}`,
+        type: 'chapter',
+        chapterId,
+        bookId,
+        episodeNumber,
+        path: `/chapter/${chapterId}`,
+        title: 'Chapter',
+      });
+    },
+    [navigate]
+  );
 
   const openSettings = useCallback(() => {
     navigate({ key: 'settings', type: 'settings', path: '/settings', title: 'Settings' });
@@ -316,6 +423,9 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setScrollContainerRef,
         saveCurrentScroll,
         restoreScroll,
+        saveViewState,
+        getViewState,
+        registerBackLayer,
       }}
     >
       {children}
@@ -329,4 +439,24 @@ export const useNavigation = () => {
     throw new Error('useNavigation must be used within a NavigationProvider');
   }
   return ctx;
+};
+
+export const useOptionalNavigation = () => useContext(NavigationContext);
+
+/**
+ * Registers an active modal, drawer, or local subview with Android/browser Back (`popstate`).
+ * When pressed via hardware/browser back, `onBack()` runs instead of leaving the underlying route.
+ */
+export const useBackLayer = (active: boolean, onBack: () => void, customId?: string) => {
+  const ctx = useContext(NavigationContext);
+  const registerBackLayer = ctx?.registerBackLayer;
+  const autoId = useId();
+  const layerId = customId || autoId;
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+
+  useEffect(() => {
+    if (!active || !registerBackLayer) return;
+    return registerBackLayer(layerId, () => onBackRef.current());
+  }, [active, layerId, registerBackLayer]);
 };
