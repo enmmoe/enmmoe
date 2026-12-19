@@ -56,7 +56,7 @@ export const Avatar: React.FC<AvatarProps> = ({
       className={`relative inline-flex items-center justify-center rounded-full shrink-0 select-none ${
         SIZE_MAP[size]
       } ${onClick ? 'cursor-pointer ios-press' : ''} ${
-        ring ? 'ring-2 ring-[#007AFF] ring-offset-2 ring-offset-white dark:ring-offset-black' : ''
+        ring ? 'ring-2 ring-[#0A84FF] ring-offset-2 ring-offset-white dark:ring-offset-black' : ''
       } ${className}`}
     >
       <div className="w-full h-full rounded-full overflow-hidden bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.1] flex items-center justify-center font-semibold text-[#8E8E93]">
@@ -81,7 +81,7 @@ export const Avatar: React.FC<AvatarProps> = ({
       {isOnline && (
         <span
           aria-label="Online"
-          className={`absolute bottom-0 right-0 rounded-full bg-[#34C759] border-white dark:border-black ${DOT_MAP[size]}`}
+          className={`absolute bottom-0 right-0 rounded-full bg-[#0A84FF] border-white dark:border-black ${DOT_MAP[size]}`}
         />
       )}
     </div>

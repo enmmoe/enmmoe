@@ -172,7 +172,7 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
               onClick={onInviteCafeDate}
               className="min-h-[38px] px-3 rounded-full bg-white/90 dark:bg-[#1C1C1E]/90 text-[#2F242D] dark:text-white text-[12px] font-semibold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
-              <Coffee className="w-3.5 h-3.5 text-[#007AFF]" />
+              <Coffee className="w-3.5 h-3.5 text-[#0A84FF]" />
               <span>Café Date</span>
             </button>
             <button
@@ -271,7 +271,7 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
             <button
               type="button"
               onClick={handleAdvance}
-              className="min-h-[42px] px-5 rounded-full bg-[#007AFF] text-white text-[14px] font-semibold cursor-pointer ios-press"
+              className="min-h-[42px] px-5 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold cursor-pointer ios-press"
             >
               {!isTypingFinished
                 ? 'Skip'

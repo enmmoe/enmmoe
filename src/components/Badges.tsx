@@ -21,7 +21,7 @@ export const TelegramPremiumStar: React.FC<BadgeProps> = ({
   >
     <path
       d="M12 2.5L14.3 7.2L19.5 7.9L15.7 11.6L16.6 16.8L12 14.4L7.4 16.8L8.3 11.6L4.5 7.9L9.7 7.2L12 2.5Z"
-      fill="#007AFF"
+      fill="#0A84FF"
     />
   </svg>
 );

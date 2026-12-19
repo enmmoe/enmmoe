@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import {
   Bookmark,
   Camera,
@@ -20,6 +20,7 @@ import { LOCATION_META, loadGameSaveSync } from '../game/saveSystem';
 import { GameSaveState } from '../game/types';
 import { ALL_WEBTOONS } from '../data/webtoonData';
 import { useLanguage } from '../utils/i18n';
+import { triggerHaptic } from '../utils/telegram';
 import { EmojiText } from './AppleEmoji';
 import { Avatar, SmartImage, VerifiedBadge, useToast } from './ui';
 import { StoriesBar } from './StoriesBar';
@@ -80,6 +81,9 @@ export const PulseView: React.FC<PulseViewProps> = ({
   const { t } = useLanguage();
   const { showToast } = useToast();
 
+  // X/TikTok-style feed control
+  const [feedScope, setFeedScope] = useState<'for_you' | 'following'>('for_you');
+
   // X-style inline post composer state
   const [composerText, setComposerText] = useState('');
   const [composerMediaUrl, setComposerMediaUrl] = useState('');
@@ -95,6 +99,38 @@ export const PulseView: React.FC<PulseViewProps> = ({
   const [recentPhotos, setRecentPhotos] = useState<
     Array<{ id: string; title: string; locationName: string; imageDataUrl: string }>
   >([]);
+  const [heartPopPostId, setHeartPopPostId] = useState<string | null>(null);
+  const lastPostTapRef = useRef<{ postId: string; ts: number; x: number; y: number } | null>(null);
+  const heartPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+    };
+  }, []);
+
+  const handleFeedPostTap = (e: React.MouseEvent<HTMLElement>, postId: string) => {
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, a, input, textarea, select, audio, video')) return;
+
+    const now = Date.now();
+    const prev = lastPostTapRef.current;
+    if (
+      prev &&
+      prev.postId === postId &&
+      now - prev.ts <= 280 &&
+      Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 24
+    ) {
+      lastPostTapRef.current = null;
+      triggerHaptic('light');
+      onReactPost?.(postId, 'love');
+      setHeartPopPostId(postId);
+      if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+      heartPopTimerRef.current = setTimeout(() => setHeartPopPostId(null), 650);
+    } else {
+      lastPostTapRef.current = { postId, ts: now, x: e.clientX, y: e.clientY };
+    }
+  };
 
   const refreshStudioData = () => {
     const loaded = loadGameSaveSync(currentUser.name).state;
@@ -262,6 +298,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
                   <img
                     src={composerMediaUrl}
                     alt="Attachment preview"
+                    loading="lazy"
+                    decoding="async"
                     className="w-full max-h-64 object-cover"
                   />
                   <button
@@ -306,7 +344,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleLaunchStudio('studio')}
-                        className="text-[13px] font-semibold text-[#007AFF] cursor-pointer"
+                        className="text-[13px] font-semibold text-[#0A84FF] cursor-pointer"
                       >
                         Open Photo Studio
                       </button>
@@ -332,6 +370,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
                           <img
                             src={photo.imageDataUrl}
                             alt={photo.title}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover"
                           />
                         </button>
@@ -351,8 +391,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
                     aria-label="Attach photo"
                     className={`min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
                       showMediaTray === 'artwork'
-                        ? 'text-[#007AFF]'
-                        : 'text-[#8E8E93] hover:text-[#007AFF]'
+                        ? 'text-[#0A84FF]'
+                        : 'text-[#8E8E93] hover:text-[#0A84FF]'
                     }`}
                   >
                     <ImageIcon className="w-[19px] h-[19px] stroke-[1.85]" />
@@ -367,8 +407,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
                     title="Attach 3D Game Photo"
                     className={`min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
                       showMediaTray === 'studio'
-                        ? 'text-[#007AFF]'
-                        : 'text-[#8E8E93] hover:text-[#007AFF]'
+                        ? 'text-[#0A84FF]'
+                        : 'text-[#8E8E93] hover:text-[#0A84FF]'
                     }`}
                   >
                     <Camera className="w-[19px] h-[19px] stroke-[1.85]" />
@@ -381,7 +421,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       onClick={onOpenCreate}
                       aria-label="More post options"
                       title="Poll, Link or Story"
-                      className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#8E8E93] hover:text-[#007AFF] cursor-pointer"
+                      className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer"
                     >
                       <Plus className="w-[19px] h-[19px] stroke-[1.85]" />
                     </button>
@@ -392,7 +432,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                   id="enmmoe-plus-post-submit"
                   type="submit"
                   disabled={!composerText.trim() && !composerMediaUrl}
-                  className="h-8 px-4 rounded-full bg-[#007AFF] text-white text-[14px] font-semibold cursor-pointer ios-press disabled:opacity-40"
+                  className="h-8 px-4 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold cursor-pointer ios-press disabled:opacity-40"
                 >
                   {t('post', 'Post')}
                 </button>
@@ -413,7 +453,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
               onClick={() => handleLaunchStudio('explore')}
               className="inline-flex items-center gap-2 text-[15px] font-semibold text-black dark:text-white cursor-pointer ios-press"
             >
-              <Gamepad2 className="w-[18px] h-[18px] text-[#007AFF] stroke-[1.9]" />
+              <Gamepad2 className="w-[18px] h-[18px] text-[#0A84FF] stroke-[1.9]" />
               <span>Seoul Webtoon Life</span>
               <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
                 · ₩{gameSave.money.toLocaleString()}
@@ -425,7 +465,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                 id="pulse-open-creator-btn"
                 type="button"
                 onClick={() => handleLaunchStudio('creator')}
-                className="inline-flex items-center gap-1 text-[#007AFF] cursor-pointer ios-press"
+                className="min-h-[40px] px-1 inline-flex items-center gap-1 text-[#0A84FF] cursor-pointer ios-press"
               >
                 <Sliders className="w-3.5 h-3.5" />
                 <span>Character</span>
@@ -434,7 +474,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                 id="pulse-open-studio-btn"
                 type="button"
                 onClick={() => handleLaunchStudio('studio')}
-                className="inline-flex items-center gap-1 text-[#007AFF] cursor-pointer ios-press"
+                className="min-h-[40px] px-1 inline-flex items-center gap-1 text-[#0A84FF] cursor-pointer ios-press"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>Studio</span>
@@ -462,10 +502,12 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       <img
                         src={photo.imageDataUrl}
                         alt={photo.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                       {isSelected && (
-                        <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-[#007AFF] text-white flex items-center justify-center shadow-sm">
+                        <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-[#0A84FF] text-white flex items-center justify-center shadow-sm">
                           <UserCheck className="w-3.5 h-3.5" />
                         </span>
                       )}
@@ -479,7 +521,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                         type="button"
                         onClick={() => handleShareStudioPhoto(photo)}
                         aria-label="Share game photo to enmmoe+"
-                        className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#007AFF] shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0A84FF] shrink-0 cursor-pointer"
                       >
                         <Share2 className="w-3 h-3" />
                         <span>Share</span>
@@ -492,16 +534,82 @@ export const PulseView: React.FC<PulseViewProps> = ({
           )}
         </section>
 
-        {/* 4 & 5. Unified Clean Vertical Feed (Text Posts, Media Posts, Game Shares, Community Content) */}
-        <section aria-label="enmmoe+ Feed" className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-          {posts.map((post) => {
-            const isLiked = Boolean(post.userReaction);
-            const mediaList = post.mediaUrls || [];
+        {/* 4 & 5. Unified Clean Vertical Feed with X/TikTok-style For You / Following Switcher */}
+        <div
+          role="tablist"
+          aria-label="Feed view"
+          className="grid grid-cols-2 border-b border-black/[0.06] dark:border-white/[0.08]"
+        >
+          {(
+            [
+              { id: 'for_you' as const, label: t('feed_for_you', 'For You') },
+              { id: 'following' as const, label: t('following', 'Following') },
+            ] as const
+          ).map((tab) => {
+            const isActive = feedScope === tab.id;
             return (
-              <article
-                key={post.id}
-                className="px-4 py-4 flex items-start gap-3"
+              <button
+                key={tab.id}
+                id={`pulse-feed-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setFeedScope(tab.id)}
+                className={`relative min-h-[44px] text-[15px] font-semibold transition-colors cursor-pointer bg-transparent border-0 ${
+                  isActive
+                    ? 'text-black dark:text-white'
+                    : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                }`}
               >
+                <span>{tab.label}</span>
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-[2.5px] rounded-full bg-[#0A84FF]"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <section aria-label="enmmoe+ Feed" className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+          {(() => {
+            const followingSet = new Set(currentUser.followingIds || []);
+            const visiblePosts =
+              feedScope === 'following'
+                ? posts.filter(
+                    (p) => p.authorId === currentUser.id || followingSet.has(p.authorId)
+                  )
+                : posts;
+
+            if (visiblePosts.length === 0) {
+              return (
+                <div className="px-6 py-12 text-center space-y-2">
+                  <p className="text-[16px] font-semibold text-black dark:text-white">
+                    No posts from people you follow yet
+                  </p>
+                  <p className="text-[14px] text-[#8E8E93]">
+                    Switch to For You or subscribe to creators in Search to fill your feed.
+                  </p>
+                </div>
+              );
+            }
+
+            return visiblePosts.map((post) => {
+              const isLiked = Boolean(post.userReaction);
+              const mediaList = post.mediaUrls || [];
+              return (
+                <article
+                  key={post.id}
+                  onClick={(e) => handleFeedPostTap(e, post.id)}
+                  className="relative px-4 py-4 flex items-start gap-3"
+                >
+                {heartPopPostId === post.id && (
+                  <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                    <Heart className="w-12 h-12 text-[#FF3B30] fill-[#FF3B30] drop-shadow-sm animate-ios-heart-pop" />
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -631,7 +739,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                               onClick={() => onVotePoll?.(post.id, opt.id)}
                               className={`w-full px-3.5 py-2.5 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
                                 voted
-                                  ? 'bg-[#007AFF]/12 text-[#007AFF] font-semibold'
+                                  ? 'bg-[#0A84FF]/12 text-[#0A84FF] font-semibold'
                                   : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
                               }`}
                             >
@@ -646,12 +754,12 @@ export const PulseView: React.FC<PulseViewProps> = ({
 
                   {/* Post Action Row */}
                   <div className="flex items-center justify-between pt-1 -ml-1.5">
-                    <div className="flex items-center gap-5">
+                    <div className="flex items-center gap-3">
                       <button
                         type="button"
                         onClick={() => onReactPost?.(post.id, 'love')}
-                        className={`min-h-[36px] px-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium cursor-pointer ios-press ${
-                          isLiked ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                        className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium cursor-pointer ios-press ${
+                          isLiked ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                         }`}
                       >
                         <Heart
@@ -665,7 +773,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenComments?.(post.id)}
-                        className="min-h-[36px] px-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer ios-press"
+                        className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer ios-press"
                       >
                         <MessageCircle className="w-[18px] h-[18px] stroke-[1.85]" />
                         <span className="tabular-nums">{post.commentsCount}</span>
@@ -674,8 +782,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleRepost?.(post.id)}
-                        className={`min-h-[36px] px-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium cursor-pointer ios-press ${
-                          post.isReposted ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                        className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium cursor-pointer ios-press ${
+                          post.isReposted ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                         }`}
                       >
                         <Repeat2 className="w-[18px] h-[18px] stroke-[1.85]" />
@@ -687,8 +795,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       type="button"
                       onClick={() => onToggleSave?.(post.id)}
                       aria-label={post.isSaved ? 'Remove bookmark' : 'Save post'}
-                      className={`min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer ios-press ${
-                        post.isSaved ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                      className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
+                        post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                       }`}
                     >
                       <Bookmark
@@ -701,7 +809,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
                 </div>
               </article>
             );
-          })}
+          });
+          })()}
         </section>
       </div>
 

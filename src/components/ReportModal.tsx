@@ -54,10 +54,10 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 onClick={() => setSelectedReason(r.id)}
                 className="w-full px-4 py-3.5 flex items-center justify-between text-left text-[15px] cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
               >
-                <span className={selected ? 'font-semibold text-[#007AFF]' : ''}>
+                <span className={selected ? 'font-semibold text-[#0A84FF]' : ''}>
                   {r.label}
                 </span>
-                {selected && <Check className="w-4 h-4 text-[#007AFF] shrink-0" />}
+                {selected && <Check className="w-4 h-4 text-[#0A84FF] shrink-0" />}
               </button>
             );
           })}
@@ -72,7 +72,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             onChange={(e) => setExtraDetails(e.target.value)}
             rows={3}
             placeholder="Provide context..."
-            className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#007AFF]/25 resize-none"
+            className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
           />
         </div>
 

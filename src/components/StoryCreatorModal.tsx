@@ -59,13 +59,13 @@ export interface StoryCreatorModalProps {
 
 const TEXT_BACKGROUNDS = [
   { id: 'bg-ink', label: 'Midnight', css: 'linear-gradient(155deg, #111827 0%, #09090B 100%)' },
-  { id: 'bg-ocean', label: 'Ocean', css: 'linear-gradient(155deg, #007AFF 0%, #003A8C 100%)' },
+  { id: 'bg-ocean', label: 'Ocean', css: 'linear-gradient(155deg, #0A84FF 0%, #003A8C 100%)' },
   { id: 'bg-slate', label: 'Slate', css: 'linear-gradient(155deg, #334155 0%, #0F172A 100%)' },
   { id: 'bg-sunset', label: 'Warm', css: 'linear-gradient(155deg, #7C2D12 0%, #1C1917 100%)' },
   { id: 'bg-plum', label: 'Plum', css: 'linear-gradient(155deg, #4C1D95 0%, #1E1B4B 100%)' },
 ];
 
-const COLOR_SWATCHES = ['#FFFFFF', '#000000', '#007AFF', '#FFD60A', '#FF3B30', '#C7C7CC'];
+const COLOR_SWATCHES = ['#FFFFFF', '#000000', '#0A84FF', '#FFD60A', '#FF3B30', '#C7C7CC'];
 const EMOJI_STICKER_CHOICES = ['🔥', '✨', '❤️', '😂', '🎧', '🎨', '👀', '💯', '☕', '🚀'];
 
 export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
@@ -482,7 +482,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={() => applyDraft(savedDraftPrompt)}
-                className="px-3 py-1 rounded-lg bg-[#007AFF] text-white text-[12px] font-semibold cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer"
               >
                 {t('resume', 'Resume')}
               </button>
@@ -515,7 +515,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 aria-label="Upload photo or video"
                 className="h-9 px-3 rounded-full bg-black/50 backdrop-blur-md text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
               >
-                <Upload className="w-3.5 h-3.5 text-[#007AFF]" />
+                <Upload className="w-3.5 h-3.5 text-[#0A84FF]" />
                 <span>{t('media_tab', 'Media')}</span>
               </button>
 
@@ -524,7 +524,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 onClick={() => setMediaType((prev) => (prev === 'text' ? 'photo' : 'text'))}
                 aria-label="Text story mode"
                 className={`h-9 px-3 rounded-full backdrop-blur-md text-[13px] font-medium cursor-pointer ios-press ${
-                  mediaType === 'text' ? 'bg-[#007AFF] text-white' : 'bg-black/50 text-white'
+                  mediaType === 'text' ? 'bg-[#0A84FF] text-white' : 'bg-black/50 text-white'
                 }`}
               >
                 Aa
@@ -587,7 +587,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
 
           {isProcessingMedia && (
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center gap-2 z-40">
-              <div className="w-8 h-8 rounded-full border-2 border-[#007AFF] border-t-transparent animate-spin" />
+              <div className="w-8 h-8 rounded-full border-2 border-[#0A84FF] border-t-transparent animate-spin" />
               <p className="text-[13px] text-white/85">Optimizing media...</p>
             </div>
           )}
@@ -678,19 +678,19 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 )}
                 {st.type === 'location' && (
                   <div className="px-3.5 py-1.5 rounded-xl bg-black/70 backdrop-blur-md border border-white/15 text-white text-[13px] font-semibold flex items-center gap-1.5 shadow-lg">
-                    <MapPin className="w-3.5 h-3.5 text-[#007AFF]" />
+                    <MapPin className="w-3.5 h-3.5 text-[#0A84FF]" />
                     <span>{st.label}</span>
                   </div>
                 )}
                 {st.type === 'link' && (
                   <div className="px-3.5 py-2 rounded-xl bg-white text-black text-[13px] font-semibold flex items-center gap-1.5 shadow-lg">
-                    <LinkIcon className="w-3.5 h-3.5 text-[#007AFF]" />
+                    <LinkIcon className="w-3.5 h-3.5 text-[#0A84FF]" />
                     <span>{st.label || 'Open Link'}</span>
                   </div>
                 )}
                 {st.type === 'countdown' && (
                   <div className="px-4 py-2.5 rounded-2xl bg-black/75 backdrop-blur-xl border border-white/15 text-center shadow-xl min-w-[170px]">
-                    <p className="text-[11px] font-semibold text-[#007AFF] uppercase tracking-wider">
+                    <p className="text-[11px] font-semibold text-[#0A84FF] uppercase tracking-wider">
                       {st.title}
                     </p>
                     <p className="text-[18px] font-bold tabular-nums mt-0.5">23:59:59</p>
@@ -708,7 +708,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   <div className="px-4 py-3 rounded-2xl bg-white text-black text-center shadow-xl min-w-[200px]">
                     <p className="text-[13px] font-bold mb-2">{st.question}</p>
                     <div className="h-2 rounded-full bg-[#F2F2F7] relative flex items-center">
-                      <div className="w-1/2 h-full rounded-full bg-[#007AFF]" />
+                      <div className="w-1/2 h-full rounded-full bg-[#0A84FF]" />
                       <span className="-ml-2 inline-flex items-center">
                         <AppleEmoji char={st.sliderEmoji || '🔥'} size={20} />
                       </span>
@@ -791,7 +791,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   aria-label={tool.label}
                   className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer ios-press ${
                     active
-                      ? 'bg-[#007AFF] text-white'
+                      ? 'bg-[#0A84FF] text-white'
                       : 'bg-black/50 text-white hover:bg-black/70'
                   }`}
                 >
@@ -812,7 +812,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   type="button"
                   onClick={() => setDrawColor(col)}
                   className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
-                    drawColor === col ? 'border-[#007AFF] scale-110' : 'border-white/40'
+                    drawColor === col ? 'border-[#0A84FF] scale-110' : 'border-white/40'
                   }`}
                   style={{ backgroundColor: col }}
                 />
@@ -846,7 +846,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setCropTransform({ scale: 1, offsetX: 0, offsetY: 0 })}
-                className="text-[#007AFF] font-semibold cursor-pointer"
+                className="text-[#0A84FF] font-semibold cursor-pointer"
               >
                 Reset
               </button>
@@ -863,7 +863,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   onChange={(e) =>
                     setCropTransform((p) => ({ ...p, scale: Number(e.target.value) }))
                   }
-                  className="w-full accent-[#007AFF]"
+                  className="w-full accent-[#0A84FF]"
                 />
               </label>
               <label className="space-y-1">
@@ -877,7 +877,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   onChange={(e) =>
                     setCropTransform((p) => ({ ...p, offsetX: Number(e.target.value) }))
                   }
-                  className="w-full accent-[#007AFF]"
+                  className="w-full accent-[#0A84FF]"
                 />
               </label>
               <label className="space-y-1">
@@ -891,7 +891,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   onChange={(e) =>
                     setCropTransform((p) => ({ ...p, offsetY: Number(e.target.value) }))
                   }
-                  className="w-full accent-[#007AFF]"
+                  className="w-full accent-[#0A84FF]"
                 />
               </label>
             </div>
@@ -909,7 +909,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     type="button"
                     onClick={() => setBackgroundGradient(bg.css)}
                     className={`w-9 h-9 rounded-full shrink-0 border-2 cursor-pointer ${
-                      backgroundGradient === bg.css ? 'border-[#007AFF]' : 'border-white/30'
+                      backgroundGradient === bg.css ? 'border-[#0A84FF]' : 'border-white/30'
                     }`}
                     style={{ background: bg.css }}
                     aria-label={bg.label}
@@ -928,7 +928,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                       setThumbnailUrl(img);
                     }}
                     className={`w-10 h-10 rounded-xl overflow-hidden shrink-0 border-2 cursor-pointer ${
-                      mediaUrl === img ? 'border-[#007AFF]' : 'border-white/25'
+                      mediaUrl === img ? 'border-[#0A84FF]' : 'border-white/25'
                     }`}
                   >
                     <img src={img} alt={`Preset ${i + 1}`} className="w-full h-full object-cover" />
@@ -946,7 +946,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
             onClick={() => setActiveTool('audience')}
             className="h-11 px-3.5 rounded-full bg-white/12 text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
           >
-            <Shield className="w-4 h-4 text-[#007AFF]" />
+            <Shield className="w-4 h-4 text-[#0A84FF]" />
               <span>
                 {audience === 'close_friends'
                   ? t('close_friends', 'Close Friends')
@@ -972,7 +972,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="button"
                 disabled={isPublishing || isProcessingMedia}
                 onClick={handlePublish}
-                className="h-11 px-5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold flex items-center gap-1.5 cursor-pointer ios-press disabled:opacity-50"
+                className="h-11 px-5 rounded-full bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold flex items-center gap-1.5 cursor-pointer ios-press disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
                 <span>{isPublishing ? t('sharing', 'Sharing...') : t('share_story', 'Share Story')}</span>
@@ -1005,7 +1005,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   onClick={() => setDraftOverlaySize(sz)}
                   className={`px-3 py-1.5 rounded-xl text-[13px] font-semibold cursor-pointer ${
                     draftOverlaySize === sz
-                      ? 'bg-[#007AFF] text-white'
+                      ? 'bg-[#0A84FF] text-white'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
                   }`}
                 >
@@ -1028,7 +1028,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     onClick={() => setDraftOverlayAlign(a.id)}
                     className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer ${
                       draftOverlayAlign === a.id
-                        ? 'bg-[#007AFF] text-white'
+                        ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
                     }`}
                   >
@@ -1047,7 +1047,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   type="button"
                   onClick={() => setDraftOverlayColor(col)}
                   className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
-                    draftOverlayColor === col ? 'border-[#007AFF] scale-110' : 'border-black/15'
+                    draftOverlayColor === col ? 'border-[#0A84FF] scale-110' : 'border-black/15'
                   }`}
                   style={{ backgroundColor: col }}
                 />
@@ -1062,7 +1062,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   onClick={() => setDraftOverlayBg(bg)}
                   className={`px-2.5 py-1.5 rounded-xl text-[12px] font-medium capitalize cursor-pointer ${
                     draftOverlayBg === bg
-                      ? 'bg-[#007AFF] text-white'
+                      ? 'bg-[#0A84FF] text-white'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
                   }`}
                 >
@@ -1108,7 +1108,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                       onClick={() => setStickerFormMode(item.id)}
                       className="p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex flex-col items-center gap-1.5 cursor-pointer ios-press"
                     >
-                      <Icon className="w-5 h-5 text-[#007AFF]" />
+                      <Icon className="w-5 h-5 text-[#0A84FF]" />
                       <span className="text-[13px] font-semibold">{item.label}</span>
                     </button>
                   );
@@ -1357,7 +1357,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     onClick={() => setCountdownHours(hrs)}
                     className={`py-2 rounded-xl text-[13px] font-semibold cursor-pointer ${
                       countdownHours === hrs
-                        ? 'bg-[#007AFF] text-white'
+                        ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#2C2C2E]'
                     }`}
                   >
@@ -1411,7 +1411,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     onClick={() => setSliderEmoji(em)}
                     className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer ${
                       sliderEmoji === em
-                        ? 'bg-[#007AFF] text-white'
+                        ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#2C2C2E]'
                     }`}
                   >
@@ -1518,7 +1518,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     <span
                       className={`w-6 h-6 rounded-full flex items-center justify-center border ${
                         isCf
-                          ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                          ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
                           : 'border-[#C7C7CC] dark:border-[#3A3A3C]'
                       }`}
                     >
@@ -1559,7 +1559,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIsEditingCloseFriends(true)}
-                className="text-[13px] font-medium text-[#007AFF] cursor-pointer pt-0.5"
+                className="text-[13px] font-medium text-[#0A84FF] cursor-pointer pt-0.5"
               >
                 Manage Close Friends ({closeFriendIds.length})
               </button>

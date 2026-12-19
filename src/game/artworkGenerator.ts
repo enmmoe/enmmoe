@@ -3,6 +3,7 @@ import {
   getAssetFromCache,
   saveAssetToCache,
 } from './assetCache';
+import { getAuthHeaders } from '../utils/socialSync';
 import {
   AssetRecord,
   ArtworkGenerationState,
@@ -119,7 +120,7 @@ export async function requestArtworkGeneration(params: {
   try {
     const res = await fetch('/api/game/generate-image', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         assetId,
         prompt,

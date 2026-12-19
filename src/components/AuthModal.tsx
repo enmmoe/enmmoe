@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   CheckCircle2,
   Eye,
   EyeOff,
+  Info,
   Lock,
   Mail,
   Phone,
@@ -14,12 +16,14 @@ import {
 import { User, Gender } from '../types';
 import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
 import { Avatar, BottomSheet, Button, TextField, useToast } from './ui';
+import { authApi } from '../utils/socialSync';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (user: User) => void;
   initialMode?: 'signup' | 'login';
+  sessionExpiredMessage?: string;
 }
 
 const COUNTRY_CODES = [
@@ -35,11 +39,25 @@ const COUNTRY_CODES = [
 
 const AVATAR_PRESETS = ENMMOE_AVATARS.map((a) => a.src);
 
+function getPasswordStrength(pw: string): { score: 0 | 1 | 2 | 3; label: string } {
+  if (!pw) return { score: 0, label: '' };
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (pw.length >= 12 || (/[A-Z]/.test(pw) && /[a-z]/.test(pw))) score++;
+  if (/[0-9]/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score++;
+  const clamped = Math.min(3, Math.max(1, score)) as 1 | 2 | 3;
+  return {
+    score: clamped,
+    label: clamped === 1 ? 'Needs work' : clamped === 2 ? 'Good' : 'Strong',
+  };
+}
+
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
   initialMode = 'signup',
+  sessionExpiredMessage,
 }) => {
   const { showToast } = useToast();
   const [authMode, setAuthMode] = useState<'signup' | 'login'>(initialMode);
@@ -70,6 +88,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+
+  const [isSendingCode, setIsSendingCode] = useState(false);
+  const [isVerifyingCode, setIsVerifyingCode] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setErrorMsg(null);
+      setShowForgotPassword(false);
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -93,39 +123,88 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setAgeValid(age >= 18);
   }, [birthYear, birthMonth, birthDay]);
 
-  const handleSendCode = () => {
+  const handleSendCode = async () => {
+    if (isSendingCode) return;
     setErrorMsg(null);
     if (signupMethod === 'email') {
-      if (!email || !email.includes('@')) {
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
         setErrorMsg('Please enter a valid email address.');
         return;
       }
-    } else if (!phoneNumber || phoneNumber.length < 6) {
+      setIsSendingCode(true);
+      try {
+        const res = await fetch('/api/email/send-verification', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim().toLowerCase(), userName: fullName || undefined }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setErrorMsg(data?.error || 'Could not send verification code.');
+          return;
+        }
+        setIsCodeSent(true);
+        setResendTimer(60);
+        if (typeof data?.previewCode === 'string') {
+          showToast('Preview verification code generated', { type: 'info' });
+        } else {
+          showToast('Verification code sent', { type: 'success' });
+        }
+      } catch {
+        setErrorMsg('Network error sending verification code. Please try again.');
+      } finally {
+        setIsSendingCode(false);
+      }
+      return;
+    }
+    if (!phoneNumber || phoneNumber.length < 6) {
       setErrorMsg('Please enter a valid phone number.');
       return;
     }
-    setIsCodeSent(true);
-    setResendTimer(60);
-    setVerificationCode('749215');
+    setErrorMsg('SMS verification requires an external SMS provider. Please sign up with email.');
   };
 
-  const handleStep1Next = () => {
+  const handleStep1Next = async () => {
+    if (isSendingCode || isVerifyingCode) return;
     setErrorMsg(null);
     if (!isCodeSent) {
-      handleSendCode();
+      await handleSendCode();
       return;
     }
-    if (verificationCode.length < 4) {
+    if (verificationCode.trim().length < 6) {
       setErrorMsg('Please enter the 6-digit verification code.');
       return;
+    }
+    if (signupMethod === 'email') {
+      setIsVerifyingCode(true);
+      try {
+        const res = await fetch('/api/email/verify-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            code: verificationCode.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setErrorMsg(data?.error || 'Invalid or expired verification code.');
+          return;
+        }
+      } catch {
+        setErrorMsg('Could not verify code. Please try again.');
+        return;
+      } finally {
+        setIsVerifyingCode(false);
+      }
     }
     setStep(2);
   };
 
   const handleStep2Next = () => {
     setErrorMsg(null);
-    if (!password || password.length < 6) {
-      setErrorMsg('Password must be at least 6 characters.');
+    if (!password || password.length < 8) {
+      setErrorMsg('Password must be at least 8 characters.');
       return;
     }
     if (!ageValid) {
@@ -135,8 +214,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setStep(3);
   };
 
-  const handleFinalSignup = (e: React.FormEvent) => {
+  const handleFinalSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg(null);
     if (!fullName.trim()) {
       setErrorMsg('Please enter your display name.');
@@ -146,121 +226,132 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       username.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '') ||
       fullName.toLowerCase().replace(/\s+/g, '_');
 
-    const newUser: User = {
-      id: `user-${Date.now()}`,
-      name: fullName.trim(),
-      surname: '',
-      username: cleanUsername,
-      age: calculatedAge,
-      gender,
-      avatar: selectedAvatar,
-      bio: 'Creator & story reader.',
-      location: 'San Francisco, CA',
-      joinDate: 'Just now',
-      isVerified: false,
-      isPremium: false,
-      followersCount: 0,
-      followingCount: 2,
-      postsCount: 0,
-      likesCount: 0,
-      followingIds: ['creator-1', 'creator-2'],
-      savedPostIds: [],
-      hearts: 250,
-      moneyPoints: 500,
-      walletBalance: 0,
-      level: 1,
-      xp: 0,
-      maxXp: 500,
-      kissPoints: 0,
-      emotionPoints: 0,
-      admire: 0,
-      league: 'Bronze',
-      rank: 450,
-      referralCode: `ENM${Math.floor(100000 + Math.random() * 900000)}`,
-      referralCount: 0,
-      lastClaimTimestamp: Date.now(),
-      isChannelJoined: true,
-      inventory: [],
-      relationships: [],
-      guests: [],
-      theme: 'light',
-    };
+    setIsSubmitting(true);
+    try {
+      const authRes = await authApi.register({
+        name: fullName.trim(),
+        username: cleanUsername,
+        email: signupMethod === 'email' ? email.trim().toLowerCase() : undefined,
+        password,
+      });
 
-    showToast(`Welcome, ${newUser.name}`, { type: 'success' });
-    onSuccess(newUser);
-    onClose();
+      const newUser: User = {
+        id: authRes.user.id,
+        name: authRes.user.name,
+        surname: '',
+        username: authRes.user.username,
+        age: calculatedAge,
+        gender,
+        avatar: selectedAvatar,
+        bio: 'Creator & story reader.',
+        location: 'San Francisco, CA',
+        joinDate: 'Just now',
+        isVerified: false,
+        isPremium: false,
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 0,
+        likesCount: 0,
+        followingIds: [],
+        savedPostIds: [],
+        hearts: 250,
+        moneyPoints: 500,
+        walletBalance: 0,
+        level: 1,
+        xp: 0,
+        maxXp: 500,
+        kissPoints: 0,
+        emotionPoints: 0,
+        admire: 0,
+        league: 'Bronze',
+        rank: 450,
+        referralCode: `ENM${Math.floor(100000 + Math.random() * 900000)}`,
+        referralCount: 0,
+        lastClaimTimestamp: Date.now(),
+        isChannelJoined: true,
+        inventory: [],
+        relationships: [],
+        guests: [],
+        theme: 'light',
+      };
+
+      showToast(`Welcome, ${newUser.name}`, { type: 'success' });
+      onSuccess(newUser);
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not create account. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg(null);
     if (!loginIdentifier.trim() || !loginPassword.trim()) {
-      setErrorMsg('Please enter both your username and password.');
+      setErrorMsg('Please enter both your email or username and password.');
       return;
     }
 
-    const rawHandle = (loginIdentifier.includes('@') ? loginIdentifier.split('@')[0] : loginIdentifier)
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9_.]/g, '');
-    const knownAccountMap: Record<string, { id: string; name: string }> = {
-      alex_creator: { id: 'user-me', name: 'Alex' },
-      elena_sound: { id: 'user-1', name: 'Elena Rostova' },
-      marcus_lens: { id: 'user-2', name: 'Marcus Vance' },
-      chloe_art: { id: 'user-3', name: 'Chloe Kim' },
-      tariq_tech: { id: 'user-4', name: 'Tariq Al-Mansoor' },
-      selam_vibe: { id: 'user-5', name: 'Selamawit Bekele' },
-      mina_sketch: { id: 'user-6', name: 'Mina Park' },
-    };
-    const matchedKnown = knownAccountMap[rawHandle];
-    const resolvedId = matchedKnown?.id || (rawHandle ? `user-${rawHandle}` : 'user-me');
-    const resolvedName =
-      matchedKnown?.name ||
-      (loginIdentifier.includes('@') ? loginIdentifier.split('@')[0] : loginIdentifier.trim());
+    setIsSubmitting(true);
+    try {
+      const authRes = await authApi.login({
+        identifier: loginIdentifier.trim(),
+        password: loginPassword,
+      });
 
-    const loggedUser: User = {
-      id: resolvedId,
-      name: resolvedName,
-      username: rawHandle || 'alex_creator',
-      avatar: AVATAR_PRESETS[0] || '',
-      gender: 'Girl',
-      age: 22,
-      bio: 'Music enthusiast, story reader, and creator.',
-      location: 'Los Angeles, CA',
-      joinDate: '2024',
-      isVerified: true,
-      isPremium: false,
-      followersCount: 18400,
-      followingCount: 340,
-      postsCount: 24,
-      likesCount: 94200,
-      followingIds: ['creator-1', 'creator-2', 'creator-3'],
-      savedPostIds: [],
-      hearts: 480,
-      moneyPoints: 1250,
-      walletBalance: 145.5,
-      level: 4,
-      xp: 750,
-      maxXp: 1000,
-      kissPoints: 180,
-      emotionPoints: 95,
-      admire: 42,
-      league: 'Gold',
-      rank: 28,
-      referralCode: 'ENMVIP888',
-      referralCount: 12,
-      lastClaimTimestamp: Date.now(),
-      isChannelJoined: true,
-      inventory: [],
-      relationships: [],
-      guests: [],
-      theme: 'light',
-    };
+      const loggedUser: User = {
+        id: authRes.user.id,
+        name: authRes.user.name,
+        username: authRes.user.username,
+        avatar: authRes.user.avatar || AVATAR_PRESETS[0] || '',
+        gender: 'Girl',
+        age: 22,
+        bio: 'Story reader and creator.',
+        location: 'Los Angeles, CA',
+        joinDate: '2024',
+        isVerified: Boolean(authRes.user.isVerified),
+        isPremium: false,
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 0,
+        likesCount: 0,
+        followingIds: [],
+        savedPostIds: [],
+        hearts: 0,
+        moneyPoints: 0,
+        walletBalance: 0,
+        level: 1,
+        xp: 0,
+        maxXp: 500,
+        kissPoints: 0,
+        emotionPoints: 0,
+        admire: 0,
+        league: 'Bronze',
+        rank: 1,
+        referralCode: '',
+        referralCount: 0,
+        lastClaimTimestamp: Date.now(),
+        isChannelJoined: true,
+        inventory: [],
+        relationships: [],
+        guests: [],
+        theme: 'light',
+      };
 
-    showToast('Signed in', { type: 'success' });
-    onSuccess(loggedUser);
-    onClose();
+      showToast('Signed in', { type: 'success' });
+      onSuccess(loggedUser);
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Invalid credentials. Please check your details and try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  const pwStrength = getPasswordStrength(password);
+  const meetsMinLength = password.length >= 8;
 
   return (
     <BottomSheet
@@ -268,15 +359,40 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onClose={onClose}
       title={authMode === 'signup' ? 'Create Account' : 'Sign In'}
     >
-      <div className="px-4 py-3 space-y-4">
+      <div className="px-4 py-3 pb-6 space-y-4">
+        {/* Welcome Header */}
+        <div className="text-center pt-1 pb-1">
+          <div className="enmmoe-wordmark text-[26px] text-black dark:text-white tracking-tight lowercase">
+            enmmoe
+          </div>
+          <p className="text-[14px] text-[#8E8E93] mt-1">
+            {authMode === 'signup'
+              ? 'Read stories, follow creators, and stay connected.'
+              : 'Welcome back. Sign in to continue reading.'}
+          </p>
+        </div>
+
+        {/* Session Expired Notice */}
+        {sessionExpiredMessage && (
+          <div
+            role="status"
+            className="p-3 rounded-2xl bg-[#0A84FF]/10 border border-[#0A84FF]/25 text-black dark:text-white text-[13px] font-medium flex items-start gap-2"
+          >
+            <Info className="w-4 h-4 text-[#0A84FF] shrink-0 mt-0.5" />
+            <span>{sessionExpiredMessage}</span>
+          </div>
+        )}
+
+        {/* Segmented Mode Switcher */}
         <div className="grid grid-cols-2 p-1 rounded-[12px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
           <button
             type="button"
             onClick={() => {
               setAuthMode('signup');
+              setShowForgotPassword(false);
               setErrorMsg(null);
             }}
-            className={`py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
+            className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
               authMode === 'signup'
                 ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
                 : 'text-[#8E8E93]'
@@ -288,9 +404,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={() => {
               setAuthMode('login');
+              setShowForgotPassword(false);
               setErrorMsg(null);
             }}
-            className={`py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
+            className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
               authMode === 'login'
                 ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
                 : 'text-[#8E8E93]'
@@ -301,8 +418,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {errorMsg && (
-          <div className="p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/25 dark:border-white/25 text-black dark:text-white text-[13px] font-medium flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div
+            role="alert"
+            className="p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/20 dark:border-white/20 text-black dark:text-white text-[13px] font-medium flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -310,15 +430,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {authMode === 'signup' ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-semibold text-[#007AFF] uppercase tracking-wider">
+              <span className="text-[13px] font-semibold text-[#0A84FF]">
                 Step {step} of 3
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5" aria-hidden="true">
                 {[1, 2, 3].map((s) => (
                   <div
                     key={s}
-                    className={`w-6 h-1.5 rounded-full ${
-                      step >= s ? 'bg-[#007AFF]' : 'bg-black/[0.08] dark:bg-white/[0.1]'
+                    className={`w-6 h-1.5 rounded-full transition-colors ${
+                      step >= s ? 'bg-[#0A84FF]' : 'bg-black/[0.08] dark:bg-white/[0.12]'
                     }`}
                   />
                 ))}
@@ -333,14 +453,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onClick={() => {
                       setSignupMethod('email');
                       setIsCodeSent(false);
+                      setErrorMsg(null);
                     }}
-                    className={`h-11 rounded-2xl border flex items-center justify-center gap-2 text-[14px] font-medium cursor-pointer ${
+                    className={`min-h-[44px] rounded-2xl border flex items-center justify-center gap-2 text-[14px] font-medium cursor-pointer transition-colors ${
                       signupMethod === 'email'
-                        ? 'border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
                         : 'border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
                     }`}
                   >
-                    <Mail className="w-4 h-4" />
+                    <Mail className="w-4 h-4 shrink-0" />
                     <span>Email</span>
                   </button>
                   <button
@@ -348,14 +469,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onClick={() => {
                       setSignupMethod('phone');
                       setIsCodeSent(false);
+                      setErrorMsg(null);
                     }}
-                    className={`h-11 rounded-2xl border flex items-center justify-center gap-2 text-[14px] font-medium cursor-pointer ${
+                    className={`min-h-[44px] rounded-2xl border flex items-center justify-center gap-2 text-[14px] font-medium cursor-pointer transition-colors ${
                       signupMethod === 'phone'
-                        ? 'border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
                         : 'border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
                     }`}
                   >
-                    <Smartphone className="w-4 h-4" />
+                    <Smartphone className="w-4 h-4 shrink-0" />
                     <span>Phone</span>
                   </button>
                 </div>
@@ -363,33 +485,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {signupMethod === 'email' ? (
                   <div className="space-y-2">
                     <TextField
-                      label="Email Address"
+                      label="Email address"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@example.com"
                       type="email"
+                      autoComplete="email"
+                      inputMode="email"
                     />
                     <Button
                       type="button"
                       variant="secondary"
                       size="sm"
-                      disabled={resendTimer > 0}
+                      loading={isSendingCode}
+                      disabled={resendTimer > 0 || isSendingCode}
                       onClick={handleSendCode}
                     >
                       {resendTimer > 0
                         ? `Resend in ${resendTimer}s`
                         : isCodeSent
-                        ? 'Resend Code'
-                        : 'Send Code'}
+                        ? 'Resend code'
+                        : 'Send code'}
                     </Button>
                   </div>
                 ) : (
                   <div className="space-y-2">
                     <div className="flex gap-2">
                       <select
+                        aria-label="Country code"
                         value={selectedCountryCode}
                         onChange={(e) => setSelectedCountryCode(e.target.value)}
-                        className="h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[15px] outline-none"
+                        className="min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[15px] text-black dark:text-white outline-none"
                       >
                         {COUNTRY_CODES.map((c) => (
                           <option key={c.code} value={c.code}>
@@ -397,14 +523,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           </option>
                         ))}
                       </select>
-                      <div className="flex-1 flex items-center h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2">
-                        <Phone className="w-4 h-4 text-[#8E8E93]" />
+                      <div className="flex-1 flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2">
+                        <Phone className="w-4 h-4 text-[#8E8E93] shrink-0" />
                         <input
                           type="tel"
+                          autoComplete="tel-national"
                           value={phoneNumber}
                           onChange={(e) => setPhoneNumber(e.target.value)}
                           placeholder="555 123 4567"
-                          className="flex-1 bg-transparent text-[15px] outline-none"
+                          className="flex-1 bg-transparent text-[15px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
                         />
                       </div>
                     </div>
@@ -418,8 +545,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       {resendTimer > 0
                         ? `Resend in ${resendTimer}s`
                         : isCodeSent
-                        ? 'Resend Code'
-                        : 'Send Code'}
+                        ? 'Resend code'
+                        : 'Send code'}
                     </Button>
                   </div>
                 )}
@@ -427,19 +554,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {isCodeSent && (
                   <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2">
                     <div className="flex items-center justify-between text-[13px]">
-                      <span className="font-medium">Verification Code</span>
-                      <span className="text-[#007AFF] font-medium inline-flex items-center gap-1">
+                      <label htmlFor="auth-verification-code" className="font-medium text-black dark:text-white">
+                        Verification code
+                      </label>
+                      <span className="text-[#0A84FF] font-medium inline-flex items-center gap-1">
                         <CheckCircle2 className="w-3.5 h-3.5" /> Ready
                       </span>
                     </div>
                     <input
+                      id="auth-verification-code"
                       type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
                       value={verificationCode}
                       onChange={(e) =>
                         setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                       }
                       maxLength={6}
-                      className="w-full h-11 rounded-xl bg-white dark:bg-[#1C1C1E] text-center text-[18px] font-bold tracking-[0.28em] outline-none"
+                      placeholder="000000"
+                      className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#1C1C1E] text-center text-[18px] font-bold tracking-[0.28em] text-black dark:text-white outline-none tabular-nums"
                     />
                   </div>
                 )}
@@ -448,52 +581,95 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="button"
                   variant="primary"
                   size="md"
-                  className="w-full"
+                  fullWidth
+                  loading={isSendingCode || isVerifyingCode}
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                   onClick={handleStep1Next}
                 >
-                  {isCodeSent ? 'Continue' : 'Send Code & Continue'}
+                  {isCodeSent ? 'Verify & Continue' : 'Send Code & Continue'}
                 </Button>
               </div>
             )}
 
             {step === 2 && (
               <div className="space-y-4">
-                <div>
-                  <label className="block text-[13px] font-medium text-[#8E8E93] mb-1.5">
-                    Create Password
+                <div className="space-y-2">
+                  <label
+                    htmlFor="auth-signup-password"
+                    className="block text-[13px] font-medium text-[#8E8E93]"
+                  >
+                    Create password
                   </label>
-                  <div className="flex items-center h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2">
-                    <Lock className="w-4 h-4 text-[#8E8E93]" />
+                  <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] pl-3.5 pr-1 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
+                    <Lock className="w-4 h-4 text-[#8E8E93] shrink-0" />
                     <input
+                      id="auth-signup-password"
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                      className="flex-1 bg-transparent text-[15px] outline-none"
+                      placeholder="At least 8 characters"
+                      className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="text-[#8E8E93] cursor-pointer"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                     </button>
+                  </div>
+
+                  {/* Live Password Requirement & Strength Feedback */}
+                  <div className="space-y-1.5 px-1">
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span
+                        className={`inline-flex items-center gap-1.5 font-medium ${
+                          meetsMinLength ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                        }`}
+                      >
+                        <Check className={`w-3.5 h-3.5 ${meetsMinLength ? 'opacity-100' : 'opacity-35'}`} />
+                        <span>At least 8 characters</span>
+                      </span>
+                      {pwStrength.label && (
+                        <span className="text-[#8E8E93] font-medium">{pwStrength.label}</span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1" aria-hidden="true">
+                      {[1, 2, 3].map((lvl) => (
+                        <div
+                          key={lvl}
+                          className={`h-1 rounded-full transition-colors ${
+                            pwStrength.score >= lvl
+                              ? 'bg-[#0A84FF]'
+                              : 'bg-black/[0.08] dark:bg-white/[0.12]'
+                          }`}
+                        />
+                      ))}
+                    </div>
                   </div>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5 text-[13px]">
-                    <span className="font-medium text-[#8E8E93]">Date of Birth (18+)</span>
-                    <span className={ageValid ? 'text-[#007AFF]' : 'text-black dark:text-white font-semibold'}>
+                    <span className="font-medium text-[#8E8E93]">Date of birth (18+)</span>
+                    <span
+                      className={
+                        ageValid
+                          ? 'text-[#0A84FF] font-medium tabular-nums'
+                          : 'text-black dark:text-white font-semibold tabular-nums'
+                      }
+                    >
                       Age: {calculatedAge}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <select
+                      aria-label="Birth month"
                       value={birthMonth}
                       onChange={(e) => setBirthMonth(e.target.value)}
-                      className="h-10 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] outline-none"
+                      className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
                     >
                       {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(
                         (m) => (
@@ -504,9 +680,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       )}
                     </select>
                     <select
+                      aria-label="Birth day"
                       value={birthDay}
                       onChange={(e) => setBirthDay(e.target.value)}
-                      className="h-10 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] outline-none"
+                      className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
                     >
                       {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(
                         (d) => (
@@ -517,9 +694,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       )}
                     </select>
                     <select
+                      aria-label="Birth year"
                       value={birthYear}
                       onChange={(e) => setBirthYear(e.target.value)}
-                      className="h-10 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] outline-none"
+                      className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
                     >
                       {Array.from({ length: 70 }, (_, i) => String(2008 - i)).map((y) => (
                         <option key={y} value={y}>
@@ -551,15 +729,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {step === 3 && (
               <form onSubmit={handleFinalSignup} className="space-y-4">
                 <div>
-                  <p className="text-[13px] font-medium text-[#8E8E93] mb-2">Choose Avatar</p>
-                  <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1">
+                  <p className="text-[13px] font-medium text-[#8E8E93] mb-2">Choose avatar</p>
+                  <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1 px-0.5">
                     {AVATAR_PRESETS.map((av, idx) => (
                       <button
                         key={idx}
                         type="button"
+                        aria-label={`Select avatar ${idx + 1}`}
                         onClick={() => setSelectedAvatar(av)}
-                        className={`rounded-full p-0.5 cursor-pointer transition-transform ${
-                          selectedAvatar === av ? 'ring-2 ring-[#007AFF] scale-105' : 'opacity-70'
+                        className={`rounded-full p-0.5 cursor-pointer transition-transform shrink-0 ${
+                          selectedAvatar === av ? 'ring-2 ring-[#0A84FF] scale-105' : 'opacity-70'
                         }`}
                       >
                         <Avatar src={av} name={`Preset ${idx + 1}`} size="md" />
@@ -569,8 +748,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
 
                 <TextField
-                  label="Display Name"
+                  label="Display name"
                   value={fullName}
+                  autoComplete="name"
                   onChange={(e) => {
                     const v = e.target.value;
                     setFullName(v);
@@ -582,6 +762,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <TextField
                   label="Username"
                   value={username}
+                  autoComplete="username"
                   onChange={(e) =>
                     setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
                   }
@@ -594,9 +775,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       key={g}
                       type="button"
                       onClick={() => setGender(g)}
-                      className={`py-2.5 rounded-xl text-[14px] font-medium cursor-pointer ${
+                      className={`min-h-[44px] py-2.5 rounded-xl text-[14px] font-medium cursor-pointer transition-colors ${
                         gender === g
-                          ? 'bg-[#007AFF] text-white font-semibold'
+                          ? 'bg-[#0A84FF] text-white font-semibold'
                           : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
                       }`}
                     >
@@ -606,10 +787,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
 
                 <div className="flex gap-2">
-                  <Button type="button" variant="secondary" size="md" onClick={() => setStep(2)}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    disabled={isSubmitting}
+                    onClick={() => setStep(2)}
+                  >
                     Back
                   </Button>
-                  <Button type="submit" variant="primary" size="md" className="flex-1">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    loading={isSubmitting}
+                    className="flex-1"
+                  >
                     Finish Setup
                   </Button>
                 </div>
@@ -619,45 +812,80 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         ) : (
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-[13px] font-medium text-[#8E8E93] mb-1.5">
-                Email or Username
+              <label
+                htmlFor="auth-login-identifier"
+                className="block text-[13px] font-medium text-[#8E8E93] mb-1.5"
+              >
+                Email or username
               </label>
-              <div className="flex items-center h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2">
-                <UserIcon className="w-4 h-4 text-[#8E8E93]" />
+              <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
+                <UserIcon className="w-4 h-4 text-[#8E8E93] shrink-0" />
                 <input
+                  id="auth-login-identifier"
                   type="text"
+                  autoComplete="username"
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
                   placeholder="Username or email"
-                  className="flex-1 bg-transparent text-[15px] outline-none"
+                  className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-[#8E8E93] mb-1.5">
-                Password
-              </label>
-              <div className="flex items-center h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2">
-                <Lock className="w-4 h-4 text-[#8E8E93]" />
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="auth-login-password"
+                  className="text-[13px] font-medium text-[#8E8E93]"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowForgotPassword((prev) => !prev)}
+                  className="text-[13px] font-medium text-[#0A84FF] cursor-pointer hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] pl-3.5 pr-1 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
+                <Lock className="w-4 h-4 text-[#8E8E93] shrink-0" />
                 <input
+                  id="auth-login-password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Password"
-                  className="flex-1 bg-transparent text-[15px] outline-none"
+                  className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="text-[#8E8E93] cursor-pointer"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                 </button>
               </div>
             </div>
 
-            <Button type="submit" variant="primary" size="md" className="w-full">
+            {showForgotPassword && (
+              <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[13px] text-[#8E8E93] leading-relaxed flex items-start gap-2.5">
+                <Info className="w-4 h-4 text-[#0A84FF] shrink-0 mt-0.5" />
+                <p>
+                  Automated password reset emails are not yet connected on this server. To protect your account, enmmoe does not send simulated reset links. Contact support or create a new account with a verified email.
+                </p>
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              fullWidth
+              loading={isSubmitting}
+            >
               Sign In
             </Button>
           </form>

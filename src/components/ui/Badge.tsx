@@ -17,7 +17,7 @@ export const VerifiedBadge: React.FC<{ size?: number; className?: string }> = ({
     className={`inline-block shrink-0 align-middle ${className}`}
   >
     <title>Verified</title>
-    <path d={VERIFIED_SEAL_PATH} fill="#0095F6" />
+    <path d={VERIFIED_SEAL_PATH} fill="#0A84FF" />
     <path
       d="M7.6 12.15L10.55 15.1L16.55 9.1"
       stroke="#FFFFFF"
@@ -34,9 +34,9 @@ export const Badge: React.FC<{
   className?: string;
 }> = ({ children, variant = 'blue', className = '' }) => {
   const styles = {
-    blue: 'bg-[#007AFF] text-white',
+    blue: 'bg-[#0A84FF] text-white',
     neutral: 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white',
-    success: 'bg-[#007AFF] text-white',
+    success: 'bg-[#0A84FF] text-white',
     danger: 'bg-black dark:bg-white text-white dark:text-black',
   }[variant];
 

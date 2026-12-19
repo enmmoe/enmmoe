@@ -114,7 +114,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
           <div className="flex items-center gap-2">
             {kind === 'cafe_barista' && <Coffee className="w-5 h-5 text-[#F0688E]" />}
             {kind === 'boutique_stylist' && <ShoppingBag className="w-5 h-5 text-[#8E6EB8]" />}
-            {kind === 'park_photo' && <Camera className="w-5 h-5 text-[#007AFF]" />}
+            {kind === 'park_photo' && <Camera className="w-5 h-5 text-[#0A84FF]" />}
             <h3 className="text-[18px] font-bold">
               {kind === 'cafe_barista'
                 ? 'Café Helper Shift'
@@ -137,7 +137,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
           <span>
             Order {round} / {totalRounds}
           </span>
-          <span className="text-[#007AFF]">Perfects: {score}</span>
+          <span className="text-[#0A84FF]">Perfects: {score}</span>
         </div>
 
         {kind === 'boutique_stylist' ? (
@@ -167,7 +167,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
                 style={{ left: '38%', width: '26%' }}
               />
               <div
-                className="absolute top-1.5 bottom-1.5 w-3 -ml-1.5 rounded-full bg-[#007AFF] shadow"
+                className="absolute top-1.5 bottom-1.5 w-3 -ml-1.5 rounded-full bg-[#0A84FF] shadow"
                 style={{ left: `${cursor}%` }}
               />
             </div>
@@ -175,7 +175,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
             <button
               type="button"
               onClick={handleTimingTap}
-              className="w-full min-h-[50px] rounded-2xl bg-[#007AFF] text-white font-bold text-[16px] cursor-pointer ios-press"
+              className="w-full min-h-[50px] rounded-2xl bg-[#0A84FF] text-white font-bold text-[16px] cursor-pointer ios-press"
             >
               {kind === 'cafe_barista' ? 'Pour Espresso!' : 'Snap Portrait!'}
             </button>

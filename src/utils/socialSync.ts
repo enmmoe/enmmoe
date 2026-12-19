@@ -1,4 +1,6 @@
 import {
+  ChatStreakState,
+  ReadingStreakState,
   ReportItem,
   SocialConversation,
   SocialMessage,
@@ -10,6 +12,7 @@ import {
 export interface BootstrapResponse {
   success: boolean;
   privacy?: Partial<User>;
+  readingStreak?: ReadingStreakState;
   onlineUserIds: string[];
   conversations: SocialConversation[];
   stories: Story[];
@@ -17,10 +20,85 @@ export interface BootstrapResponse {
   highlights: StoryHighlight[];
 }
 
+// Session token stored strictly in JS memory (never localStorage/sessionStorage).
+let inMemoryAuthToken: string | null = null;
+let pendingDevSessionPromise: Promise<string | null> | null = null;
+
+export function setAuthToken(token: string | null): void {
+  inMemoryAuthToken = token && token.trim() ? token.trim() : null;
+}
+
+export function getAuthToken(): string | null {
+  return inMemoryAuthToken;
+}
+
+export function clearAuthToken(): void {
+  inMemoryAuthToken = null;
+}
+
+export function getAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  if (inMemoryAuthToken && !headers.Authorization) {
+    headers.Authorization = `Bearer ${inMemoryAuthToken}`;
+  }
+  return headers;
+}
+
+export interface AuthUserSummary {
+  id: string;
+  name: string;
+  username: string;
+  email?: string;
+  avatar?: string;
+  isVerified?: boolean;
+  role: 'user' | 'admin';
+}
+
+export interface AuthSessionResponse {
+  success: boolean;
+  token: string;
+  user: AuthUserSummary;
+  expiresAt: number;
+  previewOnly?: boolean;
+}
+
+export async function ensureAuthSession(userId: string): Promise<string | null> {
+  if (inMemoryAuthToken) return inMemoryAuthToken;
+  if (pendingDevSessionPromise) return pendingDevSessionPromise;
+  pendingDevSessionPromise = (async () => {
+    try {
+      const res = await fetch('/api/auth/dev-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (data?.token && typeof data.token === 'string') {
+        inMemoryAuthToken = data.token;
+        return inMemoryAuthToken;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      pendingDevSessionPromise = null;
+    }
+  })();
+  return pendingDevSessionPromise;
+}
+
 async function apiJson<T>(url: string, options?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+  if (inMemoryAuthToken && !headers.Authorization) {
+    headers.Authorization = `Bearer ${inMemoryAuthToken}`;
+  }
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -28,6 +106,45 @@ async function apiJson<T>(url: string, options?: RequestInit): Promise<T> {
   }
   return data as T;
 }
+
+export const authApi = {
+  register: async (payload: { name: string; username: string; email?: string; password: string }) => {
+    const res = await apiJson<AuthSessionResponse>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.token) setAuthToken(res.token);
+    return res;
+  },
+
+  login: async (payload: { identifier: string; password: string }) => {
+    const res = await apiJson<AuthSessionResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.token) setAuthToken(res.token);
+    return res;
+  },
+
+  claim: async (payload: { userId: string; password: string; email?: string }) => {
+    const res = await apiJson<AuthSessionResponse>('/api/auth/claim', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.token) setAuthToken(res.token);
+    return res;
+  },
+
+  logout: async () => {
+    try {
+      await apiJson<{ success: boolean }>('/api/auth/logout', { method: 'POST' });
+    } finally {
+      clearAuthToken();
+    }
+  },
+
+  me: () => apiJson<{ success: boolean; user: AuthUserSummary }>('/api/auth/me'),
+};
 
 export const socialApi = {
   bootstrap: (userId: string) =>
@@ -61,11 +178,22 @@ export const socialApi = {
     senderUsername: string;
     senderAvatar: string;
     text: string;
+    mediaType?: SocialMessage['mediaType'];
+    mediaUrl?: string;
+    voiceDuration?: number;
     replyTo?: SocialMessage['replyTo'];
     storyReply?: SocialMessage['storyReply'];
+    isForwarded?: boolean;
+    forwardedFrom?: SocialMessage['forwardedFrom'];
     bubbleStyle?: string;
+    clientDateKey?: string;
   }) =>
-    apiJson<{ success: boolean; message: SocialMessage }>('/api/messages/send', {
+    apiJson<{
+      success: boolean;
+      message: SocialMessage;
+      chatStreak?: ChatStreakState;
+      streakExtendedToday?: boolean;
+    }>('/api/messages/send', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -80,6 +208,43 @@ export const socialApi = {
     apiJson<{ success: boolean; reactions: Record<string, string> }>('/api/messages/react', {
       method: 'POST',
       body: JSON.stringify({ conversationId, messageId, userId, emoji }),
+    }),
+
+  pinMessage: (conversationId: string, messageId: string, userId: string, pinned: boolean) =>
+    apiJson<{
+      success: boolean;
+      messageId: string;
+      isPinned: boolean;
+      pinnedBy?: string;
+      pinnedAt?: number;
+    }>('/api/messages/pin', {
+      method: 'POST',
+      body: JSON.stringify({ conversationId, messageId, userId, pinned }),
+    }),
+
+  recordReadingStreak: (payload: {
+    userId: string;
+    webtoonId?: string;
+    episodeId?: string;
+    dateKey?: string;
+    deltaSeconds?: number;
+  }) =>
+    apiJson<{
+      success: boolean;
+      readingStreak: ReadingStreakState;
+      streakExtendedToday?: boolean;
+    }>('/api/streaks/reading', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  restoreReadingStreak: (payload: { userId: string; dateKey: string }) =>
+    apiJson<{
+      success: boolean;
+      readingStreak: ReadingStreakState;
+    }>('/api/streaks/restore', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 
   deleteMessage: (

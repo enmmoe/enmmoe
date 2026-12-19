@@ -11,6 +11,7 @@ import {
   SocialMessage,
   NotificationItem,
   ReactionType,
+  ReadingStreakState,
 } from './types';
 import {
   CURRENT_USER,
@@ -42,11 +43,11 @@ import { NotificationsModal } from './components/NotificationsModal';
 import { EditProfileModal } from './components/EditProfileModal';
 import { ReportModal } from './components/ReportModal';
 import { AuthModal } from './components/AuthModal';
-import { ForwardModal } from './components/ForwardModal';
+import { ForwardModal, ForwardMessagePayload } from './components/ForwardModal';
 import { WebtoonReaderModal } from './components/WebtoonReaderModal';
 import { EnmmoeIntro } from './components/EnmmoeIntro';
 import { OfflineBanner, ToastProvider, useToast } from './components/ui';
-import { socialApi } from './utils/socialSync';
+import { ensureAuthSession, getAuthToken, socialApi } from './utils/socialSync';
 import { resolvePublicUser } from './utils/profileResolver';
 import {
   StoryAuthorGroup,
@@ -63,6 +64,18 @@ import {
 import { NavigationProvider, useNavigation, useBackLayer } from './navigation/NavigationContext';
 import { AnimatePresence, motion } from 'motion/react';
 import { safeStorage } from './utils/storage';
+import {
+  addReadingSeconds,
+  applyTextSizeToDocument,
+  getLocalDateKey,
+  isWithinQuietHours,
+  loadQuietPrefs,
+  loadReadingStreakState,
+  recordChapterCompletion,
+  saveQuietPrefs,
+  saveReadingStreakState,
+} from './utils/streaks';
+import { playSubtleChime } from './utils/audio';
 import {
   isWebtoonLiked,
   isWebtoonSubscribed,
@@ -210,7 +223,25 @@ function AppContent() {
         loaded = { ...loaded, avatar: ENMMOE_AVATARS[0].src };
       }
     }
-    return loaded;
+    const storedStreak = loadReadingStreakState();
+    const quietPrefs = loadQuietPrefs();
+    return {
+      ...loaded,
+      readingStreak: loaded.readingStreak || storedStreak,
+      storiesReadCount: Math.max(loaded.storiesReadCount ?? 0, storedStreak.totalEpisodesCompleted || 0),
+      totalReadingSeconds: Math.max(loaded.totalReadingSeconds ?? 0, storedStreak.totalReadingSeconds || 0),
+      quietHoursEnabled: loaded.quietHoursEnabled ?? quietPrefs.quietHoursEnabled,
+      quietHoursStart: loaded.quietHoursStart ?? quietPrefs.quietHoursStart,
+      quietHoursEnd: loaded.quietHoursEnd ?? quietPrefs.quietHoursEnd,
+      readingStreakNotifs: loaded.readingStreakNotifs ?? quietPrefs.readingStreakNotifs,
+      chatStreakNotifs: loaded.chatStreakNotifs ?? quietPrefs.chatStreakNotifs,
+      soundEffectsEnabled: loaded.soundEffectsEnabled ?? quietPrefs.soundEffectsEnabled,
+      hapticsEnabled: loaded.hapticsEnabled ?? quietPrefs.hapticsEnabled,
+      reduceMotion: loaded.reduceMotion ?? quietPrefs.reduceMotion,
+      reduceTransparency: loaded.reduceTransparency ?? quietPrefs.reduceTransparency,
+      showStreakBadges: loaded.showStreakBadges ?? quietPrefs.showStreakBadges,
+      textSize: loaded.textSize ?? quietPrefs.textSize ?? 'default',
+    };
   });
 
   // Social Data States
@@ -263,11 +294,32 @@ function AppContent() {
     const syncMuteFlag = () => {
       setIsNotifsMuted(safeStorage.getItem('enmmoe_mute_notifs') === 'true');
     };
+    const syncReadingStreak = (ev: Event) => {
+      const detail = (ev as CustomEvent<ReadingStreakState>).detail;
+      if (!detail) return;
+      setUser((prev) => {
+        if (
+          prev.readingStreak?.updatedAt === detail.updatedAt &&
+          prev.storiesReadCount === detail.totalEpisodesCompleted &&
+          prev.totalReadingSeconds === detail.totalReadingSeconds
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          readingStreak: detail,
+          storiesReadCount: detail.totalEpisodesCompleted,
+          totalReadingSeconds: detail.totalReadingSeconds,
+        };
+      });
+    };
     window.addEventListener('enmmoe:notif-prefs-changed', syncMuteFlag);
     window.addEventListener('storage', syncMuteFlag);
+    window.addEventListener('enmmoe:reading-streak-updated', syncReadingStreak);
     return () => {
       window.removeEventListener('enmmoe:notif-prefs-changed', syncMuteFlag);
       window.removeEventListener('storage', syncMuteFlag);
+      window.removeEventListener('enmmoe:reading-streak-updated', syncReadingStreak);
     };
   }, []);
 
@@ -425,6 +477,65 @@ function AppContent() {
       if (Array.isArray(data.highlights)) {
         setHighlights(data.highlights);
       }
+
+      if (data.readingStreak || data.privacy) {
+        const localStreak = loadReadingStreakState();
+        const srvStreak = data.readingStreak;
+        const mergedStreak = srvStreak
+          ? {
+              currentStreak:
+                (srvStreak.lastCompletedDate || '') >= (localStreak.lastCompletedDate || '')
+                  ? Math.max(srvStreak.currentStreak || 0, localStreak.currentStreak || 0)
+                  : localStreak.currentStreak || 0,
+              longestStreak: Math.max(srvStreak.longestStreak || 0, localStreak.longestStreak || 0),
+              lastCompletedDate:
+                (srvStreak.lastCompletedDate || '') >= (localStreak.lastCompletedDate || '')
+                  ? srvStreak.lastCompletedDate
+                  : localStreak.lastCompletedDate,
+              dailyCompletedKeys: {
+                ...(srvStreak.dailyCompletedKeys || {}),
+                ...(localStreak.dailyCompletedKeys || {}),
+              },
+              totalEpisodesCompleted: Math.max(
+                srvStreak.totalEpisodesCompleted || 0,
+                localStreak.totalEpisodesCompleted || 0
+              ),
+              totalReadingSeconds: Math.max(
+                srvStreak.totalReadingSeconds || 0,
+                localStreak.totalReadingSeconds || 0
+              ),
+              updatedAt: Math.max(srvStreak.updatedAt || 0, localStreak.updatedAt || 0),
+            }
+          : localStreak;
+
+        saveReadingStreakState(mergedStreak);
+        setUser((prev) => ({
+          ...prev,
+          readingStreak: mergedStreak,
+          storiesReadCount: mergedStreak.totalEpisodesCompleted,
+          totalReadingSeconds: mergedStreak.totalReadingSeconds,
+          ...(data.privacy
+            ? {
+                quietHoursEnabled:
+                  data.privacy.quietHoursEnabled ?? prev.quietHoursEnabled,
+                quietHoursStart: data.privacy.quietHoursStart ?? prev.quietHoursStart,
+                quietHoursEnd: data.privacy.quietHoursEnd ?? prev.quietHoursEnd,
+                readingStreakNotifs:
+                  data.privacy.readingStreakNotifs ?? prev.readingStreakNotifs,
+                chatStreakNotifs:
+                  data.privacy.chatStreakNotifs ?? prev.chatStreakNotifs,
+                soundEffectsEnabled:
+                  data.privacy.soundEffectsEnabled ?? prev.soundEffectsEnabled,
+                hapticsEnabled: data.privacy.hapticsEnabled ?? prev.hapticsEnabled,
+                reduceMotion: data.privacy.reduceMotion ?? prev.reduceMotion,
+                reduceTransparency:
+                  data.privacy.reduceTransparency ?? prev.reduceTransparency,
+                showStreakBadges:
+                  data.privacy.showStreakBadges ?? prev.showStreakBadges,
+              }
+            : {}),
+        }));
+      }
     } catch {
       // Offline or cold start: keep cached storage state seamlessly
     }
@@ -436,6 +547,8 @@ function AppContent() {
     let cancelled = false;
 
     (async () => {
+      await ensureAuthSession(user.id);
+      if (cancelled || !getAuthToken()) return;
       try {
         await socialApi.updatePrivacy(user.id, {
           name: user.name,
@@ -453,6 +566,16 @@ function AppContent() {
           mutedStoryAuthorIds: user.mutedStoryAuthorIds || [],
           blockedUserIds: user.blockedUserIds || [],
           followingIds: user.followingIds || [],
+          quietHoursEnabled: Boolean(user.quietHoursEnabled),
+          quietHoursStart: user.quietHoursStart || '22:00',
+          quietHoursEnd: user.quietHoursEnd || '07:00',
+          readingStreakNotifs: user.readingStreakNotifs !== false,
+          chatStreakNotifs: user.chatStreakNotifs !== false,
+          soundEffectsEnabled: Boolean(user.soundEffectsEnabled),
+          hapticsEnabled: user.hapticsEnabled !== false,
+          reduceMotion: Boolean(user.reduceMotion),
+          reduceTransparency: Boolean(user.reduceTransparency),
+          showStreakBadges: user.showStreakBadges !== false,
         });
       } catch {}
       if (!cancelled) {
@@ -471,13 +594,15 @@ function AppContent() {
     let unmounted = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const sendIdentify = (ws: WebSocket) => {
+    const sendIdentify = async (ws: WebSocket) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       const u = userRef.current;
+      const token = getAuthToken() || (await ensureAuthSession(u.id));
+      if (!token || ws.readyState !== WebSocket.OPEN) return;
       ws.send(
         JSON.stringify({
-          type: 'social:identify',
-          userId: u.id,
+          type: 'social:auth',
+          token,
           showActivityStatus: u.showActivityStatus !== false,
           readReceiptsEnabled: u.readReceiptsEnabled !== false,
           typingIndicatorsEnabled: u.typingIndicatorsEnabled !== false,
@@ -485,14 +610,18 @@ function AppContent() {
       );
     };
 
-    const connect = () => {
+    const connect = async () => {
+      if (unmounted) return;
+      const u = userRef.current;
+      const token = getAuthToken() || (await ensureAuthSession(u.id));
       if (unmounted) return;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}`);
+      const qs = token ? `?token=${encodeURIComponent(token)}` : '';
+      const ws = new WebSocket(`${protocol}//${window.location.host}${qs}`);
       wsRef.current = ws;
 
       ws.onopen = () => {
-        sendIdentify(ws);
+        void sendIdentify(ws);
       };
 
       ws.onmessage = (event) => {
@@ -662,6 +791,38 @@ function AppContent() {
             return;
           }
 
+          if (data.type === 'dm:pin' && data.conversationId && data.messageId) {
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === data.conversationId
+                  ? {
+                      ...c,
+                      messages: (c.messages || []).map((m) =>
+                        m.id === data.messageId
+                          ? {
+                              ...m,
+                              isPinned: Boolean(data.isPinned),
+                              pinnedBy: data.isPinned ? data.pinnedBy : undefined,
+                              pinnedAt: data.isPinned ? data.pinnedAt : undefined,
+                            }
+                          : m
+                      ),
+                    }
+                  : c
+              )
+            );
+            return;
+          }
+
+          if (data.type === 'dm:streak' && data.conversationId && data.chatStreak) {
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === data.conversationId ? { ...c, chatStreak: data.chatStreak } : c
+              )
+            );
+            return;
+          }
+
           if (
             data.type === 'story:created' ||
             data.type === 'story:updated' ||
@@ -699,11 +860,12 @@ function AppContent() {
   // Re-identify WS when privacy flags toggle
   useEffect(() => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) {
+    const token = getAuthToken();
+    if (ws && ws.readyState === WebSocket.OPEN && token) {
       ws.send(
         JSON.stringify({
-          type: 'social:identify',
-          userId: user.id,
+          type: 'social:auth',
+          token,
           showActivityStatus: user.showActivityStatus !== false,
           readReceiptsEnabled: user.readReceiptsEnabled !== false,
           typingIndicatorsEnabled: user.typingIndicatorsEnabled !== false,
@@ -727,6 +889,43 @@ function AppContent() {
       metaTheme.setAttribute('content', isLight ? '#FFFFFF' : '#000000');
     }
   }, [user.theme]);
+
+  // Keep reduce-motion, reduce-transparency, and Dynamic Type textSize synchronized with user preferences
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('reduce-motion', Boolean(user.reduceMotion));
+      document.documentElement.classList.toggle(
+        'reduce-transparency',
+        Boolean(user.reduceTransparency)
+      );
+      applyTextSizeToDocument(user.textSize || 'default');
+    }
+    saveQuietPrefs({
+      quietHoursEnabled: Boolean(user.quietHoursEnabled),
+      quietHoursStart: user.quietHoursStart || '22:00',
+      quietHoursEnd: user.quietHoursEnd || '07:00',
+      readingStreakNotifs: user.readingStreakNotifs !== false,
+      chatStreakNotifs: user.chatStreakNotifs !== false,
+      soundEffectsEnabled: Boolean(user.soundEffectsEnabled),
+      hapticsEnabled: user.hapticsEnabled !== false,
+      reduceMotion: Boolean(user.reduceMotion),
+      reduceTransparency: Boolean(user.reduceTransparency),
+      showStreakBadges: user.showStreakBadges !== false,
+      textSize: user.textSize || 'default',
+    });
+  }, [
+    user.quietHoursEnabled,
+    user.quietHoursStart,
+    user.quietHoursEnd,
+    user.readingStreakNotifs,
+    user.chatStreakNotifs,
+    user.soundEffectsEnabled,
+    user.hapticsEnabled,
+    user.reduceMotion,
+    user.reduceTransparency,
+    user.showStreakBadges,
+    user.textSize,
+  ]);
 
   // Persist State Changes (scoped per active user for multi-account accuracy)
   useEffect(() => {
@@ -769,6 +968,16 @@ function AppContent() {
           mutedStoryAuthorIds: next.mutedStoryAuthorIds || [],
           blockedUserIds: next.blockedUserIds || [],
           followingIds: next.followingIds || [],
+          quietHoursEnabled: Boolean(next.quietHoursEnabled),
+          quietHoursStart: next.quietHoursStart || '22:00',
+          quietHoursEnd: next.quietHoursEnd || '07:00',
+          readingStreakNotifs: next.readingStreakNotifs !== false,
+          chatStreakNotifs: next.chatStreakNotifs !== false,
+          soundEffectsEnabled: Boolean(next.soundEffectsEnabled),
+          hapticsEnabled: next.hapticsEnabled !== false,
+          reduceMotion: Boolean(next.reduceMotion),
+          reduceTransparency: Boolean(next.reduceTransparency),
+          showStreakBadges: next.showStreakBadges !== false,
         })
         .catch(() => {});
       return next;
@@ -1504,27 +1713,156 @@ function AppContent() {
         replyTo,
         storyReply,
         bubbleStyle: currentBubbleStyle,
+        clientDateKey: getLocalDateKey(),
       });
-      if (res.message) {
+      if (res.message || res.chatStreak) {
         setConversations((prev) =>
           prev.map((c) => {
             if (c.id !== convId) return c;
             const list = c.messages || [];
-            // Avoid duplicate if WS dm:message arrived before HTTP response
-            const alreadyHasServer = list.some((m) => m.id === res.message.id);
-            const nextList = alreadyHasServer
-              ? list.filter((m) => m.id !== tempId)
-              : list.map((m) => (m.id === tempId ? res.message : m));
+            let nextList = list;
+            if (res.message) {
+              const alreadyHasServer = list.some((m) => m.id === res.message.id);
+              nextList = alreadyHasServer
+                ? list.filter((m) => m.id !== tempId)
+                : list.map((m) => (m.id === tempId ? res.message : m));
+            }
             return {
               ...c,
               messages: nextList,
               lastMessage: nextList[nextList.length - 1],
+              chatStreak: res.chatStreak || c.chatStreak,
             };
           })
         );
       }
+      if (
+        res.streakExtendedToday &&
+        res.chatStreak &&
+        res.chatStreak.currentStreak > 0 &&
+        userRef.current.chatStreakNotifs !== false &&
+        !isWithinQuietHours(loadQuietPrefs())
+      ) {
+        playSubtleChime('streak');
+        showToast(`🔥 ${res.chatStreak.currentStreak}-day chat streak!`, {
+          type: 'success',
+          durationMs: 2400,
+        });
+      }
     } catch (err: any) {
       showToast(err?.message || 'Could not send message', { type: 'error' });
+    }
+  };
+
+  const handleForwardMessage = async (
+    targetIdOrConvId: string,
+    payload: ForwardMessagePayload
+  ): Promise<boolean> => {
+    const currentBubbleStyle =
+      safeStorage.getItem('enmmoe_bubble_style') ||
+      safeStorage.getItem('tiktok_bubble_style') ||
+      'default';
+
+    let targetConv = conversations.find((c) => c.id === targetIdOrConvId);
+
+    // If user selected a creator without an existing conversation thread yet, resolve or create one first
+    if (!targetConv) {
+      const resolvedTarget = resolvePublicUser({
+        userId: targetIdOrConvId,
+        currentUser: user,
+        creators,
+        posts,
+        stories,
+        conversations,
+        webtoons: ALL_WEBTOONS,
+      });
+
+      targetConv = conversations.find(
+        (c) =>
+          c.type === 'direct' &&
+          (c.participants || []).some(
+            (p) =>
+              p.id === resolvedTarget.id ||
+              (resolvedTarget.username && p.username === resolvedTarget.username)
+          )
+      );
+
+      if (!targetConv) {
+        try {
+          const convRes = await socialApi.createOrGetConversation({
+            userId: user.id,
+            targetUserId: resolvedTarget.id,
+            targetUserData: {
+              id: resolvedTarget.id,
+              name: resolvedTarget.name,
+              username: resolvedTarget.username,
+              avatar: resolvedTarget.avatar,
+              isVerified: resolvedTarget.isVerified,
+            },
+          });
+          if (convRes.conversation) {
+            targetConv = convRes.conversation;
+            setConversations((prev) =>
+              prev.some((c) => c.id === targetConv!.id) ? prev : [targetConv!, ...prev]
+            );
+          }
+        } catch (err: any) {
+          showToast(err?.message || 'Could not forward message', { type: 'error' });
+          return false;
+        }
+      }
+    }
+
+    if (!targetConv) {
+      showToast('Could not forward message', { type: 'error' });
+      return false;
+    }
+
+    const convId = targetConv.id;
+
+    try {
+      const res = await socialApi.sendMessage({
+        conversationId: convId,
+        senderId: user.id,
+        senderName: user.name,
+        senderUsername: user.username,
+        senderAvatar: user.avatar,
+        text: payload.text,
+        mediaType: payload.mediaType,
+        mediaUrl: payload.mediaUrl,
+        voiceDuration: payload.voiceDuration,
+        storyReply: payload.storyReply,
+        isForwarded: payload.isForwarded,
+        forwardedFrom: payload.forwardedFrom,
+        bubbleStyle: currentBubbleStyle,
+        clientDateKey: getLocalDateKey(),
+      });
+
+      if (!res.message) {
+        showToast('Could not forward message', { type: 'error' });
+        return false;
+      }
+
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const existing = c.messages || [];
+          const nextList = existing.some((m) => m.id === res.message.id)
+            ? existing
+            : [...existing, res.message];
+          return {
+            ...c,
+            messages: nextList,
+            lastMessage: nextList[nextList.length - 1],
+            chatStreak: res.chatStreak || c.chatStreak,
+          };
+        })
+      );
+
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Could not forward message', { type: 'error' });
+      return false;
     }
   };
 
@@ -1598,6 +1936,109 @@ function AppContent() {
     );
     socialApi.reactMessage(convId, messageId, user.id, emoji).catch(() => {});
   };
+
+  const handlePinMessage = async (convId: string, messageId: string, pinned: boolean) => {
+    const now = Date.now();
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === convId
+          ? {
+              ...c,
+              messages: (c.messages || []).map((m) =>
+                m.id === messageId
+                  ? {
+                      ...m,
+                      isPinned: pinned,
+                      pinnedBy: pinned ? user.id : undefined,
+                      pinnedAt: pinned ? now : undefined,
+                    }
+                  : m
+              ),
+            }
+          : c
+      )
+    );
+    try {
+      await socialApi.pinMessage(convId, messageId, user.id, pinned);
+    } catch {}
+  };
+
+  const handleEpisodeCompleted = useCallback(
+    (webtoonId: string, episodeId: string) => {
+      const todayKey = getLocalDateKey();
+      const { state, streakExtendedToday } = recordChapterCompletion(
+        webtoonId,
+        episodeId,
+        todayKey
+      );
+      setUser((prev) => ({
+        ...prev,
+        readingStreak: state,
+        storiesReadCount: state.totalEpisodesCompleted,
+        totalReadingSeconds: state.totalReadingSeconds,
+      }));
+      socialApi
+        .recordReadingStreak({
+          userId: userRef.current.id,
+          webtoonId,
+          episodeId,
+          dateKey: todayKey,
+        })
+        .catch(() => {});
+      if (
+        streakExtendedToday &&
+        userRef.current.readingStreakNotifs !== false &&
+        !isWithinQuietHours(loadQuietPrefs())
+      ) {
+        playSubtleChime('streak');
+        showToast(`🔥 ${state.currentStreak}-day reading streak!`, {
+          type: 'success',
+          durationMs: 2400,
+        });
+      }
+    },
+    [showToast]
+  );
+
+  const handleReadingTimeTick = useCallback((deltaSeconds: number) => {
+    if (deltaSeconds <= 0) return;
+    const nextState = addReadingSeconds(deltaSeconds);
+    setUser((prev) => ({
+      ...prev,
+      readingStreak: nextState,
+      totalReadingSeconds: nextState.totalReadingSeconds,
+    }));
+    socialApi
+      .recordReadingStreak({
+        userId: userRef.current.id,
+        deltaSeconds,
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleDeleteAccountLocal = useCallback(() => {
+    [
+      USER_STORAGE_KEY,
+      POSTS_STORAGE_KEY,
+      STORIES_STORAGE_KEY,
+      REELS_STORAGE_KEY,
+      CONVS_STORAGE_KEY,
+      NOTIFS_STORAGE_KEY,
+      'enmmoe_reading_streak_v1',
+      'enmmoe_reading_progress_v1',
+    ].forEach((k) => safeStorage.removeItem(k));
+    const resetStreak = loadReadingStreakState();
+    setUser({
+      ...CURRENT_USER,
+      readingStreak: resetStreak,
+      storiesReadCount: 0,
+      totalReadingSeconds: 0,
+    });
+    setActiveConversationId('');
+    openHome();
+    setShowAuthModal(true);
+    showToast('Local session cleared for account deletion', { type: 'info' });
+  }, [openHome, showToast]);
 
   const handleDeleteMessage = async (
     convId: string,
@@ -1952,8 +2393,31 @@ function AppContent() {
     setShowNotificationsModal(false);
 
     if (notif.type === 'message') {
-      setActiveConversationId(notif.actorId || '');
-      openMessages(notif.actorId || undefined);
+      const matchedConv = conversations.find(
+        (c) =>
+          (notif.targetId && c.id === notif.targetId) ||
+          (c.type === 'direct' &&
+            notif.actorId &&
+            (c.participants || []).some((p) => p.id === notif.actorId))
+      );
+      if (matchedConv) {
+        setActiveConversationId(matchedConv.id);
+        openMessages(matchedConv.id);
+      } else if (notif.actorId) {
+        const actor = creators.find((c) => c.id === notif.actorId);
+        handleStartConversationWithUser(
+          notif.actorId,
+          actor || {
+            id: notif.actorId,
+            name: notif.actorName,
+            username: notif.actorUsername || notif.actorName.toLowerCase().replace(/\s+/g, '_'),
+            avatar: notif.actorAvatar,
+            isVerified: notif.actorVerified,
+          }
+        );
+      } else {
+        openMessages();
+      }
     } else if (notif.targetType === 'post') {
       openHome();
     } else if (notif.actorId && notif.actorId !== 'system' && notif.type !== 'system') {
@@ -2118,6 +2582,7 @@ function AppContent() {
               onOpenCreateStory={() => setShowStoryCreatorModal(true)}
               onSendMessage={handleSendMessage}
               onReactMessage={handleReactMessage}
+              onPinMessage={handlePinMessage}
               onDeleteMessage={handleDeleteMessage}
               onForwardMessage={(msg) => setMessageToForward(msg)}
               onBackToList={() => {
@@ -2276,6 +2741,7 @@ function AppContent() {
               showBackButton={false}
               onBack={goBack}
               onOpenSettings={openSettings}
+              onDeleteAccount={handleDeleteAccountLocal}
               onOpenEditProfile={() => setShowEditProfileModal(true)}
               onReactPost={handleReactPost}
               onOpenComments={(pId) => setActiveCommentPostId(pId)}
@@ -2310,8 +2776,11 @@ function AppContent() {
               >
                 <SettingsView
                   currentUser={user}
+                  posts={posts}
                   onBack={goBack}
                   onUpdateUser={handleUpdateUserAndSync}
+                  onToggleSavePost={handleToggleSavePost}
+                  onDeleteAccount={handleDeleteAccountLocal}
                   onOpenAuthModal={() => setShowAuthModal(true)}
                   onOpenEditProfile={() => setShowEditProfileModal(true)}
                 />
@@ -2427,6 +2896,8 @@ function AppContent() {
                 onToggleLike={handleToggleLikeWebtoon}
                 onToggleEpisodeLike={handleToggleEpisodeLike}
                 onSelectTag={handleSelectSeriesTag}
+                onEpisodeCompleted={handleEpisodeCompleted}
+                onReadingTimeTick={handleReadingTimeTick}
                 creators={creators}
                 currentUser={user}
                 onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
@@ -2475,6 +2946,8 @@ function AppContent() {
                 onToggleLike={handleToggleLikeWebtoon}
                 onToggleEpisodeLike={handleToggleEpisodeLike}
                 onSelectTag={handleSelectSeriesTag}
+                onEpisodeCompleted={handleEpisodeCompleted}
+                onReadingTimeTick={handleReadingTimeTick}
                 creators={creators}
                 currentUser={user}
                 onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
@@ -2542,9 +3015,7 @@ function AppContent() {
             messageToForward={messageToForward}
             storyToShare={storyToShare}
             conversations={conversations}
-            onForward={(targetConvId, text, storyReply) =>
-              handleSendMessage(targetConvId, text, undefined, storyReply)
-            }
+            onForward={handleForwardMessage}
           />
         )}
 

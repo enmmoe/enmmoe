@@ -18,10 +18,107 @@
           "lastSeen": "Active recently"
         }
       ],
-      "unreadCount": 0,
+      "unreadCount": 2,
       "isRequest": false,
-      "messages": [],
-      "isTyping": false
+      "messages": [
+        {
+          "id": "msg-1797668173172-tlnx",
+          "conversationId": "conv-1795694393866-vabl",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "/src/assets/images/enmmoe_avatar_1_1795107200008.jpg",
+          "text": "Streak seed A",
+          "timestamp": 1797668173172,
+          "status": "sent",
+          "bubbleStyle": "default"
+        },
+        {
+          "id": "msg-1797668173175-xkhu",
+          "conversationId": "conv-1795694393866-vabl",
+          "senderId": "author-pookie-senpai",
+          "senderName": "Pookie Senpai",
+          "senderUsername": "pookie_senpai",
+          "senderAvatar": "",
+          "text": "Streak seed B",
+          "timestamp": 1797668173175,
+          "status": "read",
+          "bubbleStyle": "default",
+          "seenAt": 1797668177372
+        },
+        {
+          "id": "msg-1797668234198-5nap",
+          "conversationId": "conv-1795694393866-vabl",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "/src/assets/images/enmmoe_avatar_1_1795107200008.jpg",
+          "text": "Streak seed A",
+          "timestamp": 1797668234198,
+          "status": "sent",
+          "bubbleStyle": "default"
+        },
+        {
+          "id": "msg-1797668234200-wb1n",
+          "conversationId": "conv-1795694393866-vabl",
+          "senderId": "author-pookie-senpai",
+          "senderName": "Pookie Senpai",
+          "senderUsername": "pookie_senpai",
+          "senderAvatar": "",
+          "text": "Streak seed B",
+          "timestamp": 1797668234200,
+          "status": "read",
+          "bubbleStyle": "default",
+          "seenAt": 1797668237589
+        },
+        {
+          "id": "msg-1797668294697-l6bi",
+          "conversationId": "conv-1795694393866-vabl",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "/src/assets/images/enmmoe_avatar_1_1795107200008.jpg",
+          "text": "Seed A",
+          "timestamp": 1797668294697,
+          "status": "sent",
+          "bubbleStyle": "default"
+        },
+        {
+          "id": "msg-1797668294700-u9we",
+          "conversationId": "conv-1795694393866-vabl",
+          "senderId": "author-pookie-senpai",
+          "senderName": "Pookie Senpai",
+          "senderUsername": "pookie_senpai",
+          "senderAvatar": "",
+          "text": "Seed B",
+          "timestamp": 1797668294700,
+          "status": "sent",
+          "bubbleStyle": "default"
+        }
+      ],
+      "isTyping": false,
+      "lastMessage": {
+        "id": "msg-1797668294700-u9we",
+        "conversationId": "conv-1795694393866-vabl",
+        "senderId": "author-pookie-senpai",
+        "senderName": "Pookie Senpai",
+        "senderUsername": "pookie_senpai",
+        "senderAvatar": "",
+        "text": "Seed B",
+        "timestamp": 1797668294700,
+        "status": "sent",
+        "bubbleStyle": "default"
+      },
+      "chatStreak": {
+        "currentStreak": 1,
+        "longestStreak": 1,
+        "lastCompletedDate": "2026-12-19",
+        "lastSentDateByUser": {
+          "user-me": "2026-12-19",
+          "author-pookie-senpai": "2026-12-19"
+        },
+        "updatedAt": 1797668294700
+      }
     },
     {
       "id": "conv-1",
@@ -258,7 +355,7 @@
           "lastSeen": "Active recently"
         }
       ],
-      "unreadCount": 0,
+      "unreadCount": 2,
       "isRequest": false,
       "messages": [
         {
@@ -270,19 +367,69 @@
           "senderAvatar": "",
           "text": "Hey Marcus, are you free for a quick live session tomorrow?",
           "timestamp": 1795592831143,
-          "status": "sent"
+          "status": "read",
+          "seenAt": 1796888245614
+        },
+        {
+          "id": "msg-1796888191252-dsdl",
+          "conversationId": "conv-4",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "/src/assets/images/enmmoe_avatar_1_1795107200008.jpg",
+          "text": "Sent you the new master audio stems! Check the synth lead track on 1:42 🎧",
+          "timestamp": 1796888191252,
+          "status": "read",
+          "isForwarded": true,
+          "forwardedFrom": {
+            "messageId": "msg-1-4",
+            "senderId": "user-1",
+            "senderName": "Elena Rostova",
+            "originalTimestamp": 1795592411143
+          },
+          "bubbleStyle": "default",
+          "seenAt": 1796888245614
+        },
+        {
+          "id": "msg-1796888744503-j5et",
+          "conversationId": "conv-4",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "/src/assets/images/enmmoe_avatar_1_1795107200008.jpg",
+          "text": "Sent you the new master audio stems! Check the synth lead track on 1:42 🎧",
+          "timestamp": 1796888744503,
+          "status": "read",
+          "isForwarded": true,
+          "forwardedFrom": {
+            "messageId": "msg-1-4",
+            "senderId": "user-1",
+            "senderName": "Elena Rostova",
+            "originalTimestamp": 1795592411143
+          },
+          "bubbleStyle": "default",
+          "seenAt": 1796888749765
         }
       ],
       "lastMessage": {
-        "id": "msg-4-1",
+        "id": "msg-1796888744503-j5et",
         "conversationId": "conv-4",
         "senderId": "user-me",
         "senderName": "Alex",
         "senderUsername": "alex_creator",
-        "senderAvatar": "",
-        "text": "Hey Marcus, are you free for a quick live session tomorrow?",
-        "timestamp": 1795592831143,
-        "status": "sent"
+        "senderAvatar": "/src/assets/images/enmmoe_avatar_1_1795107200008.jpg",
+        "text": "Sent you the new master audio stems! Check the synth lead track on 1:42 🎧",
+        "timestamp": 1796888744503,
+        "status": "read",
+        "isForwarded": true,
+        "forwardedFrom": {
+          "messageId": "msg-1-4",
+          "senderId": "user-1",
+          "senderName": "Elena Rostova",
+          "originalTimestamp": 1795592411143
+        },
+        "bubbleStyle": "default",
+        "seenAt": 1796888749765
       },
       "isTyping": false
     },
@@ -441,7 +588,17 @@
           "user-3"
         ],
         "hiddenStoryUserIds": [],
-        "mutedStoryAuthorIds": []
+        "mutedStoryAuthorIds": [],
+        "quietHoursEnabled": false,
+        "quietHoursStart": "22:00",
+        "quietHoursEnd": "07:00",
+        "readingStreakNotifs": true,
+        "chatStreakNotifs": true,
+        "soundEffectsEnabled": false,
+        "hapticsEnabled": true,
+        "reduceMotion": false,
+        "reduceTransparency": false,
+        "showStreakBadges": true
       }
     ],
     [
@@ -557,6 +714,78 @@
         "hiddenStoryUserIds": [],
         "mutedStoryAuthorIds": []
       }
+    ],
+    [
+      "ws-intruder-999",
+      {
+        "userId": "ws-intruder-999",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": []
+      }
     ]
-  ]
+  ],
+  "readingStreaksByUser": [
+    [
+      "user-me",
+      {
+        "currentStreak": 1,
+        "longestStreak": 1,
+        "dailyCompletedKeys": {
+          "2026-12-19": [
+            "dte:dte-1"
+          ]
+        },
+        "totalEpisodesCompleted": 1,
+        "totalReadingSeconds": 540,
+        "updatedAt": 1797668294691,
+        "lastCompletedDate": "2026-12-19"
+      }
+    ],
+    [
+      "spoof-test-u",
+      {
+        "currentStreak": 1,
+        "longestStreak": 1,
+        "dailyCompletedKeys": {
+          "2026-12-19": [
+            "w1:e1",
+            "w1:e2"
+          ]
+        },
+        "totalEpisodesCompleted": 2,
+        "totalReadingSeconds": 0,
+        "updatedAt": 1797668172730,
+        "lastCompletedDate": "2026-12-19"
+      }
+    ],
+    [
+      "spoof-test-u2",
+      {
+        "currentStreak": 1,
+        "longestStreak": 1,
+        "dailyCompletedKeys": {
+          "2026-12-19": [
+            "w1:e1",
+            "w1:e2"
+          ]
+        },
+        "totalEpisodesCompleted": 2,
+        "totalReadingSeconds": 0,
+        "updatedAt": 1797668233762,
+        "lastCompletedDate": "2026-12-19"
+      }
+    ]
+  ],
+  "reports": []
 }

@@ -57,6 +57,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
               }
             }}
             onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title || 'Sheet'}
             className={`relative z-10 w-full sm:max-w-md bg-white dark:bg-[#1C1C1E] text-black dark:text-white rounded-t-[24px] sm:rounded-[24px] shadow-[0_-10px_40px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden ${maxHeightClass}`}
           >
             {/* Drag Handle */}
@@ -65,18 +68,20 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             </div>
 
             {(title || showCloseButton || headerRight) && (
-              <div className="px-4 py-2.5 flex items-center justify-between shrink-0">
+              <div className="px-4 py-1.5 flex items-center justify-between shrink-0">
                 <h3 className="text-[18px] font-semibold truncate">{title}</h3>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 -mr-1.5">
                   {headerRight}
                   {showCloseButton && (
                     <button
                       type="button"
                       onClick={onClose}
                       aria-label="Close"
-                      className="w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93] hover:text-black dark:hover:text-white flex items-center justify-center ios-press cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center ios-press cursor-pointer bg-transparent border-0"
                     >
-                      <X className="w-4 h-4 stroke-[2.2]" />
+                      <span className="w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93] hover:text-black dark:hover:text-white flex items-center justify-center">
+                        <X className="w-4 h-4 stroke-[2.2]" />
+                      </span>
                     </button>
                   )}
                 </div>
@@ -130,6 +135,9 @@ export const Dialog: React.FC<DialogProps> = ({
           exit={{ opacity: 0, scale: 0.94 }}
           transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           onClick={(e) => e.stopPropagation()}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={title}
           className="relative z-10 w-full max-w-[320px] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-2xl rounded-[20px] border border-black/[0.08] dark:border-white/[0.12] shadow-2xl overflow-hidden text-center"
         >
           <div className="p-5">
@@ -144,7 +152,7 @@ export const Dialog: React.FC<DialogProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="py-3 text-[17px] font-normal text-[#007AFF] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+              className="min-h-[44px] py-3 text-[17px] font-normal text-[#0A84FF] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
             >
               {cancelLabel}
             </button>
@@ -154,10 +162,10 @@ export const Dialog: React.FC<DialogProps> = ({
                 onConfirm?.();
                 onClose();
               }}
-              className={`py-3 text-[17px] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer ${
+              className={`min-h-[44px] py-3 text-[17px] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer ${
                 destructive
-                  ? 'font-bold text-black dark:text-white'
-                  : 'font-semibold text-[#007AFF]'
+                  ? 'font-bold text-[#FF3B30]'
+                  : 'font-semibold text-[#0A84FF]'
               }`}
             >
               {confirmLabel}

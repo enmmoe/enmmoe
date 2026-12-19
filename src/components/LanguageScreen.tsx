@@ -77,7 +77,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
         </div>
 
         {isSelected && (
-          <Check className="w-5 h-5 text-[#007AFF] stroke-[2.4] shrink-0" />
+          <Check className="w-5 h-5 text-[#0A84FF] stroke-[2.4] shrink-0" />
         )}
       </button>
     );
@@ -91,7 +91,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
     >
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe">
         <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-          <div className="min-w-[48px] shrink-0 flex items-center justify-start">
+          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton id="btn-language-back" onClick={onBack} />
           </div>
 
@@ -99,7 +99,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
             {t('settings_language', 'Language')}
           </h1>
 
-          <div className="min-w-[48px] shrink-0" />
+          <div className="min-w-[76px] shrink-0" />
         </div>
 
         <div className="max-w-2xl mx-auto px-4 pb-3 pt-1">

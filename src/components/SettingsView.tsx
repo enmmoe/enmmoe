@@ -5,8 +5,9 @@ import {
   Bookmark,
   BookOpen,
   CheckCircle2,
-  ChevronLeft,
   ChevronRight,
+  Eye,
+  Flame,
   Globe,
   HelpCircle,
   Info,
@@ -16,8 +17,12 @@ import {
   Send,
   Shield,
   ShieldCheck,
+  Smartphone,
+  Sparkles,
   Trash2,
+  Type,
   UserX,
+  Volume2,
 } from 'lucide-react';
 import { BackButton } from './BackButton';
 import { useBackLayer } from '../navigation/NavigationContext';
@@ -30,9 +35,16 @@ import {
 } from './WebtoonReaderModal';
 import { SocialPost, User } from '../types';
 import { SUPPORTED_LANGUAGES, formatLocalizedTime, useLanguage } from '../utils/i18n';
+import {
+  TEXT_SIZE_OPTIONS,
+  isWithinQuietHours,
+  loadQuietPrefs,
+  saveQuietPrefs,
+} from '../utils/streaks';
+import { ensureAuthSession, getAuthHeaders, socialApi } from '../utils/socialSync';
 import { EmojiText } from './AppleEmoji';
 import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
-import { INITIAL_CREATORS, INITIAL_POSTS } from '../data/socialMockData';
+import { INITIAL_CREATORS } from '../data/socialMockData';
 import {
   Avatar,
   BottomSheet,
@@ -46,16 +58,22 @@ import {
 
 interface SettingsViewProps {
   currentUser: User;
+  posts?: SocialPost[];
   onBack: () => void;
   onUpdateUser: (updatedFields: Partial<User>) => void;
+  onToggleSavePost?: (postId: string) => void;
+  onDeleteAccount?: () => void;
   onOpenAuthModal?: () => void;
   onOpenEditProfile?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
+  posts = [],
   onBack,
   onUpdateUser,
+  onToggleSavePost,
+  onDeleteAccount,
   onOpenAuthModal,
   onOpenEditProfile,
 }) => {
@@ -89,6 +107,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Help / Feedback State
   const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
+
+  // Quiet Hours & Sensory Preferences
+  const [quietPrefs, setQuietPrefs] = useState(() => loadQuietPrefs());
 
   // Email & Verification State
   const [email, setEmail] = useState<string>(
@@ -144,9 +166,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [mutedUserIds, setMutedUserIds] = useState<string[]>(
     currentUser.mutedUserIds || []
   );
-  const [savedPostIds, setSavedPostIds] = useState<string[]>(
-    currentUser.savedPostIds || ['post-1', 'post-3']
-  );
 
   useEffect(() => {
     setName(currentUser.name || '');
@@ -162,7 +181,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
     setBlockedUserIds(currentUser.blockedUserIds || []);
     setMutedUserIds(currentUser.mutedUserIds || []);
+    setQuietPrefs((prev) => ({
+      ...prev,
+      quietHoursEnabled: currentUser.quietHoursEnabled ?? prev.quietHoursEnabled,
+      quietHoursStart: currentUser.quietHoursStart ?? prev.quietHoursStart,
+      quietHoursEnd: currentUser.quietHoursEnd ?? prev.quietHoursEnd,
+      readingStreakNotifs: currentUser.readingStreakNotifs ?? prev.readingStreakNotifs,
+      chatStreakNotifs: currentUser.chatStreakNotifs ?? prev.chatStreakNotifs,
+      soundEffectsEnabled: currentUser.soundEffectsEnabled ?? prev.soundEffectsEnabled,
+      hapticsEnabled: currentUser.hapticsEnabled ?? prev.hapticsEnabled,
+      reduceMotion: currentUser.reduceMotion ?? prev.reduceMotion,
+      reduceTransparency: currentUser.reduceTransparency ?? prev.reduceTransparency,
+      showStreakBadges: currentUser.showStreakBadges ?? prev.showStreakBadges,
+      textSize: currentUser.textSize ?? prev.textSize ?? 'default',
+    }));
   }, [currentUser]);
+
+  const updateQuietAndSensory = (partial: Partial<typeof quietPrefs>) => {
+    const next = saveQuietPrefs(partial);
+    setQuietPrefs(next);
+    onUpdateUser(partial);
+  };
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -176,9 +215,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const e = (targetEmail || email || '').trim().toLowerCase();
     if (!e) return;
     try {
-      const res = await fetch(`/api/email/logs?email=${encodeURIComponent(e)}`);
+      await ensureAuthSession(currentUser.id);
+      const res = await fetch(`/api/email/logs?email=${encodeURIComponent(e)}`, {
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
-      if (data.success && Array.isArray(data.logs)) {
+      if (res.ok && data.success && Array.isArray(data.logs)) {
         setEmailLogs(data.logs);
       }
     } catch {
@@ -204,7 +246,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       isEmailVerified,
       blockedUserIds,
       mutedUserIds,
-      savedPostIds,
     });
     showToast('Settings saved', { type: 'success' });
   };
@@ -223,9 +264,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setEmailError(null);
     setIsSendingCode(true);
     try {
+      await ensureAuthSession(currentUser.id);
       const res = await fetch('/api/email/send-verification', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           email: toVerify,
           userId: currentUser.id,
@@ -297,9 +339,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setEmailError(null);
     setIsSendingMessage(true);
     try {
+      await ensureAuthSession(currentUser.id);
       const res = await fetch('/api/email/send-message', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           email: targetEmail,
           subject: messageSubject.trim(),
@@ -327,8 +370,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const blockedUsers = INITIAL_CREATORS.filter((c) => blockedUserIds.includes(c.id));
   const mutedUsers = INITIAL_CREATORS.filter((c) => mutedUserIds.includes(c.id));
-  const favouritePosts: SocialPost[] = INITIAL_POSTS.filter((p) =>
-    savedPostIds.includes(p.id)
+  const savedSet = new Set(currentUser.savedPostIds || []);
+  const favouritePosts: SocialPost[] = (posts || []).filter(
+    (p) => Boolean(p.isSaved) || savedSet.has(p.id)
   );
 
   if (activeSubScreen === 'language') {
@@ -348,7 +392,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Navigation Bar */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe">
         <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-          <div className="min-w-[56px] shrink-0 flex items-center justify-start">
+          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton id="settings-back-btn" onClick={onBack} />
           </div>
 
@@ -356,12 +400,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {t('settings_title', 'Settings')}
           </h1>
 
-          <div className="min-w-[56px] shrink-0 flex items-center justify-end">
+          <div className="min-w-[76px] shrink-0 flex items-center justify-end">
             <button
               id="settings-header-save-btn"
               type="button"
               onClick={handleSaveAll}
-              className="min-h-[44px] px-1 text-[16px] font-semibold text-[#007AFF] cursor-pointer ios-press"
+              className="min-h-[44px] px-1 text-[16px] font-semibold text-[#0A84FF] cursor-pointer ios-press"
             >
               {t('save_button', 'Save')}
             </button>
@@ -382,7 +426,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={onOpenEditProfile}
-              className="text-[15px] font-medium text-[#007AFF] cursor-pointer ios-press"
+              className="text-[15px] font-medium text-[#0A84FF] cursor-pointer ios-press"
             >
               Change Profile Icon
             </button>
@@ -432,7 +476,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-[#007AFF]/12 dark:bg-[#007AFF]/18 text-[#007AFF] flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[#0A84FF]/12 dark:bg-[#0A84FF]/18 text-[#0A84FF] flex items-center justify-center shrink-0">
                   <Mail className="w-[17px] h-[17px] stroke-[1.9]" />
                 </div>
                 <span className="text-[17px]">{t('settings_email', 'Email & Verification')}</span>
@@ -442,7 +486,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {email || 'Add'}
                 </span>
                 {isEmailVerified && (
-                  <CheckCircle2 className="w-4 h-4 text-[#007AFF] shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#0A84FF] shrink-0" />
                 )}
                 <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0" />
               </div>
@@ -456,10 +500,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#007AFF]/12 dark:bg-[#007AFF]/18 text-[#007AFF] flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#0A84FF]/12 dark:bg-[#0A84FF]/18 text-[#0A84FF] flex items-center justify-center shrink-0">
                     <LogOut className="w-[17px] h-[17px] stroke-[1.9]" />
                   </div>
-                  <span className="text-[17px] text-[#007AFF] font-medium">
+                  <span className="text-[17px] text-[#0A84FF] font-medium">
                     {t('logout', 'Log Out / Switch Account')}
                   </span>
                 </div>
@@ -489,6 +533,58 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             </div>
 
+            {/* Dynamic Type / Text Size Selector */}
+            <div className="px-4 py-3.5 space-y-3" data-testid="settings-text-size-section">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-[#0A84FF]/12 dark:bg-[#0A84FF]/18 text-[#0A84FF] flex items-center justify-center shrink-0">
+                    <Type className="w-[17px] h-[17px] stroke-[1.9]" />
+                  </div>
+                  <span className="text-[17px]">{t('text_size', 'Text Size')}</span>
+                </div>
+                <span className="text-[14px] text-[#8E8E93] font-medium">
+                  {TEXT_SIZE_OPTIONS.find((o) => o.id === (quietPrefs.textSize || 'default'))?.label || 'Default'}
+                </span>
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label="Text Size"
+                className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]"
+              >
+                {TEXT_SIZE_OPTIONS.map((opt) => {
+                  const active = (quietPrefs.textSize || 'default') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      id={`settings-text-size-${opt.id}`}
+                      data-testid={`text-size-${opt.id}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => updateQuietAndSensory({ textSize: opt.id })}
+                      className={`min-h-[40px] px-1.5 py-2 rounded-lg text-[13px] leading-tight transition-all cursor-pointer ${
+                        active
+                          ? 'bg-white dark:bg-[#1C1C1E] text-[#0A84FF] shadow-xs font-semibold'
+                          : 'text-[#8E8E93] font-medium'
+                      }`}
+                    >
+                      {opt.id === 'xlarge' ? 'XL' : opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
+                <p
+                  data-testid="text-size-preview"
+                  className="text-[15px] text-black dark:text-white leading-snug"
+                >
+                  Preview: Chapters, chats, and captions scale smoothly while icons stay sharp.
+                </p>
+              </div>
+            </div>
+
             <button
               id="settings-item-reader"
               type="button"
@@ -496,7 +592,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#007AFF]/12 dark:bg-[#007AFF]/18 text-[#007AFF] flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[#0A84FF]/12 dark:bg-[#0A84FF]/18 text-[#0A84FF] flex items-center justify-center shrink-0">
                   <BookOpen className="w-[17px] h-[17px] stroke-[1.9]" />
                 </div>
                 <span className="text-[17px]">{t('reader_preferences', 'Reader Preferences')}</span>
@@ -516,7 +612,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#007AFF]/12 dark:bg-[#007AFF]/18 text-[#007AFF] flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[#0A84FF]/12 dark:bg-[#0A84FF]/18 text-[#0A84FF] flex items-center justify-center shrink-0">
                   <Globe className="w-[17px] h-[17px] stroke-[1.9]" />
                 </div>
                 <span className="text-[17px]">{t('settings_language', 'Language')}</span>
@@ -526,6 +622,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
               </div>
             </button>
+
+            <div className="min-h-[48px] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white flex items-center justify-center shrink-0">
+                  <Volume2 className="w-[17px] h-[17px] stroke-[1.9]" />
+                </div>
+                <span className="text-[17px]">Sound Effects</span>
+              </div>
+              <Toggle
+                checked={quietPrefs.soundEffectsEnabled}
+                onChange={(val) => updateQuietAndSensory({ soundEffectsEnabled: val })}
+                ariaLabel="Toggle sound effects"
+              />
+            </div>
+
+            <div className="min-h-[48px] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white flex items-center justify-center shrink-0">
+                  <Smartphone className="w-[17px] h-[17px] stroke-[1.9]" />
+                </div>
+                <span className="text-[17px]">Haptic Feedback</span>
+              </div>
+              <Toggle
+                checked={quietPrefs.hapticsEnabled}
+                onChange={(val) => updateQuietAndSensory({ hapticsEnabled: val })}
+                ariaLabel="Toggle haptic feedback"
+              />
+            </div>
+
+            <div className="min-h-[48px] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white flex items-center justify-center shrink-0">
+                  <Sparkles className="w-[17px] h-[17px] stroke-[1.9]" />
+                </div>
+                <span className="text-[17px]">Reduce Motion</span>
+              </div>
+              <Toggle
+                checked={quietPrefs.reduceMotion}
+                onChange={(val) => updateQuietAndSensory({ reduceMotion: val })}
+                ariaLabel="Toggle reduce motion"
+              />
+            </div>
+
+            <div className="min-h-[48px] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white flex items-center justify-center shrink-0">
+                  <Eye className="w-[17px] h-[17px] stroke-[1.9]" />
+                </div>
+                <span className="text-[17px]">Reduce Transparency</span>
+              </div>
+              <Toggle
+                checked={quietPrefs.reduceTransparency}
+                onChange={(val) => updateQuietAndSensory({ reduceTransparency: val })}
+                ariaLabel="Toggle reduce transparency"
+              />
+            </div>
           </div>
         </section>
 
@@ -542,7 +694,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#007AFF]/12 dark:bg-[#007AFF]/18 text-[#007AFF] flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[#0A84FF]/12 dark:bg-[#0A84FF]/18 text-[#0A84FF] flex items-center justify-center shrink-0">
                   <Shield className="w-[17px] h-[17px] stroke-[1.9]" />
                 </div>
                 <span className="text-[17px]">Privacy, Messages &amp; Stories</span>
@@ -602,14 +754,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#007AFF]/12 dark:bg-[#007AFF]/18 text-[#007AFF] flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[#0A84FF]/12 dark:bg-[#0A84FF]/18 text-[#0A84FF] flex items-center justify-center shrink-0">
                   <Bookmark className="w-[17px] h-[17px] stroke-[1.9]" />
                 </div>
                 <span className="text-[17px]">{t('settings_favourite', 'Saved Items')}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[15px] text-[#8E8E93] tabular-nums">
-                  {savedPostIds.length}
+                  {favouritePosts.length}
                 </span>
                 <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
               </div>
@@ -702,7 +854,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span
                 className={`text-[13px] font-semibold ${
                   isEmailVerified
-                    ? 'text-[#007AFF]'
+                    ? 'text-[#0A84FF]'
                     : 'text-[#8E8E93]'
                 }`}
               >
@@ -753,13 +905,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {devPreviewCode && (
                       <div className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[13px]">
                         <span className="flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-[#007AFF]" />
+                          <ShieldCheck className="w-4 h-4 text-[#0A84FF]" />
                           Code: <strong className="tabular-nums">{devPreviewCode}</strong>
                         </span>
                         <button
                           type="button"
                           onClick={() => setVerificationCode(devPreviewCode)}
-                          className="text-[#007AFF] font-semibold cursor-pointer"
+                          className="text-[#0A84FF] font-semibold cursor-pointer"
                         >
                           Fill
                         </button>
@@ -806,7 +958,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               value={messageBody}
               onChange={(e) => setMessageBody(e.target.value)}
               placeholder="Message body..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[15px] border border-black/[0.06] dark:border-white/[0.08] focus:border-[#007AFF] resize-none outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[15px] border border-black/[0.06] dark:border-white/[0.08] focus:border-[#0A84FF] resize-none outline-none"
             />
             <Button
               variant="primary"
@@ -867,7 +1019,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={() => handleUpdateReaderPrefs({ ...readerPrefs, bgMode: opt.id })}
                     className={`min-h-[44px] py-2.5 px-2 rounded-xl text-[13px] font-semibold border transition-all cursor-pointer ios-press ${
                       active
-                        ? 'border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
                         : 'border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
                     }`}
                   >
@@ -899,7 +1051,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }
                     className={`py-2 rounded-lg text-[14px] font-semibold transition-all cursor-pointer ${
                       active
-                        ? 'bg-white dark:bg-[#1C1C1E] text-[#007AFF] shadow-xs'
+                        ? 'bg-white dark:bg-[#1C1C1E] text-[#0A84FF] shadow-xs'
                         : 'text-[#8E8E93]'
                     }`}
                   >
@@ -969,6 +1121,92 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   } catch {}
                 }}
               />
+            </div>
+          </div>
+
+          {/* Quiet Hours Schedule */}
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1">
+              Quiet Hours
+            </p>
+            <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+              <div className="p-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[16px] font-medium">Enable Quiet Hours</p>
+                  <p className="text-[12px] text-[#8E8E93]">
+                    {quietPrefs.quietHoursEnabled && isWithinQuietHours(quietPrefs)
+                      ? 'Active now — alerts and chimes silenced'
+                      : 'Silence alert chimes & streak popups during rest hours'}
+                  </p>
+                </div>
+                <Toggle
+                  checked={quietPrefs.quietHoursEnabled}
+                  onChange={(v) => updateQuietAndSensory({ quietHoursEnabled: v })}
+                  ariaLabel="Enable Quiet Hours"
+                />
+              </div>
+              {quietPrefs.quietHoursEnabled && (
+                <div className="p-3.5 grid grid-cols-2 gap-3">
+                  <label className="space-y-1">
+                    <span className="text-[12px] text-[#8E8E93] block">Start</span>
+                    <input
+                      type="time"
+                      aria-label="Quiet Hours start time"
+                      value={quietPrefs.quietHoursStart}
+                      onChange={(e) =>
+                        updateQuietAndSensory({ quietHoursStart: e.target.value || '22:00' })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] text-[15px] text-black dark:text-white outline-none"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[12px] text-[#8E8E93] block">End</span>
+                    <input
+                      type="time"
+                      aria-label="Quiet Hours end time"
+                      value={quietPrefs.quietHoursEnd}
+                      onChange={(e) =>
+                        updateQuietAndSensory({ quietHoursEnd: e.target.value || '07:00' })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] text-[15px] text-black dark:text-white outline-none"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Streak Notifications */}
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-[#0A84FF]" />
+              <span>Streak Notifications</span>
+            </p>
+            <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+              <div className="p-3.5 flex items-center justify-between">
+                <span className="text-[16px]">Show Streak Badges</span>
+                <Toggle
+                  checked={quietPrefs.showStreakBadges}
+                  onChange={(v) => updateQuietAndSensory({ showStreakBadges: v })}
+                  ariaLabel="Show Streak Badges"
+                />
+              </div>
+              <div className="p-3.5 flex items-center justify-between">
+                <span className="text-[16px]">Reading Streak Alerts</span>
+                <Toggle
+                  checked={quietPrefs.readingStreakNotifs}
+                  onChange={(v) => updateQuietAndSensory({ readingStreakNotifs: v })}
+                  ariaLabel="Reading Streak Alerts"
+                />
+              </div>
+              <div className="p-3.5 flex items-center justify-between">
+                <span className="text-[16px]">Chat Streak Alerts</span>
+                <Toggle
+                  checked={quietPrefs.chatStreakNotifs}
+                  onChange={(v) => updateQuietAndSensory({ chatStreakNotifs: v })}
+                  ariaLabel="Chat Streak Alerts"
+                />
+              </div>
             </div>
           </div>
 
@@ -1079,9 +1317,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     variant="secondary"
                     size="sm"
                     onClick={() => {
-                      const next = savedPostIds.filter((id) => id !== post.id);
-                      setSavedPostIds(next);
-                      onUpdateUser({ savedPostIds: next });
+                      if (onToggleSavePost) {
+                        onToggleSavePost(post.id);
+                      } else {
+                        const next = (currentUser.savedPostIds || []).filter(
+                          (id) => id !== post.id
+                        );
+                        onUpdateUser({ savedPostIds: next });
+                      }
                       showToast('Removed from saved');
                     }}
                   >
@@ -1115,17 +1358,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             value={feedbackMessage}
             onChange={(e) => setFeedbackMessage(e.target.value)}
             placeholder="Share a suggestion or report an issue with enmmoe..."
-            className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#007AFF]/25 resize-none"
+            className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
           />
           <Button
             variant="primary"
             size="md"
             fullWidth
-            disabled={!feedbackMessage.trim()}
-            onClick={() => {
-              setFeedbackMessage('');
-              setActiveSubModal(null);
-              showToast('Thank you for your feedback', { type: 'success' });
+            loading={isSubmittingFeedback}
+            disabled={!feedbackMessage.trim() || isSubmittingFeedback}
+            onClick={async () => {
+              const notes = feedbackMessage.trim();
+              if (!notes) return;
+              setIsSubmittingFeedback(true);
+              try {
+                await socialApi.submitReport({
+                  reporterId: currentUser.id,
+                  targetType: 'app',
+                  targetId: 'settings-feedback',
+                  reason: 'other',
+                  notes,
+                });
+                setFeedbackMessage('');
+                setActiveSubModal(null);
+                showToast('Thank you for your feedback', { type: 'success' });
+              } catch {
+                showToast('Could not submit feedback right now', { type: 'error' });
+              } finally {
+                setIsSubmittingFeedback(false);
+              }
             }}
           >
             Submit Feedback
@@ -1140,7 +1400,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         title="About enmmoe"
       >
         <div className="p-4 space-y-4 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-[#007AFF] text-white mx-auto flex items-center justify-center text-[22px] font-bold tracking-tight">
+          <div className="w-16 h-16 rounded-2xl bg-[#0A84FF] text-white mx-auto flex items-center justify-center text-[22px] font-bold tracking-tight">
             e
           </div>
           <div>
@@ -1167,13 +1427,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         isOpen={activeSubModal === 'delete_account'}
         onClose={() => setActiveSubModal(null)}
         title={t('settings_delete', 'Delete Account?')}
-        description="This action requests permanent deletion of your account and reading history."
+        description="This action permanently clears your local account profile, reading history, and session preferences."
         confirmLabel={t('delete', 'Delete')}
         destructive
         onConfirm={() => {
-          showToast('Account deletion requested', { type: 'info' });
-          if (onOpenAuthModal) onOpenAuthModal();
-          else onBack();
+          setActiveSubModal(null);
+          if (onDeleteAccount) {
+            onDeleteAccount();
+          } else {
+            showToast('Account data cleared', { type: 'info' });
+            if (onOpenAuthModal) onOpenAuthModal();
+            else onBack();
+          }
         }}
       />
     </div>

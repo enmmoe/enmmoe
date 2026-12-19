@@ -1,0 +1,468 @@
+import { ChatStreakState, ReadingStreakState } from '../types';
+import { safeStorage } from './storage';
+
+const READING_STREAK_KEY = 'enmmoe_reading_streak_v1';
+const QUIET_PREFS_KEY = 'enmmoe_quiet_and_sensory_prefs_v1';
+
+export type TextSizeOption = 'small' | 'default' | 'large' | 'xlarge';
+
+export const TEXT_SIZE_OPTIONS: Array<{ id: TextSizeOption; label: string; scale: number }> = [
+  { id: 'small', label: 'Small', scale: 0.9 },
+  { id: 'default', label: 'Default', scale: 1.0 },
+  { id: 'large', label: 'Large', scale: 1.12 },
+  { id: 'xlarge', label: 'Extra Large', scale: 1.24 },
+];
+
+export interface QuietAndSensoryPrefs {
+  quietHoursEnabled: boolean;
+  quietHoursStart: string; // HH:MM (24h)
+  quietHoursEnd: string; // HH:MM (24h)
+  readingStreakNotifs: boolean;
+  chatStreakNotifs: boolean;
+  soundEffectsEnabled: boolean;
+  hapticsEnabled: boolean;
+  reduceMotion: boolean;
+  reduceTransparency: boolean;
+  showStreakBadges: boolean;
+  textSize: TextSizeOption;
+}
+
+export const DEFAULT_QUIET_PREFS: QuietAndSensoryPrefs = {
+  quietHoursEnabled: false,
+  quietHoursStart: '22:00',
+  quietHoursEnd: '07:00',
+  readingStreakNotifs: true,
+  chatStreakNotifs: true,
+  soundEffectsEnabled: false,
+  hapticsEnabled: true,
+  reduceMotion: false,
+  reduceTransparency: false,
+  showStreakBadges: true,
+  textSize: 'default',
+};
+
+/**
+ * Returns YYYY-MM-DD in local calendar time.
+ */
+export function getLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Returns the previous calendar date key (YYYY-MM-DD) using UTC noon math to avoid DST edge cases.
+ */
+export function getPreviousDateKey(dateKey: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!parts) return getLocalDateKey(new Date(Date.now() - 86400000));
+  const ms = Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12, 0, 0);
+  const prev = new Date(ms - 86400000);
+  const y = prev.getUTCFullYear();
+  const m = String(prev.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(prev.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Checks whether a streak's lastCompletedDate is still active (today or yesterday).
+ */
+export function isStreakActive(lastCompletedDate?: string, todayKey = getLocalDateKey()): boolean {
+  if (!lastCompletedDate) return false;
+  return lastCompletedDate === todayKey || lastCompletedDate === getPreviousDateKey(todayKey);
+}
+
+/**
+ * Returns the active display count of a reading or chat streak (0 if expired).
+ */
+export function getEffectiveStreakCount(
+  streak?: Pick<ReadingStreakState | ChatStreakState, 'currentStreak' | 'lastCompletedDate'> | null
+): number {
+  if (!streak || !streak.currentStreak || streak.currentStreak <= 0) return 0;
+  return isStreakActive(streak.lastCompletedDate) ? streak.currentStreak : 0;
+}
+
+/**
+ * Formats reading duration cleanly (no fake numbers).
+ */
+export function formatReadingDuration(totalSeconds: number = 0): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  if (safe === 0) return '0m';
+  const totalMinutes = Math.max(1, Math.floor(safe / 60));
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hours === 0) return `${mins}m`;
+  if (mins === 0) return `${hours}h`;
+  return `${hours}h ${mins}m`;
+}
+
+export function loadQuietPrefs(): QuietAndSensoryPrefs {
+  const stored = safeStorage.getJSON<Partial<QuietAndSensoryPrefs>>(QUIET_PREFS_KEY, {});
+  return {
+    ...DEFAULT_QUIET_PREFS,
+    ...stored,
+  };
+}
+
+export function applyTextSizeToDocument(textSize?: TextSizeOption) {
+  if (typeof document === 'undefined') return;
+  const safe: TextSizeOption =
+    textSize === 'small' || textSize === 'large' || textSize === 'xlarge' ? textSize : 'default';
+  document.documentElement.setAttribute('data-text-size', safe);
+}
+
+export function saveQuietPrefs(prefs: Partial<QuietAndSensoryPrefs>): QuietAndSensoryPrefs {
+  const merged: QuietAndSensoryPrefs = {
+    ...loadQuietPrefs(),
+    ...prefs,
+  };
+  safeStorage.setJSON(QUIET_PREFS_KEY, merged);
+  try {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('reduce-motion', Boolean(merged.reduceMotion));
+      document.documentElement.classList.toggle(
+        'reduce-transparency',
+        Boolean(merged.reduceTransparency)
+      );
+      applyTextSizeToDocument(merged.textSize);
+    }
+    window.dispatchEvent(new CustomEvent('enmmoe:sensory-prefs-changed', { detail: merged }));
+  } catch {}
+  return merged;
+}
+
+function parseMinutesOfDay(hhmm: string | undefined, fallbackMinutes: number): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((hhmm || '').trim());
+  if (!match) return fallbackMinutes;
+  const h = Math.min(23, Math.max(0, Number(match[1])));
+  const m = Math.min(59, Math.max(0, Number(match[2])));
+  return h * 60 + m;
+}
+
+/**
+ * Determines whether the current local time falls inside the configured Quiet Hours window.
+ * Supports overnight spans such as 22:00 -> 07:00 as well as daytime spans.
+ */
+export function isWithinQuietHours(
+  prefs: Pick<QuietAndSensoryPrefs, 'quietHoursEnabled' | 'quietHoursStart' | 'quietHoursEnd'> = loadQuietPrefs(),
+  now: Date = new Date()
+): boolean {
+  if (!prefs?.quietHoursEnabled) return false;
+  const startMin = parseMinutesOfDay(prefs.quietHoursStart, 22 * 60);
+  const endMin = parseMinutesOfDay(prefs.quietHoursEnd, 7 * 60);
+  const curMin = now.getHours() * 60 + now.getMinutes();
+
+  if (startMin === endMin) return true;
+  if (startMin < endMin) {
+    return curMin >= startMin && curMin < endMin;
+  }
+  // Overnight window (e.g. 22:00 -> 07:00)
+  return curMin >= startMin || curMin < endMin;
+}
+
+export function loadReadingStreakState(): ReadingStreakState {
+  const raw = safeStorage.getJSON<Partial<ReadingStreakState>>(READING_STREAK_KEY, {});
+  return {
+    currentStreak: Number(raw.currentStreak || 0),
+    longestStreak: Number(raw.longestStreak || 0),
+    lastCompletedDate: raw.lastCompletedDate,
+    dailyCompletedKeys: raw.dailyCompletedKeys || {},
+    totalEpisodesCompleted: Number(raw.totalEpisodesCompleted || 0),
+    totalReadingSeconds: Number(raw.totalReadingSeconds || 0),
+    graceRestoreUsedAt: raw.graceRestoreUsedAt,
+    lastGraceRestoreDate: raw.lastGraceRestoreDate,
+    updatedAt: raw.updatedAt,
+  };
+}
+
+/**
+ * Returns the last 7 local calendar days (oldest -> today) with completion counts.
+ */
+export function getLast7DaysReadingHistory(
+  streak?: ReadingStreakState | null,
+  today: Date = new Date()
+): Array<{ dateKey: string; label: string; completedCount: number; isToday: boolean }> {
+  const keys: Array<{ dateKey: string; label: string; completedCount: number; isToday: boolean }> = [];
+  const todayKey = getLocalDateKey(today);
+  let cursorKey = todayKey;
+  const collected: string[] = [cursorKey];
+  for (let i = 0; i < 6; i++) {
+    cursorKey = getPreviousDateKey(cursorKey);
+    collected.unshift(cursorKey);
+  }
+  const dayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const daily = streak?.dailyCompletedKeys || {};
+  for (const dk of collected) {
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dk);
+    const dt = parts
+      ? new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]))
+      : today;
+    keys.push({
+      dateKey: dk,
+      label: dayLetters[dt.getDay()],
+      completedCount: Array.isArray(daily[dk]) ? daily[dk].length : 0,
+      isToday: dk === todayKey,
+    });
+  }
+  return keys;
+}
+
+/**
+ * Returns true if the user missed exactly 1 day and has not used their 30-day grace restore.
+ */
+export function canRestoreReadingStreak(
+  streak?: ReadingStreakState | null,
+  todayKey: string = getLocalDateKey()
+): boolean {
+  if (!streak || !streak.currentStreak || streak.currentStreak <= 0) return false;
+  const yesterday = getPreviousDateKey(todayKey);
+  const twoDaysAgo = getPreviousDateKey(yesterday);
+  if (streak.lastCompletedDate !== twoDaysAgo) return false;
+  const cooldownMs = 30 * 24 * 60 * 60 * 1000;
+  if (streak.graceRestoreUsedAt && Date.now() - streak.graceRestoreUsedAt < cooldownMs) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Applies a forgiving 1-day grace restore locally and broadcasts updated reading streak.
+ */
+export function applyLocalGraceRestore(todayKey: string = getLocalDateKey()): ReadingStreakState | null {
+  const current = loadReadingStreakState();
+  if (!canRestoreReadingStreak(current, todayKey)) return null;
+  const next: ReadingStreakState = {
+    ...current,
+    lastCompletedDate: getPreviousDateKey(todayKey),
+    graceRestoreUsedAt: Date.now(),
+    lastGraceRestoreDate: todayKey,
+    updatedAt: Date.now(),
+  };
+  return saveReadingStreakState(next);
+}
+
+export function saveReadingStreakState(state: ReadingStreakState): ReadingStreakState {
+  safeStorage.setJSON(READING_STREAK_KEY, state);
+  try {
+    window.dispatchEvent(new CustomEvent('enmmoe:reading-streak-updated', { detail: state }));
+  } catch {}
+  return state;
+}
+
+/**
+ * Records a completed episode/chapter (>= 1 chapter daily qualifies Reading Streak).
+ * Monotonic: extends streak at most +1 per local calendar day.
+ */
+export function recordChapterCompletion(
+  webtoonId: string,
+  episodeId: string,
+  dateKey: string = getLocalDateKey()
+): {
+  state: ReadingStreakState;
+  streakExtendedToday: boolean;
+  episodeRecordedForDay: boolean;
+} {
+  const current = loadReadingStreakState();
+  const completionKey = `${webtoonId}:${episodeId}`;
+  const prevDaily = { ...(current.dailyCompletedKeys || {}) };
+
+  // Retain last 14 days of completion keys to keep storage tiny
+  const trimmedDaily: Record<string, string[]> = {};
+  Object.keys(prevDaily)
+    .sort()
+    .slice(-14)
+    .forEach((k) => {
+      trimmedDaily[k] = prevDaily[k];
+    });
+
+  const todayList = Array.isArray(trimmedDaily[dateKey]) ? [...trimmedDaily[dateKey]] : [];
+  const episodeRecordedForDay = !todayList.includes(completionKey);
+  if (episodeRecordedForDay) {
+    todayList.push(completionKey);
+    trimmedDaily[dateKey] = todayList;
+  }
+
+  let nextStreak = current.currentStreak || 0;
+  let streakExtendedToday = false;
+  let nextLastDate = current.lastCompletedDate;
+
+  if (current.lastCompletedDate !== dateKey) {
+    const yesterday = getPreviousDateKey(dateKey);
+    if (current.lastCompletedDate === yesterday) {
+      nextStreak = nextStreak + 1;
+    } else {
+      nextStreak = 1;
+    }
+    nextLastDate = dateKey;
+    streakExtendedToday = true;
+  }
+
+  const nextState: ReadingStreakState = {
+    currentStreak: nextStreak,
+    longestStreak: Math.max(current.longestStreak || 0, nextStreak),
+    lastCompletedDate: nextLastDate,
+    dailyCompletedKeys: trimmedDaily,
+    totalEpisodesCompleted: episodeRecordedForDay
+      ? (current.totalEpisodesCompleted || 0) + 1
+      : current.totalEpisodesCompleted || 0,
+    totalReadingSeconds: current.totalReadingSeconds || 0,
+    updatedAt: Date.now(),
+  };
+
+  saveReadingStreakState(nextState);
+  return {
+    state: nextState,
+    streakExtendedToday,
+    episodeRecordedForDay,
+  };
+}
+
+export function addReadingSeconds(deltaSeconds: number): ReadingStreakState {
+  const safeDelta = Math.max(0, Math.min(3600, Math.round(deltaSeconds)));
+  const current = loadReadingStreakState();
+  if (safeDelta <= 0) return current;
+  const next: ReadingStreakState = {
+    ...current,
+    totalReadingSeconds: (current.totalReadingSeconds || 0) + safeDelta,
+    updatedAt: Date.now(),
+  };
+  return saveReadingStreakState(next);
+}
+
+/**
+ * Pure computation of mutual daily reply Chat Streak for a conversation.
+ * Both active direct participants (or >= 2 distinct members in a group) must send
+ * at least 1 real message on the same calendar date to earn/extend the streak for that day.
+ */
+export function computeUpdatedChatStreak(
+  prevStreak: ChatStreakState | undefined,
+  senderId: string,
+  memberIds: string[],
+  dateKey: string,
+  requiredParticipantsCount: number = 2
+): { nextStreak: ChatStreakState; extendedToday: boolean } {
+  const prevMap = { ...(prevStreak?.lastSentDateByUser || {}) };
+  prevMap[senderId] = dateKey;
+
+  const uniqueActiveMembers = Array.from(new Set(memberIds.filter(Boolean)));
+  const threshold = Math.max(2, Math.min(requiredParticipantsCount, uniqueActiveMembers.length || 2));
+  const membersActiveToday = uniqueActiveMembers.filter((uid) => prevMap[uid] === dateKey).length;
+
+  let currentStreak = prevStreak?.currentStreak || 0;
+  let longestStreak = prevStreak?.longestStreak || 0;
+  let lastCompletedDate = prevStreak?.lastCompletedDate;
+  let extendedToday = false;
+
+  // Check if streak had already lapsed (> 1 day gap before today)
+  if (lastCompletedDate && !isStreakActive(lastCompletedDate, dateKey)) {
+    currentStreak = 0;
+  }
+
+  if (membersActiveToday >= threshold && lastCompletedDate !== dateKey) {
+    const yesterday = getPreviousDateKey(dateKey);
+    if (lastCompletedDate === yesterday) {
+      currentStreak += 1;
+    } else {
+      currentStreak = 1;
+    }
+    lastCompletedDate = dateKey;
+    longestStreak = Math.max(longestStreak, currentStreak);
+    extendedToday = true;
+  }
+
+  return {
+    nextStreak: {
+      currentStreak,
+      longestStreak,
+      lastCompletedDate,
+      lastSentDateByUser: prevMap,
+      updatedAt: Date.now(),
+    },
+    extendedToday,
+  };
+}
+
+export interface ChatStreakDetailInfo {
+  status: 'active' | 'at_risk' | 'expired' | 'none';
+  displayCount: number;
+  lastCount: number;
+  longestStreak: number;
+  mySentToday: boolean;
+  partnerSentToday: boolean;
+  hoursUntilReset: number;
+  restoreAvailable: boolean;
+}
+
+/**
+ * Evaluates a conversation's Chat Streak status honestly for the detail modal.
+ * Uses local calendar day boundaries matching mutual daily reply tracking.
+ */
+export function getChatStreakStatus(
+  streak: ChatStreakState | undefined | null,
+  myUserId: string,
+  partnerUserId?: string,
+  now: Date = new Date()
+): ChatStreakDetailInfo {
+  const todayKey = getLocalDateKey(now);
+  const yesterdayKey = getPreviousDateKey(todayKey);
+  const sentMap = streak?.lastSentDateByUser || {};
+  const mySentToday = sentMap[myUserId] === todayKey;
+  const partnerSentToday = partnerUserId ? sentMap[partnerUserId] === todayKey : false;
+  const lastCount = streak?.currentStreak || 0;
+  const longestStreak = Math.max(streak?.longestStreak || 0, lastCount);
+
+  const nextMidnight = new Date(now);
+  nextMidnight.setHours(24, 0, 0, 0);
+  const hoursUntilReset = Math.max(1, Math.ceil((nextMidnight.getTime() - now.getTime()) / 3600000));
+
+  if (!streak || (!lastCount && !streak.lastCompletedDate)) {
+    return {
+      status: 'none',
+      displayCount: 0,
+      lastCount: 0,
+      longestStreak: 0,
+      mySentToday,
+      partnerSentToday,
+      hoursUntilReset,
+      restoreAvailable: false,
+    };
+  }
+
+  if (streak.lastCompletedDate === todayKey && lastCount > 0) {
+    return {
+      status: 'active',
+      displayCount: lastCount,
+      lastCount,
+      longestStreak,
+      mySentToday,
+      partnerSentToday,
+      hoursUntilReset,
+      restoreAvailable: false,
+    };
+  }
+
+  if (streak.lastCompletedDate === yesterdayKey && lastCount > 0) {
+    return {
+      status: 'at_risk',
+      displayCount: lastCount,
+      lastCount,
+      longestStreak,
+      mySentToday,
+      partnerSentToday,
+      hoursUntilReset,
+      restoreAvailable: false,
+    };
+  }
+
+  return {
+    status: 'expired',
+    displayCount: 0,
+    lastCount,
+    longestStreak,
+    mySentToday,
+    partnerSentToday,
+    hoursUntilReset,
+    restoreAvailable: false, // Server-side restore flow is not yet enabled
+  };
+}

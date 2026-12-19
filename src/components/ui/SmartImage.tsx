@@ -67,7 +67,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
                 e.stopPropagation();
                 setRetryCount((c) => c + 1);
               }}
-              className="mt-1 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] text-[12px] font-medium text-[#007AFF] active:scale-95 transition-transform cursor-pointer"
+              className="mt-1 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] text-[12px] font-medium text-[#0A84FF] active:scale-95 transition-transform cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
               <span>Retry</span>

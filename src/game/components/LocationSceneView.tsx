@@ -356,7 +356,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                     onClick={() => setSelectedDrinkId(item.id)}
                     className={`p-3 rounded-2xl border text-left cursor-pointer ${
                       selectedDrinkId === item.id
-                        ? 'border-[#007AFF] bg-[#007AFF]/10'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
                         : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1A1922]'
                     }`}
                   >
@@ -380,7 +380,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                     onClick={() => setSelectedDessertId(item.id)}
                     className={`p-3 rounded-2xl border text-left cursor-pointer ${
                       selectedDessertId === item.id
-                        ? 'border-[#007AFF] bg-[#007AFF]/10'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
                         : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1A1922]'
                     }`}
                   >
@@ -487,7 +487,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                     onClick={() => setCategoryFilter('all')}
                     className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold cursor-pointer ${
                       categoryFilter === 'all'
-                        ? 'bg-[#007AFF] text-white'
+                        ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F3EFF5] dark:bg-[#242130]'
                     }`}
                   >
@@ -500,7 +500,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                       onClick={() => setCategoryFilter(cat)}
                       className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold cursor-pointer ${
                         categoryFilter === cat
-                          ? 'bg-[#007AFF] text-white'
+                          ? 'bg-[#0A84FF] text-white'
                           : 'bg-[#F3EFF5] dark:bg-[#242130]'
                       }`}
                     >
@@ -520,7 +520,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                         key={outfit.id}
                         className={`p-3 rounded-2xl border flex flex-col justify-between gap-2.5 ${
                           isEquipped
-                            ? 'border-[#007AFF] bg-[#007AFF]/8'
+                            ? 'border-[#0A84FF] bg-[#0A84FF]/8'
                             : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1A1922]'
                         }`}
                       >
@@ -548,7 +548,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                         </button>
 
                         {isEquipped ? (
-                          <div className="h-9 rounded-xl bg-[#007AFF]/15 text-[#007AFF] text-[12px] font-semibold flex items-center justify-center gap-1">
+                          <div className="h-9 rounded-xl bg-[#0A84FF]/15 text-[#0A84FF] text-[12px] font-semibold flex items-center justify-center gap-1">
                             <Check className="w-3.5 h-3.5" />
                             <span>Equipped</span>
                           </div>
@@ -571,7 +571,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                               const ok = onBuyOutfit(outfit);
                               if (ok) setPreviewOutfitId(outfit.id);
                             }}
-                            className="h-9 rounded-xl bg-[#007AFF] text-white text-[12px] font-semibold cursor-pointer ios-press disabled:opacity-40"
+                            className="h-9 rounded-xl bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer ios-press disabled:opacity-40"
                           >
                             Buy ₩{outfit.price.toLocaleString()}
                           </button>
@@ -612,7 +612,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                         type="button"
                         disabled={money < gift.price}
                         onClick={() => onBuyGift(gift.id)}
-                        className="shrink-0 min-h-[38px] px-3.5 rounded-xl bg-[#007AFF] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-40"
+                        className="shrink-0 min-h-[38px] px-3.5 rounded-xl bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-40"
                       >
                         ₩{gift.price.toLocaleString()}
                       </button>
@@ -692,7 +692,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                         onClick={() => setCustomPaletteIdx(idx)}
                         className={`p-2 rounded-xl border text-[11px] font-medium cursor-pointer flex items-center gap-1.5 ${
                           customPaletteIdx === idx
-                            ? 'border-[#007AFF] bg-[#007AFF]/10'
+                            ? 'border-[#0A84FF] bg-[#0A84FF]/10'
                             : 'border-black/8 dark:border-white/10'
                         }`}
                       >
@@ -721,7 +721,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                       className="min-h-[42px] px-3 rounded-xl bg-[#F3EFF5] dark:bg-[#2B2838] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       {genState.status === 'error' || genState.status === 'unavailable' ? (
-                        <RefreshCw className="w-3.5 h-3.5 text-[#007AFF]" />
+                        <RefreshCw className="w-3.5 h-3.5 text-[#0A84FF]" />
                       ) : (
                         <Sparkles className="w-3.5 h-3.5 text-[#F0688E]" />
                       )}
@@ -737,7 +737,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                     <button
                       type="button"
                       onClick={handleSaveGeneratedOutfitToWardrobe}
-                      className="min-h-[42px] px-3 rounded-xl bg-[#007AFF] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ios-press"
+                      className="min-h-[42px] px-3 rounded-xl bg-[#0A84FF] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ios-press"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
                       <span>Save & Equip</span>
@@ -764,7 +764,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
             <button
               type="button"
               onClick={onOpenPhotoStudio}
-              className="w-full min-h-[48px] rounded-2xl bg-[#007AFF] text-white font-semibold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer ios-press"
+              className="w-full min-h-[48px] rounded-2xl bg-[#0A84FF] text-white font-semibold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer ios-press"
             >
               <Camera className="w-4 h-4" />
               <span>Open Photo Studio Booth</span>
@@ -784,7 +784,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveMiniGame('park_photo')}
-                className="min-h-[42px] px-4 rounded-full bg-[#007AFF] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
+                className="min-h-[42px] px-4 rounded-full bg-[#0A84FF] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>Photo Gig</span>
@@ -807,7 +807,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
         {(location === 'metro' || location === 'taxi') && (
           <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <Train className="w-5 h-5 text-[#007AFF]" />
+              <Train className="w-5 h-5 text-[#0A84FF]" />
               <h2 className="text-[19px] font-bold">
                 {location === 'metro' ? 'Seoul Metro Station' : 'Orange Taxi Stand'}
               </h2>
@@ -830,7 +830,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                   onAdvanceTime(1, false);
                   onLeaveToStreet();
                 }}
-                className="w-full min-h-[46px] rounded-2xl bg-[#007AFF] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer ios-press"
+                className="w-full min-h-[46px] rounded-2xl bg-[#0A84FF] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 cursor-pointer ios-press"
               >
                 <MapPin className="w-4 h-4" />
                 <span>
@@ -873,7 +873,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                       onClick={() => onEquipOutfit(outfit.id)}
                       className={`p-3 rounded-2xl border text-left cursor-pointer ${
                         player.equippedOutfitId === outfit.id
-                          ? 'border-[#007AFF] bg-[#007AFF]/10'
+                          ? 'border-[#0A84FF] bg-[#0A84FF]/10'
                           : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1A1922]'
                       }`}
                     >

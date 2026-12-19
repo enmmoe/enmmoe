@@ -162,7 +162,7 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
                       {selectedNpc.name} ({selectedNpc.age})
                     </h3>
                   </div>
-                  <p className="text-[12px] font-medium text-[#007AFF]">{selectedNpc.role}</p>
+                  <p className="text-[12px] font-medium text-[#0A84FF]">{selectedNpc.role}</p>
                   <p className="text-[12px] text-[#8A7D85]">
                     Status:{' '}
                     <span className="font-semibold text-[#F0688E]">
@@ -244,7 +244,7 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
                         <button
                           type="button"
                           onClick={() => onReplayEvent(selectedNpc, ev)}
-                          className="shrink-0 h-8 px-3 rounded-full bg-[#007AFF] text-white text-[12px] font-semibold cursor-pointer"
+                          className="shrink-0 h-8 px-3 rounded-full bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer"
                         >
                           View
                         </button>
@@ -282,13 +282,13 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
                   onClick={() => onSelectLocation(locId)}
                   className={`w-full p-3.5 rounded-2xl border text-left flex items-center justify-between gap-3 cursor-pointer ${
                     saveState.currentLocation === locId
-                      ? 'border-[#007AFF] bg-[#007AFF]/8'
+                      ? 'border-[#0A84FF] bg-[#0A84FF]/8'
                       : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1A1922]'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-[#007AFF] shrink-0" />
+                      <MapPin className="w-4 h-4 text-[#0A84FF] shrink-0" />
                       <span className="text-[14px] font-bold">{info.name}</span>
                       <span className="text-[12px] text-[#8A7D85]">{info.koreanName}</span>
                     </div>
@@ -299,7 +299,7 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
                       </p>
                     )}
                   </div>
-                  <span className="text-[12px] font-semibold text-[#007AFF] shrink-0">Go</span>
+                  <span className="text-[12px] font-semibold text-[#0A84FF] shrink-0">Go</span>
                 </button>
               );
             })}
@@ -321,7 +321,7 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[17px] font-bold truncate">{saveState.player.name}</p>
-                <p className="text-[13px] font-semibold text-[#007AFF] tabular-nums">
+                <p className="text-[13px] font-semibold text-[#0A84FF] tabular-nums">
                   ₩{saveState.money.toLocaleString()}
                 </p>
                 <p className="text-[12px] text-[#8A7D85]">
@@ -366,7 +366,7 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
             {/* Game Settings & Save Recovery */}
             <div className="p-4 rounded-2xl bg-white dark:bg-[#1A1922] border border-black/8 dark:border-white/10 space-y-3">
               <h3 className="text-[14px] font-bold inline-flex items-center gap-1.5">
-                <Settings className="w-4 h-4 text-[#007AFF]" />
+                <Settings className="w-4 h-4 text-[#0A84FF]" />
                 <span>Settings & Save Recovery</span>
               </h3>
 
@@ -406,7 +406,7 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
                   onClick={onRecoverFromIDB}
                   className="min-h-[40px] px-3 rounded-xl bg-[#F3EFF5] dark:bg-[#272433] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#007AFF]" />
+                  <RefreshCw className="w-3.5 h-3.5 text-[#0A84FF]" />
                   <span>Recover Save</span>
                 </button>
                 <button
@@ -414,7 +414,7 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
                   onClick={handleDownloadBackupJson}
                   className="min-h-[40px] px-3 rounded-xl bg-[#F3EFF5] dark:bg-[#272433] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5 text-[#007AFF]" />
+                  <Download className="w-3.5 h-3.5 text-[#0A84FF]" />
                   <span>Backup JSON</span>
                 </button>
               </div>

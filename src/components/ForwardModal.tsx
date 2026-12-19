@@ -5,6 +5,16 @@ import { INITIAL_CREATORS } from '../data/socialMockData';
 import { useLanguage } from '../utils/i18n';
 import { Avatar, BottomSheet, EmptyState, SearchBar, VerifiedBadge, useToast } from './ui';
 
+export interface ForwardMessagePayload {
+  text: string;
+  mediaType?: SocialMessage['mediaType'];
+  mediaUrl?: string;
+  voiceDuration?: number;
+  storyReply?: SocialMessage['storyReply'];
+  isForwarded?: boolean;
+  forwardedFrom?: SocialMessage['forwardedFrom'];
+}
+
 interface ForwardModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -13,9 +23,8 @@ interface ForwardModalProps {
   conversations: SocialConversation[];
   onForward: (
     targetConvId: string,
-    messageText: string,
-    storyReply?: SocialMessage['storyReply']
-  ) => void;
+    payload: ForwardMessagePayload
+  ) => Promise<boolean> | boolean | void;
 }
 
 interface ForwardTarget {
@@ -38,6 +47,7 @@ export const ForwardModal: React.FC<ForwardModalProps> = ({
   const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [sentMap, setSentMap] = useState<Record<string, boolean>>({});
+  const [sendingTargetId, setSendingTargetId] = useState<string | null>(null);
 
   const convTargets: ForwardTarget[] = conversations.map((c) => {
     const p = c.participants[0];
@@ -69,38 +79,68 @@ export const ForwardModal: React.FC<ForwardModalProps> = ({
       (t.username && t.username.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
-  const handleSendToPerson = (target: ForwardTarget) => {
-    if (!messageToForward && !storyToShare) return;
-    setSentMap((prev) => ({ ...prev, [target.id]: true }));
-    if (storyToShare) {
-      onForward(
-        target.id,
-        storyToShare.caption
-          ? `Shared ${storyToShare.authorName}'s story: "${storyToShare.caption}"`
-          : `Shared ${storyToShare.authorName}'s story`,
-        {
-          storyId: storyToShare.id,
-          authorId: storyToShare.authorId,
-          authorName: storyToShare.authorName,
-          thumbnailUrl: storyToShare.thumbnailUrl || storyToShare.mediaUrl,
-          storyCaption: storyToShare.caption,
-        }
-      );
-    } else if (messageToForward) {
-      onForward(target.id, `Forwarded: "${messageToForward.text}"`);
-    }
-    showToast(`${t('sent', 'Sent')} · ${target.name}`, { type: 'success', durationMs: 1800 });
+  const handleClose = () => {
+    setSentMap({});
+    setSendingTargetId(null);
+    onClose();
+  };
 
-    setTimeout(() => {
-      setSentMap({});
-      onClose();
-    }, 350);
+  const handleSendToPerson = async (target: ForwardTarget) => {
+    if ((!messageToForward && !storyToShare) || sendingTargetId) return;
+    setSendingTargetId(target.id);
+
+    const payload: ForwardMessagePayload = storyToShare
+      ? {
+          text: storyToShare.caption
+            ? `Shared ${storyToShare.authorName}'s story: "${storyToShare.caption}"`
+            : `Shared ${storyToShare.authorName}'s story`,
+          storyReply: {
+            storyId: storyToShare.id,
+            authorId: storyToShare.authorId,
+            authorName: storyToShare.authorName,
+            thumbnailUrl: storyToShare.thumbnailUrl || storyToShare.mediaUrl,
+            storyCaption: storyToShare.caption,
+          },
+        }
+      : {
+          text: messageToForward!.text,
+          mediaType: messageToForward!.mediaType,
+          mediaUrl: messageToForward!.mediaUrl,
+          voiceDuration: messageToForward!.voiceDuration,
+          storyReply: messageToForward!.storyReply,
+          isForwarded: true,
+          forwardedFrom: {
+            messageId: messageToForward!.id,
+            senderId: messageToForward!.senderId,
+            senderName: messageToForward!.senderName,
+            originalTimestamp: messageToForward!.timestamp,
+          },
+        };
+
+    try {
+      const ok = await onForward(target.id, payload);
+      if (ok === false) {
+        setSendingTargetId(null);
+        return;
+      }
+
+      setSentMap((prev) => ({ ...prev, [target.id]: true }));
+      showToast(`${t('sent', 'Sent')} · ${target.name}`, { type: 'success', durationMs: 1800 });
+
+      setTimeout(() => {
+        setSentMap({});
+        setSendingTargetId(null);
+        onClose();
+      }, 350);
+    } catch {
+      setSendingTargetId(null);
+    }
   };
 
   return (
     <BottomSheet
       isOpen={Boolean(isOpen && (messageToForward || storyToShare))}
-      onClose={onClose}
+      onClose={handleClose}
       title={storyToShare ? t('share_story', 'Share Story') : t('forward_message', 'Forward Message')}
     >
       <div className="px-4 py-3 space-y-4">
@@ -120,19 +160,22 @@ export const ForwardModal: React.FC<ForwardModalProps> = ({
           <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-1 pb-4">
             {filteredTargets.map((person) => {
               const isSent = Boolean(sentMap[person.id]);
+              const isBusy = sendingTargetId === person.id;
               return (
                 <button
                   key={person.id}
                   type="button"
-                  disabled={isSent}
+                  disabled={isSent || Boolean(sendingTargetId)}
                   onClick={() => handleSendToPerson(person)}
-                  className="flex flex-col items-center text-center cursor-pointer ios-press"
+                  className={`flex flex-col items-center text-center cursor-pointer ios-press ${
+                    isBusy ? 'opacity-70' : ''
+                  }`}
                 >
                   <div className="relative">
                     <Avatar src={person.avatar} name={person.name} size="lg" />
                     {isSent && (
                       <div className="absolute inset-0 rounded-full bg-black/55 flex items-center justify-center text-white">
-                        <Check className="w-6 h-6 text-[#007AFF] stroke-[3]" />
+                        <Check className="w-6 h-6 text-[#0A84FF] stroke-[3]" />
                       </div>
                     )}
                   </div>

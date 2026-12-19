@@ -204,7 +204,7 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
               onClick={() => onEnterLocation(nearbyEntrance.id)}
               className="min-h-[42px] px-4 rounded-full bg-white/95 dark:bg-[#1C1C1E]/95 text-[#2F242D] dark:text-white shadow-md border border-black/8 dark:border-white/15 inline-flex items-center gap-2 text-[14px] font-semibold cursor-pointer ios-press"
             >
-              <DoorOpen className="w-4 h-4 text-[#007AFF]" />
+              <DoorOpen className="w-4 h-4 text-[#0A84FF]" />
               <span>Enter {nearbyEntrance.label}</span>
               <span className="text-[12px] text-[#8A7D85]">{nearbyEntrance.koreanLabel}</span>
             </button>
@@ -223,7 +223,7 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
               onClick={() => onEnterLocation(loc.id)}
               className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
                 nearbyEntrance?.id === loc.id
-                  ? 'bg-[#007AFF] text-white'
+                  ? 'bg-[#0A84FF] text-white'
                   : 'bg-[#F4EFF6] dark:bg-[#23212D] text-[#3A2C36] dark:text-white/90'
               }`}
             >
@@ -241,7 +241,7 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
             onPointerLeave={stopWalk}
             onPointerCancel={stopWalk}
             aria-label="Walk left"
-            className="flex-1 min-h-[48px] rounded-2xl bg-[#F4EFF6] dark:bg-[#23212D] active:bg-[#007AFF] active:text-white text-[#2F242D] dark:text-white font-semibold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer touch-none"
+            className="flex-1 min-h-[48px] rounded-2xl bg-[#F4EFF6] dark:bg-[#23212D] active:bg-[#0A84FF] active:text-white text-[#2F242D] dark:text-white font-semibold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer touch-none"
           >
             <ChevronLeft className="w-5 h-5" />
             <span>Walk Left</span>
@@ -254,7 +254,7 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
             onPointerLeave={stopWalk}
             onPointerCancel={stopWalk}
             aria-label="Walk right"
-            className="flex-1 min-h-[48px] rounded-2xl bg-[#F4EFF6] dark:bg-[#23212D] active:bg-[#007AFF] active:text-white text-[#2F242D] dark:text-white font-semibold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer touch-none"
+            className="flex-1 min-h-[48px] rounded-2xl bg-[#F4EFF6] dark:bg-[#23212D] active:bg-[#0A84FF] active:text-white text-[#2F242D] dark:text-white font-semibold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer touch-none"
           >
             <span>Walk Right</span>
             <ChevronRight className="w-5 h-5" />

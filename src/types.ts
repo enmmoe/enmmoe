@@ -103,6 +103,41 @@ export interface User {
   equippedFrame?: string;
   unlockedFrames?: string[];
   readStatusEnabled?: boolean;
+
+  // Reading & Chat Streaks + Quiet Hours Preferences
+  readingStreak?: ReadingStreakState;
+  totalReadingSeconds?: number;
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
+  readingStreakNotifs?: boolean;
+  chatStreakNotifs?: boolean;
+  soundEffectsEnabled?: boolean;
+  hapticsEnabled?: boolean;
+  reduceMotion?: boolean;
+  reduceTransparency?: boolean;
+  showStreakBadges?: boolean;
+  textSize?: 'small' | 'default' | 'large' | 'xlarge';
+}
+
+export interface ReadingStreakState {
+  currentStreak: number;
+  longestStreak: number;
+  lastCompletedDate?: string;
+  dailyCompletedKeys?: Record<string, string[]>;
+  totalEpisodesCompleted: number;
+  totalReadingSeconds: number;
+  graceRestoreUsedAt?: number;
+  lastGraceRestoreDate?: string;
+  updatedAt?: number;
+}
+
+export interface ChatStreakState {
+  currentStreak: number;
+  longestStreak: number;
+  lastCompletedDate?: string;
+  lastSentDateByUser?: Record<string, string>;
+  updatedAt?: number;
 }
 
 export type StoryAudience = 'everyone' | 'subscribers' | 'close_friends';
@@ -374,7 +409,16 @@ export interface SocialMessage {
     mediaType?: 'photo' | 'video' | 'text';
     storyCaption?: string;
   };
+  isForwarded?: boolean;
+  forwardedFrom?: {
+    messageId: string;
+    senderId?: string;
+    senderName?: string;
+    originalTimestamp?: number;
+  };
   isPinned?: boolean;
+  pinnedBy?: string;
+  pinnedAt?: number;
   isEdited?: boolean;
   isDeleted?: boolean;
   isUnsent?: boolean;
@@ -407,6 +451,7 @@ export interface SocialConversation {
   isTyping?: boolean;
   typingUserName?: string;
   typingUserId?: string;
+  chatStreak?: ChatStreakState;
 }
 
 export interface NotificationItem {
@@ -443,7 +488,7 @@ export type SocialNotification = NotificationItem;
 export interface ReportItem {
   id: string;
   reporterId: string;
-  targetType: 'post' | 'account' | 'message' | 'comment' | 'story' | 'conversation';
+  targetType: 'post' | 'account' | 'message' | 'comment' | 'story' | 'conversation' | 'app';
   targetId: string;
   reason:
     | 'spam'

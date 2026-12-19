@@ -1,5 +1,7 @@
+import { isWithinQuietHours, loadQuietPrefs } from './streaks';
+
 /**
- * Telegram WebApp Integration Helper
+ * Telegram WebApp & Sensory Haptics Integration Helper
  */
 
 declare global {
@@ -56,7 +58,15 @@ export const getTelegramUserData = () => {
 export const triggerHaptic = (
   type: 'light' | 'medium' | 'heavy' | 'success' | 'selection' | 'warning' | 'error' = 'medium'
 ) => {
-  if (typeof window !== 'undefined' && window.Telegram?.WebApp?.HapticFeedback) {
+  if (typeof window === 'undefined') return;
+  try {
+    const prefs = loadQuietPrefs();
+    if (!prefs.hapticsEnabled || isWithinQuietHours(prefs)) {
+      return;
+    }
+  } catch {}
+
+  if (window.Telegram?.WebApp?.HapticFeedback) {
     const haptic = window.Telegram.WebApp.HapticFeedback;
     if (type === 'success' || type === 'warning' || type === 'error') {
       haptic.notificationOccurred(type);
@@ -65,6 +75,23 @@ export const triggerHaptic = (
     } else {
       haptic.impactOccurred(type);
     }
+    return;
+  }
+
+  // Gentle mobile Web Vibration fallback
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      const durationMap: Record<string, number | number[]> = {
+        light: 8,
+        selection: 6,
+        medium: 14,
+        heavy: 22,
+        success: [10, 35, 14],
+        warning: [16, 40, 16],
+        error: [22, 35, 22],
+      };
+      navigator.vibrate(durationMap[type] ?? 10);
+    } catch {}
   }
 };
 

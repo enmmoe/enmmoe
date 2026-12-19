@@ -1,4 +1,5 @@
 import { SUPPORTED_LANGUAGES, SupportedLanguage, LanguageCode } from './i18n';
+import { getAuthHeaders } from './socialSync';
 
 export { SUPPORTED_LANGUAGES };
 export type { SupportedLanguage, LanguageCode };
@@ -112,9 +113,9 @@ export async function translateText(
     try {
       const response = await fetch('/api/translate', {
         method: 'POST',
-        headers: {
+        headers: getAuthHeaders({
           'Content-Type': 'application/json',
-        },
+        }),
         body: JSON.stringify({
           messageId,
           text: cleanText,

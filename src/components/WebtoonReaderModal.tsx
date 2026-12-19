@@ -45,6 +45,7 @@ import { EmojiText } from './AppleEmoji';
 import { BackButton } from './BackButton';
 import { useBackLayer, useOptionalNavigation } from '../navigation/NavigationContext';
 import { formatLocalizedDate, formatLocalizedNumber, useLanguage } from '../utils/i18n';
+import { addReadingSeconds, recordChapterCompletion } from '../utils/streaks';
 
 export interface SavedReadingProgress {
   episodeId: string;
@@ -224,6 +225,8 @@ export interface WebtoonReaderModalProps {
   onToggleLike?: (webtoonId: string) => void;
   onToggleEpisodeLike?: (episodeId: string) => void;
   onSelectTag?: (tag: string) => void;
+  onEpisodeCompleted?: (webtoonId: string, episodeId: string) => void;
+  onReadingTimeTick?: (deltaSeconds: number) => void;
   isSubscribed?: boolean;
   isLiked?: boolean;
   likedEpisodes?: Record<string, boolean>;
@@ -253,6 +256,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   onToggleLike,
   onToggleEpisodeLike,
   onSelectTag,
+  onEpisodeCompleted,
+  onReadingTimeTick,
   isSubscribed,
   isLiked,
   likedEpisodes: externalLikedEpisodes,
@@ -342,6 +347,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   const lastScrollTopRef = useRef<number>(0);
   const saveThrottleRef = useRef<number>(0);
   const latestProgressRef = useRef<SavedReadingProgress | null>(null);
+  const completedEpisodesSessionRef = useRef<Set<string>>(new Set());
+  const readingSessionStartRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSubscribed(isSubscribed !== undefined ? isSubscribed : Boolean(webtoon?.isSubscribed));
@@ -419,6 +426,52 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
   }, [activeTab, showReaderControls, showEpisodesSheet, showPreferencesSheet, showCommentsSheet, scheduleAutoHide]);
+
+  const triggerEpisodeCompleted = useCallback(
+    (epId: string) => {
+      if (!bookId || !epId) return;
+      const key = `${bookId}:${epId}`;
+      if (completedEpisodesSessionRef.current.has(key)) return;
+      completedEpisodesSessionRef.current.add(key);
+      if (onEpisodeCompleted) {
+        onEpisodeCompleted(bookId, epId);
+      } else {
+        recordChapterCompletion(bookId, epId);
+      }
+    },
+    [bookId, onEpisodeCompleted]
+  );
+
+  // Track active reading duration (flushes every 15s and on close/unmount)
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'reader' || !currentEpisode) {
+      readingSessionStartRef.current = null;
+      return;
+    }
+    readingSessionStartRef.current = Date.now();
+    const interval = setInterval(() => {
+      if (!readingSessionStartRef.current) return;
+      const now = Date.now();
+      const deltaSec = Math.floor((now - readingSessionStartRef.current) / 1000);
+      if (deltaSec >= 5) {
+        readingSessionStartRef.current = now;
+        if (onReadingTimeTick) onReadingTimeTick(deltaSec);
+        else addReadingSeconds(deltaSec);
+      }
+    }, 15000);
+
+    return () => {
+      clearInterval(interval);
+      if (readingSessionStartRef.current) {
+        const deltaSec = Math.floor((Date.now() - readingSessionStartRef.current) / 1000);
+        readingSessionStartRef.current = null;
+        if (deltaSec >= 2) {
+          if (onReadingTimeTick) onReadingTimeTick(deltaSec);
+          else addReadingSeconds(deltaSec);
+        }
+      }
+    };
+  }, [isOpen, activeTab, currentEpisode?.id, onReadingTimeTick]);
 
   // Flush latest reading progress on exit/unmount so rapid Back taps never drop progress
   const flushLatestProgress = useCallback(() => {
@@ -508,6 +561,10 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
       saveThrottleRef.current = now;
       saveBookReadingProgress(webtoon.id, entry);
     }
+
+    if (pct >= 90) {
+      triggerEpisodeCompleted(currentEpisode.id);
+    }
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent) => {
@@ -537,12 +594,18 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
     el.scrollTo({ top: (newPercent / 100) * maxScroll, behavior: 'auto' });
     setReadPercent(newPercent);
+    if (newPercent >= 90 && currentEpisode) {
+      triggerEpisodeCompleted(currentEpisode.id);
+    }
     scheduleAutoHide();
   };
 
   const goToEpisode = (idx: number) => {
     const targetEp = webtoon.episodes[idx];
     if (!targetEp) return;
+    if (currentEpisode && idx > currentEpisodeIndex && (readPercent >= 60 || currentEpisode.panels.length <= 2)) {
+      triggerEpisodeCompleted(currentEpisode.id);
+    }
     saveBookReadingProgress(webtoon.id, {
       episodeId: targetEp.id,
       episodeNumber: targetEp.number,
@@ -678,7 +741,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   onClick={() => setReaderPrefs((p) => ({ ...p, bgMode: opt.id }))}
                   className={`py-2.5 px-2 rounded-xl text-[13px] font-semibold border cursor-pointer ios-press ${
                     active
-                      ? 'bg-[#007AFF] text-white border-[#007AFF]'
+                      ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white border-transparent'
                   }`}
                 >
@@ -708,7 +771,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   onClick={() => setReaderPrefs((p) => ({ ...p, panelGap: opt.id }))}
                   className={`py-2.5 px-3 rounded-xl text-[14px] font-semibold border cursor-pointer ios-press ${
                     active
-                      ? 'bg-[#007AFF] text-white border-[#007AFF]'
+                      ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white border-transparent'
                   }`}
                 >
@@ -784,7 +847,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 onClick={() => handleToggleCommentLike(comment.id)}
                 className={`inline-flex items-center gap-1 text-[12px] cursor-pointer ios-press ${
                   comment.isLiked
-                    ? 'text-[#007AFF] font-semibold'
+                    ? 'text-[#0A84FF] font-semibold'
                     : 'text-[#8E8E93]'
                 }`}
               >
@@ -810,7 +873,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             type="submit"
             disabled={!commentInput.trim()}
             aria-label="Post episode comment"
-            className="w-10 h-10 rounded-full bg-[#007AFF] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer ios-press"
+            className="w-10 h-10 rounded-full bg-[#0A84FF] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer ios-press"
           >
             <Send className="w-4 h-4" />
           </button>
@@ -937,7 +1000,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     onClick={() => setShowPreferencesSheet(true)}
                     aria-label="Reader preferences"
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#007AFF] cursor-pointer ios-press"
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
                   >
                     <SlidersHorizontal className="w-[20px] h-[20px] stroke-[1.85]" />
                   </button>
@@ -945,7 +1008,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     onClick={() => setShowEpisodesSheet(true)}
                     aria-label="Episode list"
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#007AFF] cursor-pointer ios-press"
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
                   >
                     <List className="w-[21px] h-[21px] stroke-[1.85]" />
                   </button>
@@ -966,7 +1029,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
           <div className="max-w-2xl mx-auto w-full pb-24">
             {/* Clean Chapter Opener */}
             <div className="px-5 pt-16 pb-6 text-center">
-              <p className="text-[13px] font-semibold text-[#007AFF] uppercase tracking-wider">
+              <p className="text-[13px] font-semibold text-[#0A84FF] uppercase tracking-wider">
                 {webtoon.title}
               </p>
               <h1 className="text-[24px] font-bold tracking-tight mt-1">{currentEpisode.title}</h1>
@@ -1006,7 +1069,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   onClick={() => handleToggleLikeEpisode(currentEpisode.id)}
                   className={`min-h-[44px] px-4 rounded-2xl text-[15px] font-semibold inline-flex items-center gap-2 ios-press cursor-pointer ${
                     likedEpisodes[currentEpisode.id]
-                      ? 'bg-[#007AFF] text-white'
+                      ? 'bg-[#0A84FF] text-white'
                       : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
                   }`}
                 >
@@ -1026,7 +1089,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   onClick={() => setShowCommentsSheet(true)}
                   className="min-h-[44px] px-4 rounded-2xl text-[15px] font-semibold bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white inline-flex items-center gap-2 ios-press cursor-pointer"
                 >
-                  <MessageCircle className="w-4 h-4 text-[#007AFF]" />
+                  <MessageCircle className="w-4 h-4 text-[#0A84FF]" />
                   <span>{t('comments', 'Comments')} ({currentComments.length})</span>
                 </button>
 
@@ -1096,7 +1159,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     value={readPercent}
                     aria-label="Reading progress"
                     onChange={(e) => handleScrubProgress(Number(e.target.value))}
-                    className="flex-1 accent-[#007AFF] h-1.5 cursor-pointer"
+                    className="flex-1 accent-[#0A84FF] h-1.5 cursor-pointer"
                   />
                   <span className="text-[12px] font-medium text-[#8E8E93] tabular-nums">
                     {currentEpisode.panels.length}p
@@ -1108,7 +1171,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     disabled={currentEpisodeIndex <= 0}
                     onClick={() => goToEpisode(currentEpisodeIndex - 1)}
-                    className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-medium text-[#007AFF] disabled:opacity-35 cursor-pointer ios-press"
+                    className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-medium text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
                   >
                     <ChevronLeft className="w-4 h-4" />
                     <span>Prev</span>
@@ -1119,7 +1182,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     onClick={() => setShowCommentsSheet(true)}
                     className="px-3.5 py-1.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
                   >
-                    <MessageCircle className="w-4 h-4 text-[#007AFF]" />
+                    <MessageCircle className="w-4 h-4 text-[#0A84FF]" />
                     <span>Ep. {currentEpisode.number} / {webtoon.episodes.length}</span>
                   </button>
 
@@ -1127,7 +1190,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     disabled={currentEpisodeIndex >= webtoon.episodes.length - 1}
                     onClick={() => goToEpisode(currentEpisodeIndex + 1)}
-                    className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold text-[#007AFF] disabled:opacity-35 cursor-pointer ios-press"
+                    className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
                   >
                     <span>Next</span>
                     <ChevronRight className="w-4 h-4" />
@@ -1160,14 +1223,14 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   <div className="flex-1 min-w-0">
                     <p
                       className={`text-[15px] font-semibold truncate ${
-                        isCurrent ? 'text-[#007AFF]' : ''
+                        isCurrent ? 'text-[#0A84FF]' : ''
                       }`}
                     >
                       Ep. {ep.number} · {ep.title}
                     </p>
                     <p className="text-[13px] text-[#8E8E93] mt-0.5">{ep.date}</p>
                   </div>
-                  {isCurrent && <Check className="w-4 h-4 text-[#007AFF] shrink-0" />}
+                  {isCurrent && <Check className="w-4 h-4 text-[#0A84FF] shrink-0" />}
                 </button>
               );
             })}
@@ -1220,7 +1283,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               type="button"
               onClick={() => setShowPreferencesSheet(true)}
               aria-label="Reader preferences"
-              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#007AFF] cursor-pointer ios-press"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
             >
               <SlidersHorizontal className="w-[20px] h-[20px] stroke-[1.85]" />
             </button>
@@ -1228,7 +1291,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               type="button"
               onClick={handleShare}
               aria-label="Share series"
-              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#007AFF] cursor-pointer ios-press"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
             >
               <Share2 className="w-[20px] h-[20px] stroke-[1.85]" />
             </button>
@@ -1335,7 +1398,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
                   <Users
                     className={`w-4 h-4 transition-colors ${
-                      subscribed ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                      subscribed ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                     }`}
                     aria-hidden="true"
                   />
@@ -1445,7 +1508,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowCommentsSheet(true)}
-                className="text-[13px] font-semibold text-[#007AFF] inline-flex items-center gap-1 cursor-pointer"
+                className="text-[13px] font-semibold text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 <span>{t('comments', 'Comments')} ({currentComments.length})</span>
@@ -1490,7 +1553,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                       <div className="flex items-center gap-2">
                         <p
                           className={`text-[16px] font-semibold truncate ${
-                            isLastRead ? 'text-[#007AFF]' : ''
+                            isLastRead ? 'text-[#0A84FF]' : ''
                           }`}
                         >
                           {ep.title}

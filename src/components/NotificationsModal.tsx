@@ -53,16 +53,18 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     switch (type) {
       case 'like':
       case 'reaction':
-        return <Heart className="w-3 h-3 text-[#007AFF] fill-current" />;
+        return <Heart className="w-3 h-3 text-[#0A84FF] fill-current" />;
       case 'comment':
       case 'reply':
-        return <MessageCircle className="w-3 h-3 text-[#007AFF]" />;
+        return <MessageCircle className="w-3 h-3 text-[#0A84FF]" />;
       case 'follow':
         return <UserPlus className="w-3 h-3 text-black dark:text-white" />;
       default:
-        return <Sparkles className="w-3 h-3 text-[#007AFF]" />;
+        return <Sparkles className="w-3 h-3 text-[#0A84FF]" />;
     }
   };
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
     <BottomSheet
@@ -73,7 +75,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         <button
           type="button"
           onClick={onMarkAllAsRead}
-          className="text-[14px] font-medium text-[#007AFF] inline-flex items-center gap-1 px-2 py-1 rounded-lg cursor-pointer ios-press"
+          disabled={unreadCount === 0}
+          className="min-h-[44px] text-[14px] font-medium text-[#0A84FF] disabled:text-[#8E8E93] disabled:opacity-55 inline-flex items-center gap-1 px-2.5 rounded-lg cursor-pointer disabled:cursor-default ios-press"
         >
           <CheckCheck className="w-4 h-4" />
           <span>{t('read_all', 'Read all')}</span>
@@ -87,7 +90,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               key={filter}
               type="button"
               onClick={() => setActiveFilter(filter)}
-              className={`py-1.5 rounded-[9px] text-[14px] font-medium transition-all cursor-pointer ${
+              className={`min-h-[40px] py-1.5 rounded-[9px] text-[14px] font-medium transition-all cursor-pointer ${
                 activeFilter === filter
                   ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
                   : 'text-[#8E8E93]'
@@ -121,7 +124,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                     onNotificationClick(notif);
                   }
                 }}
-                className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer ios-press"
+                className="w-full min-h-[56px] py-3 flex items-center justify-between gap-3 text-left cursor-pointer ios-press"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <button
@@ -190,7 +193,13 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                 </div>
 
                 {!notif.isRead && (
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#007AFF] shrink-0" />
+                  <span
+                    role="status"
+                    aria-label="Unread"
+                    className="inline-flex items-center gap-1 shrink-0"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#0A84FF]" />
+                  </span>
                 )}
               </div>
             ))}

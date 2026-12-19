@@ -92,7 +92,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 id="edit-profile-back-btn"
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] text-[17px] text-[#007AFF] py-2 pr-2 cursor-pointer ios-press"
+                className="min-h-[44px] text-[17px] text-[#0A84FF] py-2 pr-2 cursor-pointer ios-press"
               >
                 {t('cancel', 'Cancel')}
               </button>
@@ -103,7 +103,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 id="edit-profile-save-btn"
                 type="button"
                 onClick={handleSave}
-                className="min-h-[44px] text-[17px] font-semibold text-[#007AFF] py-2 pl-2 cursor-pointer ios-press"
+                className="min-h-[44px] text-[17px] font-semibold text-[#0A84FF] py-2 pl-2 cursor-pointer ios-press"
               >
                 {t('save_button', 'Save')}
               </button>
@@ -150,9 +150,9 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                         aria-checked={isSelected}
                         aria-label={`Select ${item.label} avatar`}
                         onClick={() => handleSelectAvatar(item.src)}
-                        className={`group relative aspect-square rounded-2xl overflow-hidden cursor-pointer transition-opacity duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] ${
+                        className={`group relative aspect-square rounded-2xl overflow-hidden cursor-pointer transition-opacity duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] ${
                           isSelected
-                            ? 'ring-[2.5px] ring-[#007AFF]'
+                            ? 'ring-[2.5px] ring-[#0A84FF]'
                             : 'opacity-80 hover:opacity-100'
                         }`}
                       >
@@ -163,7 +163,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                           loading="eager"
                         />
                         {isSelected && (
-                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#007AFF] text-white flex items-center justify-center">
+                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#0A84FF] text-white flex items-center justify-center">
                             <Check className="w-3 h-3 stroke-[3]" />
                           </span>
                         )}
@@ -209,7 +209,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder={t('bio_placeholder', 'Write a short bio...')}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[16px] text-black dark:text-white placeholder-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 resize-none transition-all"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[16px] text-black dark:text-white placeholder-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#0A84FF]/35 resize-none transition-all"
                   />
                 </div>
               </div>

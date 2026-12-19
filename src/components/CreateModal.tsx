@@ -181,7 +181,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               : t('whats_on_your_mind', "What's happening?")
           }
           rows={3}
-          className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#007AFF]/25 resize-none"
+          className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
         />
 
         {/* Poll Builder */}
@@ -206,7 +206,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                     setPollOptions(updated);
                   }}
                   placeholder={`Option ${i + 1}`}
-                  className="flex-1 h-10 px-3 rounded-xl bg-white dark:bg-[#1C1C1E] text-[14px] text-black dark:text-white outline-none focus:ring-2 focus:ring-[#007AFF]/25"
+                  className="flex-1 h-10 px-3 rounded-xl bg-white dark:bg-[#1C1C1E] text-[14px] text-black dark:text-white outline-none focus:ring-2 focus:ring-[#0A84FF]/25"
                 />
                 {pollOptions.length > 2 && (
                   <button
@@ -224,7 +224,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddPollOption}
-                className="text-[14px] font-medium text-[#007AFF] inline-flex items-center gap-1 cursor-pointer pt-1"
+                className="text-[14px] font-medium text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer pt-1"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Option</span>
@@ -264,7 +264,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                   onClick={() => setMediaUrl(selected ? '' : imgUrl)}
                   className={`relative aspect-square rounded-xl overflow-hidden cursor-pointer border-2 transition-all ios-press ${
                     selected
-                      ? 'border-[#007AFF] ring-2 ring-[#007AFF]/30'
+                      ? 'border-[#0A84FF] ring-2 ring-[#0A84FF]/30'
                       : 'border-transparent opacity-85 hover:opacity-100'
                   }`}
                 >
@@ -282,7 +282,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         {/* Location & Hashtags */}
         <div className="space-y-2.5">
           <div className="flex items-center gap-2.5 px-3.5 h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-            <MapPin className="w-4 h-4 text-[#007AFF] shrink-0" />
+            <MapPin className="w-4 h-4 text-[#0A84FF] shrink-0" />
             <input
               type="text"
               value={location}
@@ -293,7 +293,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 px-3.5 h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-            <span className="text-[15px] font-semibold text-[#007AFF] shrink-0">#</span>
+            <span className="text-[15px] font-semibold text-[#0A84FF] shrink-0">#</span>
             <input
               type="text"
               value={tags}

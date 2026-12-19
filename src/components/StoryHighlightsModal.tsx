@@ -124,7 +124,7 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
               Select Stories ({selectedIds.length})
             </p>
             {selectedIds.length > 0 && (
-              <span className="text-[12px] text-[#007AFF]">Tap to include</span>
+              <span className="text-[12px] text-[#0A84FF]">Tap to include</span>
             )}
           </div>
 
@@ -146,7 +146,7 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
                     onClick={() => toggleStory(st)}
                     className={`relative aspect-[9/14] rounded-2xl overflow-hidden text-left cursor-pointer transition-all ios-press ${
                       isSelected
-                        ? 'ring-2 ring-[#007AFF] ring-offset-2 ring-offset-white dark:ring-offset-[#1C1C1E]'
+                        ? 'ring-2 ring-[#0A84FF] ring-offset-2 ring-offset-white dark:ring-offset-[#1C1C1E]'
                         : 'opacity-80 hover:opacity-100'
                     }`}
                     style={{ background: st.backgroundGradient || '#1C1C1E' }}
@@ -170,7 +170,7 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
                     <span
                       className={`absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center border ${
                         isSelected
-                          ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                          ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
                           : 'bg-black/35 border-white/70 text-transparent'
                       }`}
                     >
@@ -368,7 +368,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                       <span
                         className={`w-6 h-6 rounded-full flex items-center justify-center border ${
                           isCF
-                            ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                            ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
                             : 'border-[#C7C7CC] dark:border-[#48484A]'
                         }`}
                       >

@@ -235,7 +235,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
           type="button"
           disabled={saving}
           onClick={handleCapture}
-          className="min-h-[40px] px-4 rounded-full bg-[#007AFF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press disabled:opacity-50"
+          className="min-h-[40px] px-4 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press disabled:opacity-50"
         >
           <Camera className="w-4 h-4" />
           <span>{saving ? 'Saving...' : 'Snap & Save'}</span>
@@ -324,8 +324,8 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
 
       {/* Latest Exported PNG Action Bar */}
       {exportedPng && (
-        <div className="mx-4 mt-2 p-3 rounded-2xl bg-[#F2F7FF] dark:bg-[#1A2130] border border-[#007AFF]/25 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[12px] font-semibold inline-flex items-center gap-1.5 text-[#007AFF]">
+        <div className="mx-4 mt-2 p-3 rounded-2xl bg-[#F2F7FF] dark:bg-[#1A2130] border border-[#0A84FF]/25 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12px] font-semibold inline-flex items-center gap-1.5 text-[#0A84FF]">
             <Check className="w-4 h-4" />
             Photo rendered & cached!
           </span>
@@ -342,7 +342,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
               <button
                 type="button"
                 onClick={() => onSharePhotoToFeed(exportedPng, caption || 'Captured at Starlight Photo Studio')}
-                className="h-8 px-3 rounded-full bg-[#007AFF] text-white text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="h-8 px-3 rounded-full bg-[#0A84FF] text-white text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Share</span>
@@ -431,7 +431,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                 onClick={() => setBackgroundId(b.id)}
                 className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold cursor-pointer ${
                   backgroundId === b.id
-                    ? 'bg-[#007AFF] text-white'
+                    ? 'bg-[#0A84FF] text-white'
                     : 'bg-[#F3EFF5] dark:bg-[#23212D]'
                 }`}
               >
@@ -572,7 +572,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                             type="button"
                             onClick={() => onSharePhotoToFeed(url, item.caption || item.title)}
                             aria-label="Share saved photo"
-                            className="p-1.5 text-[#007AFF] cursor-pointer"
+                            className="p-1.5 text-[#0A84FF] cursor-pointer"
                           >
                             <Send className="w-3.5 h-3.5" />
                           </button>

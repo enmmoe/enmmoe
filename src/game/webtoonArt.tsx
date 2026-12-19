@@ -861,7 +861,7 @@ export const ParallaxCityBackdrop: React.FC<{
                 <div
                   className={`mb-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all shadow-sm ${
                     isNear
-                      ? 'bg-[#007AFF] text-white scale-105 opacity-100'
+                      ? 'bg-[#0A84FF] text-white scale-105 opacity-100'
                       : 'bg-white/90 dark:bg-[#1C1C1E]/90 text-[#3A2C36] dark:text-white opacity-95'
                   }`}
                 >

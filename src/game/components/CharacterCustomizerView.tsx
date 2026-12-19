@@ -185,7 +185,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
         <button
           type="button"
           onClick={handleSaveCharacter}
-          className="min-h-[40px] px-4 rounded-full bg-[#007AFF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
+          className="min-h-[40px] px-4 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
         >
           {savedNotice ? <Check className="w-4 h-4" /> : null}
           <span>{savedNotice ? 'Saved' : 'Save Look'}</span>
@@ -237,12 +237,12 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                 Gemini Master Portrait (Optional)
               </span>
               {geminiRefState.status === 'loading' ? (
-                <span className="text-[11px] text-[#007AFF] font-medium">Generating...</span>
+                <span className="text-[11px] text-[#0A84FF] font-medium">Generating...</span>
               ) : (
                 <button
                   type="button"
                   onClick={() => handleRequestGeminiMaster(geminiRefState.status === 'cached')}
-                  className="text-[12px] font-semibold text-[#007AFF] inline-flex items-center gap-1 cursor-pointer"
+                  className="text-[12px] font-semibold text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
                   <span>
@@ -302,7 +302,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                     onClick={() => setDraft({ ...draft, presentation: opt.id })}
                     className={`min-h-[44px] rounded-2xl text-[14px] font-medium border cursor-pointer ${
                       draft.presentation === opt.id
-                        ? 'bg-[#FFF0F5] dark:bg-[#007AFF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
+                        ? 'bg-[#FFF0F5] dark:bg-[#0A84FF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
                         : 'bg-white dark:bg-[#1C1A24] border-black/8 dark:border-white/10'
                     }`}
                   >
@@ -322,7 +322,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                     onClick={() => setDraft({ ...draft, faceShape: fs.id })}
                     className={`min-h-[44px] rounded-2xl text-[13px] font-medium border cursor-pointer ${
                       draft.faceShape === fs.id
-                        ? 'bg-[#FFF0F5] dark:bg-[#007AFF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
+                        ? 'bg-[#FFF0F5] dark:bg-[#0A84FF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
                         : 'bg-white dark:bg-[#1C1A24] border-black/8 dark:border-white/10'
                     }`}
                   >
@@ -342,7 +342,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                     onClick={() => setDraft({ ...draft, accessory: acc.id })}
                     className={`px-3.5 min-h-[40px] rounded-2xl text-[13px] font-medium border cursor-pointer ${
                       (draft.accessory || 'none') === acc.id
-                        ? 'bg-[#FFF0F5] dark:bg-[#007AFF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
+                        ? 'bg-[#FFF0F5] dark:bg-[#0A84FF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
                         : 'bg-white dark:bg-[#1C1A24] border-black/8 dark:border-white/10'
                     }`}
                   >
@@ -365,7 +365,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                   onClick={() => setDraft({ ...draft, hairStyle: hs.id })}
                   className={`min-h-[44px] px-3 rounded-2xl text-[14px] font-medium border text-left cursor-pointer ${
                     draft.hairStyle === hs.id
-                      ? 'bg-[#FFF0F5] dark:bg-[#007AFF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
+                      ? 'bg-[#FFF0F5] dark:bg-[#0A84FF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
                       : 'bg-white dark:bg-[#1C1A24] border-black/8 dark:border-white/10'
                   }`}
                 >
@@ -388,7 +388,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                     onClick={() => setDraft({ ...draft, hairColor: c.value })}
                     className={`min-h-[44px] px-3 rounded-2xl border flex items-center gap-2 text-[13px] font-medium cursor-pointer ${
                       draft.hairColor === c.value
-                        ? 'border-[#007AFF] bg-[#007AFF]/10'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
                         : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1C1A24]'
                     }`}
                   >
@@ -412,7 +412,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                     onClick={() => setDraft({ ...draft, skinTone: c.value })}
                     className={`min-h-[44px] px-3 rounded-2xl border flex items-center gap-2 text-[13px] font-medium cursor-pointer ${
                       draft.skinTone === c.value
-                        ? 'border-[#007AFF] bg-[#007AFF]/10'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
                         : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1C1A24]'
                     }`}
                   >
@@ -436,7 +436,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                     onClick={() => setDraft({ ...draft, eyeColor: c.value })}
                     className={`min-h-[44px] px-3 rounded-2xl border flex items-center gap-2 text-[13px] font-medium cursor-pointer ${
                       draft.eyeColor === c.value
-                        ? 'border-[#007AFF] bg-[#007AFF]/10'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
                         : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1C1A24]'
                     }`}
                   >
@@ -467,7 +467,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
                     onClick={() => setDraft({ ...draft, equippedOutfitId: outfit.id })}
                     className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
                       isEquipped
-                        ? 'border-[#007AFF] bg-[#007AFF]/10'
+                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
                         : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1C1A24]'
                     }`}
                   >

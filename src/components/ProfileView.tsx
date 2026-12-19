@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   AlertCircle,
@@ -10,6 +10,7 @@ import {
   Clock,
   ExternalLink,
   Flag,
+  Flame,
   Heart,
   Info,
   Link2,
@@ -48,6 +49,17 @@ import {
 } from '../data/webtoonData';
 import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
 import { getAuthoredWebtoons, resolvePublicUser } from '../utils/profileResolver';
+import {
+  applyLocalGraceRestore,
+  canRestoreReadingStreak,
+  formatReadingDuration,
+  getEffectiveStreakCount,
+  getLast7DaysReadingHistory,
+  getLocalDateKey,
+  loadReadingStreakState,
+} from '../utils/streaks';
+import { socialApi } from '../utils/socialSync';
+import { triggerHaptic } from '../utils/telegram';
 import {
   getLikedWebtoonItems,
   isWebtoonLiked,
@@ -99,6 +111,7 @@ export interface ProfileViewProps {
   reels?: ShortVideo[];
   isFollowing?: boolean;
   onOpenSettings?: () => void;
+  onDeleteAccount?: () => void;
   onOpenEditProfile?: () => void;
   onReactPost?: (postId: string, reaction: unknown) => void;
   onOpenComments?: (postId: string) => void;
@@ -163,6 +176,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   profileUser,
   posts = [],
   onOpenSettings,
+  onDeleteAccount,
   onOpenEditProfile,
   onReactPost,
   onOpenComments,
@@ -259,10 +273,53 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [isOtherAccountInfoOpen, setIsOtherAccountInfoOpen] = useState(false);
   const [isBlockConfirmOpen, setIsBlockConfirmOpen] = useState(false);
   const [localReportTargetId, setLocalReportTargetId] = useState<string | null>(null);
+  const [heartPopPostId, setHeartPopPostId] = useState<string | null>(null);
+  const lastPostTapRef = useRef<{ postId: string; ts: number; x: number; y: number } | null>(null);
+  const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heartPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeReadingWebtoon, setActiveReadingWebtoon] = useState<{
     webtoon: WebtoonItem;
     episode: number;
   } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+      if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+    };
+  }, []);
+
+  const handleProfilePostArticleClick = (e: React.MouseEvent<HTMLElement>, postId: string) => {
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, a, input, textarea, select, audio, video')) return;
+
+    const now = Date.now();
+    const prev = lastPostTapRef.current;
+    if (
+      prev &&
+      prev.postId === postId &&
+      now - prev.ts <= 260 &&
+      Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 24
+    ) {
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastPostTapRef.current = null;
+      triggerHaptic('light');
+      onReactPost?.(postId, 'love');
+      setHeartPopPostId(postId);
+      if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+      heartPopTimerRef.current = setTimeout(() => setHeartPopPostId(null), 650);
+    } else {
+      lastPostTapRef.current = { postId, ts: now, x: e.clientX, y: e.clientY };
+      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = setTimeout(() => {
+        singleTapTimerRef.current = null;
+        setSelectedPostId(postId);
+      }, 230);
+    }
+  };
   useBackLayer(
     isOtherProfileMenuOpen,
     () => {
@@ -488,8 +545,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return (
       <SettingsView
         currentUser={currentUser}
+        posts={safePosts}
         onBack={() => setShowSettingsPage(false)}
         onUpdateUser={(updated) => onUpdateUser?.(updated)}
+        onToggleSavePost={onToggleSave}
+        onDeleteAccount={onDeleteAccount}
         onOpenEditProfile={onOpenEditProfile}
       />
     );
@@ -553,7 +613,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const scopedSavedStories = isOtherUser ? [] : savedStories;
   const totalSavedCount = scopedSavedStories.length + savedPostsList.length;
 
-  const totalEpisodesRead = currentUser.storiesReadCount ?? 248;
+  const localReadingStreak = !isOtherUser ? loadReadingStreakState() : null;
+  const activeReadingStreakState = isOtherUser
+    ? displayUser.readingStreak
+    : currentUser.readingStreak ?? localReadingStreak;
+  const displayReadingStreak = getEffectiveStreakCount(activeReadingStreakState);
+  const readingSeconds = isOtherUser
+    ? displayUser.totalReadingSeconds ?? 0
+    : Math.max(
+        currentUser.totalReadingSeconds ?? 0,
+        localReadingStreak?.totalReadingSeconds ?? 0
+      );
+  const totalEpisodesRead = isOtherUser
+    ? displayUser.storiesReadCount ?? 0
+    : Math.max(
+        currentUser.storiesReadCount ?? 0,
+        localReadingStreak?.totalEpisodesCompleted ?? 0
+      );
   const totalSeriesCount = continueReadingItems.length + completedList.length;
   const effectiveLikedWebtoons = useMemo(
     () => (isOtherUser ? {} : likedWebtoons ?? loadLikedWebtoons()),
@@ -619,33 +695,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Unified Instagram-Style Borderless Top Bar */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
         <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-          <div className="min-w-[48px] shrink-0 flex items-center justify-start">
+          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             {(isOtherUser || showBackButton) && (
               <BackButton id="profile-top-back-btn" onClick={onBack} />
             )}
           </div>
 
-          <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1">
-            {!isOtherUser && (
-              <>
-                <h1 className="text-[17px] sm:text-[18px] font-bold tracking-tight truncate leading-tight">
-                  @{cleanUsername}
-                </h1>
-                {renderBadge() && (
-                  <button
-                    type="button"
-                    onClick={() => setShowPremiumModal(true)}
-                    className="shrink-0 inline-flex items-center cursor-pointer bg-transparent border-0 p-0"
-                    aria-label="Profile badge"
-                  >
-                    {renderBadge()}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+          <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1" />
 
-          <div className="min-w-[48px] shrink-0 flex items-center justify-end">
+          <div className="min-w-[76px] shrink-0 flex items-center justify-end">
             {!isOtherUser ? (
               <HamburgerButton
                 id="profile-top-more-button"
@@ -703,9 +761,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   )
                 )}
               </div>
-              <p className="text-[14px] sm:text-[15px] text-[#8E8E93] truncate leading-snug mt-0.5">
-                @{cleanUsername}
-              </p>
+              <div className="flex items-center gap-2 min-w-0 mt-0.5">
+                <p className="text-[14px] sm:text-[15px] text-[#8E8E93] truncate leading-snug">
+                  @{cleanUsername}
+                </p>
+                {displayReadingStreak > 0 &&
+                  (isOtherUser || currentUser.showStreakBadges !== false) && (
+                    <span
+                      data-testid="profile-reading-streak"
+                      title={`Reading streak: ${displayReadingStreak} ${
+                        displayReadingStreak === 1 ? 'day' : 'days'
+                      }`}
+                      className="inline-flex items-center gap-0.5 text-[13px] font-medium text-[#FF9500] tabular-nums shrink-0"
+                    >
+                      <Flame className="w-3.5 h-3.5 fill-[#FF9500]/25 shrink-0" strokeWidth={2} aria-hidden="true" />
+                      <span>{displayReadingStreak}</span>
+                    </span>
+                  )}
+              </div>
 
               {/* Clean Tabular 3-Stat Row (Always Visible & Responsive Across Mobile Widths) */}
               <div className="flex items-center justify-between gap-2 sm:justify-start sm:gap-8 mt-2.5 tabular-nums">
@@ -929,7 +1002,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           setActiveTab(tab.id);
                         }
                       }}
-                      className={`relative px-0 pt-0 pb-2 text-[14px] min-[390px]:text-[15px] sm:text-[16px] font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer bg-transparent border-0 ${
+                      className={`relative min-h-[44px] inline-flex items-center px-0 pt-1 pb-2 text-[14px] min-[390px]:text-[15px] sm:text-[16px] font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer bg-transparent border-0 ${
                         tabActive
                           ? 'text-black dark:text-white'
                           : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
@@ -953,13 +1026,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {isLoadingPosts ? (
                   <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                     {[0, 1, 2].map((idx) => (
-                      <div key={idx} className="py-4 space-y-3 animate-pulse">
+                      <div key={idx} className="py-4 space-y-3">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E]" />
-                          <div className="h-3.5 w-32 rounded bg-[#F2F2F7] dark:bg-[#1C1C1E]" />
+                          <div className="w-8 h-8 rounded-full ios-skeleton" />
+                          <div className="h-3.5 w-32 rounded ios-skeleton" />
                         </div>
-                        <div className="h-4 w-4/5 rounded bg-[#F2F2F7] dark:bg-[#1C1C1E]" />
-                        <div className="h-4 w-2/3 rounded bg-[#F2F2F7] dark:bg-[#1C1C1E]" />
+                        <div className="h-4 w-4/5 rounded ios-skeleton" />
+                        <div className="h-4 w-2/3 rounded ios-skeleton" />
                       </div>
                     ))}
                   </div>
@@ -988,9 +1061,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         <article
                           key={post.id}
                           id={`profile-post-item-${post.id}`}
-                          onClick={() => setSelectedPostId(post.id)}
-                          className="py-4 space-y-2.5 cursor-pointer"
+                          onClick={(e) => handleProfilePostArticleClick(e, post.id)}
+                          className="relative py-4 space-y-2.5 cursor-pointer"
                         >
+                          {heartPopPostId === post.id && (
+                            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                              <Heart className="w-12 h-12 text-[#FF3B30] fill-[#FF3B30] drop-shadow-sm animate-ios-heart-pop" />
+                            </div>
+                          )}
                           <div className="flex items-center gap-2.5">
                             <Avatar
                               src={post.authorAvatar || displayUser.avatar}
@@ -1090,7 +1168,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       }}
                                       className={`w-full px-3.5 py-2 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
                                         voted
-                                          ? 'bg-[#007AFF]/12 text-[#007AFF] font-semibold'
+                                          ? 'bg-[#0A84FF]/12 text-[#0A84FF] font-semibold'
                                           : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
                                       }`}
                                     >
@@ -1115,7 +1193,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 }}
                                 aria-label="Like post"
                                 className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
-                                  isLiked ? 'text-[#007AFF] font-semibold' : ''
+                                  isLiked ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
                                 <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
@@ -1143,7 +1221,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 }}
                                 aria-label="Repost"
                                 className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
-                                  post.isReposted ? 'text-[#007AFF] font-semibold' : ''
+                                  post.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
                                 <Repeat2 className="w-4 h-4" />
@@ -1159,7 +1237,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               }}
                               aria-label={post.isSaved ? 'Remove bookmark' : 'Save post'}
                               className={`min-w-[34px] min-h-[34px] flex items-center justify-center cursor-pointer ios-press ${
-                                post.isSaved ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                                post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                               }`}
                             >
                               <Bookmark
@@ -1440,7 +1518,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         onToggleSave?.(post.id);
                                       }}
                                       aria-label="Remove bookmark"
-                                      className="inline-flex items-center gap-1 text-[13px] text-[#007AFF] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
+                                      className="inline-flex items-center gap-1 text-[13px] text-[#0A84FF] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
                                     >
                                       <Bookmark className="w-3.5 h-3.5 fill-current" />
                                     </button>
@@ -1547,12 +1625,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {isLoadingPosts ? (
                   <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                     {[0, 1].map((idx) => (
-                      <div key={idx} className="py-4 space-y-3 animate-pulse">
+                      <div key={idx} className="py-4 space-y-3">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E]" />
-                          <div className="h-3.5 w-32 rounded bg-[#F2F2F7] dark:bg-[#1C1C1E]" />
+                          <div className="w-8 h-8 rounded-full ios-skeleton" />
+                          <div className="h-3.5 w-32 rounded ios-skeleton" />
                         </div>
-                        <div className="h-4 w-4/5 rounded bg-[#F2F2F7] dark:bg-[#1C1C1E]" />
+                        <div className="h-4 w-4/5 rounded ios-skeleton" />
                       </div>
                     ))}
                   </div>
@@ -1581,9 +1659,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         <article
                           key={post.id}
                           id={`profile-repost-item-${post.id}`}
-                          onClick={() => setSelectedPostId(post.id)}
-                          className="py-4 space-y-2.5 cursor-pointer"
+                          onClick={(e) => handleProfilePostArticleClick(e, post.id)}
+                          className="relative py-4 space-y-2.5 cursor-pointer"
                         >
+                          {heartPopPostId === post.id && (
+                            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                              <Heart className="w-12 h-12 text-[#FF3B30] fill-[#FF3B30] drop-shadow-sm animate-ios-heart-pop" />
+                            </div>
+                          )}
                           <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#8E8E93]">
                             <Repeat2 className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>{isOtherUser ? `${displayUser.name} reposted` : 'You reposted'}</span>
@@ -1712,7 +1795,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       }}
                                       className={`w-full px-3.5 py-2 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
                                         voted
-                                          ? 'bg-[#007AFF]/12 text-[#007AFF] font-semibold'
+                                          ? 'bg-[#0A84FF]/12 text-[#0A84FF] font-semibold'
                                           : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
                                       }`}
                                     >
@@ -1737,7 +1820,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 }}
                                 aria-label="Like post"
                                 className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
-                                  isLiked ? 'text-[#007AFF] font-semibold' : ''
+                                  isLiked ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
                                 <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
@@ -1764,7 +1847,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   onToggleRepost?.(post.id);
                                 }}
                                 aria-label="Remove repost"
-                                className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 text-[#007AFF] font-semibold cursor-pointer ios-press"
+                                className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 text-[#0A84FF] font-semibold cursor-pointer ios-press"
                               >
                                 <Repeat2 className="w-4 h-4" />
                                 <span className="tabular-nums">{post.sharesCount}</span>
@@ -1779,7 +1862,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               }}
                               aria-label={post.isSaved ? 'Remove bookmark' : 'Save post'}
                               className={`min-w-[34px] min-h-[34px] flex items-center justify-center cursor-pointer ios-press ${
-                                post.isSaved ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                                post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                               }`}
                             >
                               <Bookmark
@@ -1815,7 +1898,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         <div className="space-y-2">
                           <div className="flex items-baseline justify-between">
                             <h3 className="text-[18px] font-semibold">Progress</h3>
-                            <span className="text-[14px] font-semibold text-[#007AFF] tabular-nums">
+                            <span className="text-[14px] font-semibold text-[#0A84FF] tabular-nums">
                               {displayUser.achievementsCount} unlocked
                             </span>
                           </div>
@@ -1877,7 +1960,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="space-y-2.5">
                   <div className="flex items-baseline justify-between">
                     <h3 className="text-[18px] font-semibold">Progress</h3>
-                    <span className="text-[14px] font-semibold text-[#007AFF] tabular-nums">
+                    <span className="text-[14px] font-semibold text-[#0A84FF] tabular-nums">
                       {earnedAchievements.length} / 57 unlocked
                     </span>
                   </div>
@@ -1897,10 +1980,90 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <p className="text-[12px] text-[#8E8E93]">{t('episodes', 'Episodes')}</p>
                     </div>
                     <div>
-                      <p className="text-[20px] font-bold text-[#007AFF]">18d</p>
+                      <p
+                        data-testid="profile-achievements-streak"
+                        className="text-[20px] font-bold text-[#0A84FF]"
+                      >
+                        {displayReadingStreak}d
+                      </p>
                       <p className="text-[12px] text-[#8E8E93]">Streak</p>
                     </div>
                   </div>
+
+                  {/* Calm 7-Day Reading History Strip */}
+                  {!isOtherUser && (
+                    <div
+                      data-testid="profile-streak-history"
+                      className="pt-2 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="font-medium text-[#8E8E93]">Last 7 days</span>
+                        <span className="text-[#8E8E93] tabular-nums">
+                          Best: {activeReadingStreakState?.longestStreak || 0}d
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-7 gap-2">
+                        {getLast7DaysReadingHistory(activeReadingStreakState).map((day) => {
+                          const active = day.completedCount > 0;
+                          return (
+                            <div
+                              key={day.dateKey}
+                              title={`${day.dateKey}: ${day.completedCount} episode${
+                                day.completedCount === 1 ? '' : 's'
+                              }`}
+                              className="flex flex-col items-center gap-1"
+                            >
+                              <div
+                                className={`w-full h-7 rounded-lg flex items-center justify-center text-[12px] font-semibold tabular-nums transition-colors ${
+                                  active
+                                    ? 'bg-[#0A84FF] text-white'
+                                    : day.isToday
+                                    ? 'bg-[#F2F2F7] dark:bg-[#1C1C1E] ring-1 ring-[#0A84FF]/45 text-[#8E8E93]'
+                                    : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93]'
+                                }`}
+                              >
+                                {active ? day.completedCount : '·'}
+                              </div>
+                              <span
+                                className={`text-[11px] font-medium ${
+                                  day.isToday
+                                    ? 'text-[#0A84FF]'
+                                    : 'text-[#8E8E93]'
+                                }`}
+                              >
+                                {day.label}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {canRestoreReadingStreak(activeReadingStreakState) && (
+                        <button
+                          type="button"
+                          data-testid="restore-reading-streak-btn"
+                          onClick={async () => {
+                            const restored = applyLocalGraceRestore();
+                            if (restored) {
+                              setProgressTick((t) => t + 1);
+                              socialApi
+                                .restoreReadingStreak({
+                                  userId: currentUser.id,
+                                  dateKey: getLocalDateKey(),
+                                })
+                                .catch(() => {});
+                              showToast('Reading streak restored with grace day', {
+                                type: 'success',
+                              });
+                            }
+                          }}
+                          className="w-full min-h-[44px] px-4 rounded-xl bg-[#0A84FF]/12 text-[#0A84FF] text-[14px] font-semibold ios-press cursor-pointer"
+                        >
+                          Restore yesterday&apos;s streak (free grace day)
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Clean Achievements Grid */}
@@ -1915,7 +2078,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowAchievementsModal(true)}
-                      className="text-[15px] font-medium text-[#007AFF] cursor-pointer ios-press"
+                      className="text-[15px] font-medium text-[#0A84FF] cursor-pointer ios-press"
                     >
                       See All
                     </button>
@@ -1960,7 +2123,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <span
                             className={`text-[13px] font-medium shrink-0 ${
                               isPinned
-                                ? 'text-[#007AFF]'
+                                ? 'text-[#0A84FF]'
                                 : 'text-[#8E8E93] inline-flex items-center gap-1'
                             }`}
                           >
@@ -1987,7 +2150,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                   <div className="py-3 flex items-center justify-between">
                     <span className="text-[#8E8E93]">Reading Time</span>
-                    <span className="font-medium tabular-nums">42h 15m</span>
+                    <span
+                      data-testid="profile-reading-time"
+                      className="font-medium tabular-nums"
+                    >
+                      {formatReadingDuration(readingSeconds)}
+                    </span>
                   </div>
                   <div className="py-3 flex items-center justify-between">
                     <span className="text-[#8E8E93]">Joined</span>
@@ -2250,7 +2418,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onClick={() => setSelectedStatusIcon(opt.icon)}
                     className={`min-h-[40px] rounded-lg text-[13px] font-semibold transition-all cursor-pointer ${
                       selected
-                        ? 'bg-white dark:bg-[#1C1C1E] text-[#007AFF] shadow-xs'
+                        ? 'bg-white dark:bg-[#1C1C1E] text-[#0A84FF] shadow-xs'
                         : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
                     }`}
                   >
@@ -2391,7 +2559,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         onClick={() => onVotePoll?.(selectedPost.id, opt.id)}
                         className={`w-full px-3.5 py-2.5 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
                           voted
-                            ? 'bg-[#007AFF]/12 text-[#007AFF] font-semibold'
+                            ? 'bg-[#0A84FF]/12 text-[#0A84FF] font-semibold'
                             : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
                         }`}
                       >
@@ -2410,7 +2578,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="button"
                   onClick={() => onReactPost?.(selectedPost.id, 'love')}
                   className={`inline-flex items-center gap-1.5 cursor-pointer ios-press ${
-                    selectedPost.userReaction ? 'text-[#007AFF] font-semibold' : ''
+                    selectedPost.userReaction ? 'text-[#0A84FF] font-semibold' : ''
                   }`}
                 >
                   <Heart
@@ -2438,7 +2606,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="button"
                   onClick={() => onToggleRepost?.(selectedPost.id)}
                   className={`inline-flex items-center gap-1.5 cursor-pointer ios-press ${
-                    selectedPost.isReposted ? 'text-[#007AFF] font-semibold' : ''
+                    selectedPost.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                   }`}
                 >
                   <Repeat2 className="w-[18px] h-[18px]" />
@@ -2451,7 +2619,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onClick={() => onToggleSave?.(selectedPost.id)}
                 aria-label={selectedPost.isSaved ? 'Remove bookmark' : 'Save post'}
                 className={`inline-flex items-center justify-center cursor-pointer ios-press ${
-                  selectedPost.isSaved ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                  selectedPost.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                 }`}
               >
                 <Bookmark
@@ -2547,7 +2715,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       }}
                       className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
-                      <MessageCircle className="w-5 h-5 text-[#007AFF] shrink-0" />
+                      <MessageCircle className="w-5 h-5 text-[#0A84FF] shrink-0" />
                       <span className="font-medium">{t('send_message', 'Send Message')}</span>
                     </button>
                   )}
@@ -2566,7 +2734,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       {isFollowed ? (
                         <UserMinus className="w-5 h-5 text-black dark:text-white shrink-0" />
                       ) : (
-                        <UserPlus className="w-5 h-5 text-[#007AFF] shrink-0" />
+                        <UserPlus className="w-5 h-5 text-[#0A84FF] shrink-0" />
                       )}
                       <span className="font-medium">
                         {isFollowed
@@ -2600,7 +2768,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <span className="flex items-center gap-3 min-w-0">
                         <Star
                           className={`w-5 h-5 shrink-0 ${
-                            isInCloseFriends ? 'text-[#34C759] fill-[#34C759]' : 'text-[#007AFF]'
+                            isInCloseFriends ? 'text-[#0A84FF] fill-[#0A84FF]' : 'text-[#0A84FF]'
                           }`}
                         />
                         <span className="font-medium truncate">
@@ -2634,7 +2802,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       {isStoryMuted ? (
-                        <Volume2 className="w-5 h-5 text-[#007AFF] shrink-0" />
+                        <Volume2 className="w-5 h-5 text-[#0A84FF] shrink-0" />
                       ) : (
                         <VolumeX className="w-5 h-5 text-[#8E8E93] shrink-0" />
                       )}
@@ -2653,7 +2821,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onClick={handleCopyProfileLink}
                     className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
-                    <Link2 className="w-5 h-5 text-[#007AFF] shrink-0" />
+                    <Link2 className="w-5 h-5 text-[#0A84FF] shrink-0" />
                     <span className="font-medium">{t('copy_profile_url', 'Copy Profile URL')}</span>
                   </button>
 
@@ -2665,7 +2833,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Info className="w-5 h-5 text-[#007AFF] shrink-0" />
+                      <Info className="w-5 h-5 text-[#0A84FF] shrink-0" />
                       <span className="font-medium">
                         {t('about_this_account', 'About This Account')}
                       </span>
@@ -2689,7 +2857,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       }
                     }}
                     className={`w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer ${
-                      isBlocked ? 'text-[#007AFF]' : 'text-[#FF3B30]'
+                      isBlocked ? 'text-[#0A84FF]' : 'text-[#FF3B30]'
                     }`}
                   >
                     <Ban className="w-5 h-5 shrink-0" />

@@ -21,7 +21,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
     name: 'Default',
     description: 'Clean standard system blue bubble',
     bubbleClass:
-      'bg-[#007AFF] text-white rounded-[20px] rounded-br-[6px] border border-[#007AFF]',
+      'bg-[#0A84FF] text-white rounded-[20px] rounded-br-[6px] border border-[#0A84FF]',
     textClass: 'text-white font-normal',
     previewText: 'Default',
     decorationPosition: 'top-right',
@@ -32,7 +32,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
     name: 'Deep Blue',
     description: 'Rich high-contrast blue bubble with crisp rim',
     bubbleClass:
-      'bg-[#0051B3] text-white border border-[#007AFF]/60 rounded-[20px] rounded-br-[6px] shadow-[0_2px_10px_rgba(0,122,255,0.22)] relative overflow-hidden',
+      'bg-[#0051B3] text-white border border-[#0A84FF]/60 rounded-[20px] rounded-br-[6px] shadow-[0_2px_10px_rgba(10, 132, 255,0.22)] relative overflow-hidden',
     textClass: 'text-white font-medium',
     previewText: 'Deep',
     decorationPosition: 'top-left',
@@ -58,7 +58,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
     name: 'Obsidian Ink',
     description: 'Minimalist monochrome ink bubble with blue crest',
     bubbleClass:
-      'bg-[#1C1C1E] text-white border border-[#007AFF]/50 rounded-[18px] rounded-br-[4px] shadow-[0_2px_10px_rgba(0,0,0,0.18)] relative overflow-hidden',
+      'bg-[#1C1C1E] text-white border border-[#0A84FF]/50 rounded-[18px] rounded-br-[4px] shadow-[0_2px_10px_rgba(0,0,0,0.18)] relative overflow-hidden',
     textClass: 'text-white font-medium',
     previewText: 'Ink',
     decorationPosition: 'top-left',
@@ -72,7 +72,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
           style={{ width: `${size}px`, height: `${size}px` }}
         >
           <svg viewBox="0 0 24 24" fill="none" className="w-full h-full">
-            <path d="M4 12L14 4L11 12H20L10 20L13 12H4Z" fill="#007AFF" />
+            <path d="M4 12L14 4L11 12H20L10 20L13 12H4Z" fill="#0A84FF" />
           </svg>
         </div>
       );
@@ -83,7 +83,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
     name: 'Editorial Line',
     description: 'Clean white editorial bubble with blue accent border',
     bubbleClass:
-      'bg-white dark:bg-[#1C1C1E] text-black dark:text-white border-[1.5px] border-[#007AFF] rounded-[20px] rounded-br-[6px] relative overflow-hidden',
+      'bg-white dark:bg-[#1C1C1E] text-black dark:text-white border-[1.5px] border-[#0A84FF] rounded-[20px] rounded-br-[6px] relative overflow-hidden',
     textClass: 'text-black dark:text-white font-medium',
     previewText: 'Line',
     decorationPosition: 'top-right',
@@ -97,7 +97,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
           style={{ width: `${size}px`, height: `${size}px` }}
         >
           <svg viewBox="0 0 24 24" fill="none" className="w-full h-full">
-            <path d="M5 17L17 5M11 5H17V11" stroke="#007AFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M5 17L17 5M11 5H17V11" stroke="#0A84FF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
       );
@@ -108,7 +108,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
     name: 'Soft Blue',
     description: 'Airy translucent blue bubble with subtle stroke',
     bubbleClass:
-      'bg-[#EAF3FF] dark:bg-[#007AFF]/20 text-black dark:text-white border border-[#007AFF]/25 rounded-[20px] rounded-br-[6px] relative overflow-hidden',
+      'bg-[#EAF3FF] dark:bg-[#0A84FF]/20 text-black dark:text-white border border-[#0A84FF]/25 rounded-[20px] rounded-br-[6px] relative overflow-hidden',
     textClass: 'text-black dark:text-white font-normal',
     previewText: 'Soft',
     decorationPosition: 'top-right',
@@ -122,7 +122,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
           style={{ width: `${size}px`, height: `${size}px` }}
         >
           <svg viewBox="0 0 24 24" fill="none" className="w-full h-full">
-            <rect x="5" y="5" width="14" height="14" rx="4" stroke="#007AFF" strokeWidth="2" />
+            <rect x="5" y="5" width="14" height="14" rx="4" stroke="#0A84FF" strokeWidth="2" />
           </svg>
         </div>
       );
@@ -268,7 +268,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
             paddingTop: 'max(12px, env(safe-area-inset-top, 12px))',
           }}
         >
-          <div className="min-w-[56px] shrink-0 flex justify-start items-center">
+          <div className="min-w-[76px] shrink-0 flex justify-start items-center">
             <BackButton
               id="bubble-style-cancel-btn"
               onClick={handleCancel}
@@ -287,12 +287,12 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
             {t('bubble_style', 'Bubble Style')}
           </h1>
 
-          <div className="min-w-[56px] shrink-0 flex justify-end items-center">
+          <div className="min-w-[76px] shrink-0 flex justify-end items-center">
             <button
               id="bubble-style-save-btn"
               type="button"
               onClick={handleSave}
-              className={`text-[16px] font-semibold tracking-normal cursor-pointer py-1.5 px-1 text-[#007AFF] transition-opacity ${
+              className={`text-[16px] font-semibold tracking-normal cursor-pointer py-1.5 px-1 text-[#0A84FF] transition-opacity ${
                 hasChanged ? 'opacity-100' : 'opacity-85 hover:opacity-100'
               }`}
             >
@@ -363,8 +363,8 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
                     className={`flex flex-col items-center justify-center p-2 rounded-[18px] transition-colors cursor-pointer group active:opacity-80 outline-none relative ${
                       isSelected
                         ? isLight
-                          ? 'bg-[#F2F2F7] ring-1.5 ring-[#007AFF]'
-                          : 'bg-[#1C1C1E] ring-1.5 ring-[#007AFF]'
+                          ? 'bg-[#F2F2F7] ring-1.5 ring-[#0A84FF]'
+                          : 'bg-[#1C1C1E] ring-1.5 ring-[#0A84FF]'
                         : isLight
                         ? 'bg-transparent hover:bg-black/5'
                         : 'bg-transparent hover:bg-white/5'
@@ -403,7 +403,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
                       </div>
 
                       {isSelected && (
-                        <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#007AFF] flex items-center justify-center text-white shadow-xs z-20">
+                        <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#0A84FF] flex items-center justify-center text-white shadow-xs z-20">
                           <Check className="w-2.5 h-2.5 stroke-[3]" />
                         </div>
                       )}
@@ -412,7 +412,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
                     <span
                       className={`text-[12px] sm:text-[12.5px] text-center mt-2 truncate w-full px-0.5 ${
                         isSelected
-                          ? 'text-[#007AFF] font-semibold'
+                          ? 'text-[#0A84FF] font-semibold'
                           : isLight
                           ? 'text-[#3C3C43] group-hover:text-[#000000] font-normal'
                           : 'text-[#E5E5EA] group-hover:text-white font-normal'

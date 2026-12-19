@@ -6,12 +6,158 @@ import path from 'path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
+import crypto from 'crypto';
 import nodemailer from 'nodemailer';
+import {
+  ALLOW_PREVIEW_AUTH,
+  AuthenticatedRequest,
+  USING_EPHEMERAL_SESSION_SECRET,
+  authCredentialsByUserId,
+  extractBearerToken,
+  findCredentialByIdentifier,
+  hashPassword,
+  issueSessionToken,
+  loadActiveSessions,
+  loadAuthCredentials,
+  requireAuth,
+  resolveAuthorizedUserId,
+  revokeSession,
+  serializeActiveSessions,
+  serializeAuthCredentials,
+  verifyPassword,
+  verifySessionToken,
+} from './server/auth.js';
+import {
+  buildObjectStorageKey,
+  getMediaStorageConfig,
+  signPrivateMediaAccess,
+  validateInlineMediaPayload,
+  validateUploadMetadata,
+} from './server/storage.js';
+import { getProductionInfraStatus, logEvent } from './server/infra.js';
+
+function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const app = express();
 const PORT = 3000;
 
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  next();
+});
+
 app.use(express.json({ limit: '25mb' }));
+
+// Lightweight zero-dependency sliding-window rate limiter
+function createRateLimiter(options: {
+  windowMs: number;
+  max: number;
+  keyFn?: (req: express.Request) => string;
+  message?: string;
+}): express.RequestHandler {
+  const hits = new Map<string, number[]>();
+  return (req, res, next) => {
+    const now = Date.now();
+    const cutoff = now - options.windowMs;
+    const rawKey = options.keyFn
+      ? options.keyFn(req)
+      : String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
+          .split(',')[0]
+          .trim();
+    const key = rawKey || 'local';
+    const prev = (hits.get(key) || []).filter((ts) => ts > cutoff);
+    if (prev.length >= options.max) {
+      return res.status(429).json({
+        error: options.message || 'Too many requests. Please wait a moment and try again.',
+      });
+    }
+    prev.push(now);
+    hits.set(key, prev);
+    if (hits.size > 5000) {
+      for (const [k, list] of hits.entries()) {
+        if (list.every((ts) => ts <= cutoff)) hits.delete(k);
+      }
+    }
+    next();
+  };
+}
+
+const getClientIp = (req: express.Request): string =>
+  String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
+    .split(',')[0]
+    .trim();
+
+const emailSendVerifyLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  keyFn: (req) => `${getClientIp(req)}:${String(req.body?.email || '').trim().toLowerCase()}`,
+  message: 'Too many verification code requests. Please wait a few minutes.',
+});
+const emailVerifyCodeLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  keyFn: (req) => `${getClientIp(req)}:${String(req.body?.email || '').trim().toLowerCase()}`,
+  message: 'Too many verification attempts. Please request a new code later.',
+});
+const emailSendMessageLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  message: 'Too many email messages sent. Please wait a few minutes.',
+});
+const reportsLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  message: 'Too many reports submitted. Please try again later.',
+});
+const streakRestoreLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  message: 'Too many streak restore attempts. Please wait a few minutes.',
+});
+const messagesSendLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: 'You are sending messages too quickly. Please slow down.',
+});
+const storyInteractionLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: 'Too many story interactions. Please slow down.',
+});
+const translateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many translation requests. Please wait a moment.',
+});
+const gameImageLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 15,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many image generation requests. Please wait a few minutes.',
+});
+const rewardLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 15,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many reward requests. Please wait a moment.',
+});
+const telegramLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many Telegram integration requests. Please wait a few minutes.',
+});
 
 // Serve local Apple iOS emoji PNG assets cleanly in both dev and production
 app.use(
@@ -22,154 +168,333 @@ app.use(
   })
 );
 
-// In-Memory state for server authority
-let serverRooms = [
-  {
-    id: 'table-001',
-    name: 'Table 001 - Red Velvet VIP',
-    maxPlayers: 10,
-    players: [
-      {
-        id: 'bot-1',
-        name: 'Elena',
-        age: 22,
-        gender: 'Girl',
-        avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=400&q=80',
-        level: 5,
-        league: 'Gold',
-        kissPoints: 42,
-        youtubePoints: 120,
-        emotionPoints: 35,
-        admire: 88,
-        seatIndex: 0,
-        isOnline: true,
-      },
-      {
-        id: 'bot-2',
-        name: 'Marco',
-        age: 25,
-        gender: 'Boy',
-        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-        level: 8,
-        league: 'Platinum',
-        kissPoints: 15,
-        youtubePoints: 240,
-        emotionPoints: 90,
-        admire: 110,
-        seatIndex: 1,
-        isOnline: true,
-      },
-      {
-        id: 'bot-3',
-        name: 'Sofia',
-        age: 21,
-        gender: 'Girl',
-        avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80',
-        level: 3,
-        league: 'Silver',
-        kissPoints: 28,
-        youtubePoints: 50,
-        emotionPoints: 19,
-        admire: 45,
-        seatIndex: 3,
-        isOnline: true,
-      },
-      {
-        id: 'bot-4',
-        name: 'Alex',
-        age: 24,
-        gender: 'Non-binary',
-        avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=400&q=80',
-        level: 6,
-        league: 'Gold',
-        kissPoints: 60,
-        youtubePoints: 180,
-        emotionPoints: 75,
-        admire: 95,
-        seatIndex: 4,
-        isOnline: true,
-      },
-      {
-        id: 'bot-5',
-        name: 'Chloe',
-        age: 23,
-        gender: 'Girl',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-        level: 12,
-        league: 'Diamond',
-        kissPoints: 140,
-        youtubePoints: 510,
-        emotionPoints: 210,
-        admire: 320,
-        seatIndex: 6,
-        isOnline: true,
-      },
-    ],
-    chatMessages: [
-      {
-        id: 'm1',
-        senderId: 'bot-1',
-        senderName: 'Elena',
-        senderGender: 'Girl',
-        senderAvatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=400&q=80',
-        text: 'Welcome to enmmoe Table 001! ❤️ Who wants to play some tunes?',
-        timestamp: Date.now() - 300000,
-        type: 'chat',
-      },
-    ],
-  },
-  ...Array.from({ length: 19 }).map((_, idx) => ({
-    id: `table-00${idx + 2}`.replace('0010', '010'),
-    name: `Table 00${idx + 2} - Flirt Lounge`.replace('0010', '010'),
-    maxPlayers: 10,
-    players: [],
-    chatMessages: [],
-  })),
-];
+// Date key & Streak helpers (timezone-aware via client YYYY-MM-DD clamped to ±1 day of server UTC)
+function formatServerDateKey(date: Date = new Date()): string {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
-// User Account Profile Permanent Stats Store
-const userProfileStats = new Map<string, {
-  id: string;
-  kissPoints: number;
-  hearts: number;
-  admire: number;
-  updatedAt: number;
-}>();
+function getPreviousDateKeyServer(dateKey: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!parts) return formatServerDateKey(new Date(Date.now() - 86400000));
+  const ms = Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12, 0, 0);
+  const prev = new Date(ms - 86400000);
+  const y = prev.getUTCFullYear();
+  const m = String(prev.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(prev.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
-// User Stats Sync / Save endpoint (Permanent Account Saving)
-app.post('/api/user/sync-stats', (req, res) => {
-  const { userId, kissPoints, hearts, admire } = req.body;
-  if (!userId) {
-    return res.status(400).json({ error: 'User ID is required' });
+function getNextDateKeyServer(dateKey: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!parts) return formatServerDateKey(new Date(Date.now() + 86400000));
+  const ms = Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12, 0, 0);
+  const next = new Date(ms + 86400000);
+  const y = next.getUTCFullYear();
+  const m = String(next.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(next.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function normalizeDateKey(raw: unknown): string {
+  const serverToday = formatServerDateKey();
+  if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    const candidate = raw.trim();
+    const minKey = getPreviousDateKeyServer(serverToday);
+    const maxKey = getNextDateKeyServer(serverToday);
+    if (candidate >= minKey && candidate <= maxKey) {
+      return candidate;
+    }
   }
+  return serverToday;
+}
 
-  const existing = userProfileStats.get(userId) || {
-    id: userId,
-    kissPoints: 0,
-    hearts: 100,
-    admire: 0,
-    updatedAt: Date.now(),
-  };
+function isStreakStillActive(lastCompletedDate: string | undefined, todayKey: string): boolean {
+  if (!lastCompletedDate) return false;
+  return lastCompletedDate === todayKey || lastCompletedDate === getPreviousDateKeyServer(todayKey);
+}
 
-  const updatedStats = {
-    ...existing,
-    kissPoints: kissPoints !== undefined ? kissPoints : existing.kissPoints,
-    hearts: hearts !== undefined ? hearts : existing.hearts,
-    admire: admire !== undefined ? admire : existing.admire,
-    updatedAt: Date.now(),
-  };
+// Health & infrastructure readiness endpoints (non-secret status only)
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', app: 'enmmoe' });
+});
 
-  userProfileStats.set(userId, updatedStats);
-
+app.get('/api/infra/status', (req, res) => {
+  const header = req.headers.authorization;
+  const token =
+    typeof header === 'string' && header.toLowerCase().startsWith('bearer ')
+      ? header.slice(7).trim()
+      : null;
+  const session = verifySessionToken(token);
+  if (!session || session.role !== 'admin') {
+    return res.json({ success: true, status: 'ok' });
+  }
   res.json({
     success: true,
-    stats: updatedStats,
+    ...getProductionInfraStatus(),
+    auth: {
+      ephemeralSessionSecret: USING_EPHEMERAL_SESSION_SECRET,
+      previewAutoSessionEnabled: ALLOW_PREVIEW_AUTH,
+    },
   });
 });
 
-// Health endpoint
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', app: 'enmmoe' });
+// ================= AUTHENTICATION & SESSIONS =================
+const authLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 25,
+  message: 'Too many authentication attempts. Please wait a few minutes.',
+});
+
+app.post('/api/auth/register', authLimiter, (req, res) => {
+  const { name, username, email, password } = req.body || {};
+  const cleanName = typeof name === 'string' ? name.trim().slice(0, 60) : '';
+  const cleanUsername =
+    typeof username === 'string'
+      ? username.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 32)
+      : '';
+  const cleanEmail =
+    typeof email === 'string' && email.trim() ? email.replace(/[\r\n]/g, '').trim().toLowerCase() : undefined;
+  const cleanPassword = typeof password === 'string' ? password : '';
+
+  if (!cleanName || !cleanUsername || cleanUsername.length < 2) {
+    return res.status(400).json({ error: 'Display name and username (min 2 chars) are required.' });
+  }
+  if (cleanPassword.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  }
+  if (cleanEmail && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 254)) {
+    return res.status(400).json({ error: 'Please provide a valid email address.' });
+  }
+  const usernameTakenInDirectory = Array.from(serverUserDirectory.values()).some(
+    (entry) => entry.username && entry.username.trim().toLowerCase() === cleanUsername
+  );
+  if (
+    findCredentialByIdentifier(cleanUsername) ||
+    usernameTakenInDirectory ||
+    (cleanEmail && findCredentialByIdentifier(cleanEmail))
+  ) {
+    return res.status(409).json({ error: 'An account with that username or email already exists.' });
+  }
+
+  const userId = `user-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  const { hash, salt } = hashPassword(cleanPassword);
+  authCredentialsByUserId.set(userId, {
+    userId,
+    username: cleanUsername,
+    email: cleanEmail,
+    passwordHash: hash,
+    salt,
+    role: 'user',
+    createdAt: Date.now(),
+  });
+  serverUserDirectory.set(userId, {
+    id: userId,
+    name: cleanName,
+    username: cleanUsername,
+    avatar: '',
+    isVerified: false,
+  });
+  const { token, session } = issueSessionToken({ userId, username: cleanUsername, role: 'user' });
+  saveSocialDb();
+  logEvent('info', 'auth.register', { userId, username: cleanUsername });
+
+  res.status(201).json({
+    success: true,
+    token,
+    user: { id: userId, name: cleanName, username: cleanUsername, email: cleanEmail, role: session.role },
+    expiresAt: session.expiresAt,
+  });
+});
+
+app.post('/api/auth/login', authLimiter, (req, res) => {
+  const { identifier, password } = req.body || {};
+  const cleanId = typeof identifier === 'string' ? identifier.trim() : '';
+  const cleanPassword = typeof password === 'string' ? password : '';
+  if (!cleanId || !cleanPassword) {
+    return res.status(400).json({ error: 'Username/email and password are required.' });
+  }
+
+  const cred = findCredentialByIdentifier(cleanId);
+  if (!cred || !verifyPassword(cleanPassword, cred.salt, cred.passwordHash)) {
+    logEvent('warn', 'auth.login_failed', { identifier: cleanId.slice(0, 64) });
+    return res.status(401).json({ error: 'Invalid credentials.' });
+  }
+
+  const dir = serverUserDirectory.get(cred.userId);
+  const { token, session } = issueSessionToken({
+    userId: cred.userId,
+    username: cred.username,
+    role: cred.role,
+  });
+  saveSocialDb();
+  logEvent('info', 'auth.login', { userId: cred.userId });
+
+  res.json({
+    success: true,
+    token,
+    user: {
+      id: cred.userId,
+      name: dir?.name || cred.username,
+      username: cred.username,
+      avatar: dir?.avatar || '',
+      isVerified: Boolean(dir?.isVerified),
+      role: cred.role,
+    },
+    expiresAt: session.expiresAt,
+  });
+});
+
+// Safe one-time account claiming for existing demo accounts without credentials yet.
+// In production, claiming pre-existing accounts is disabled unless an owner-issued CLAIM_SECRET is provided.
+app.post('/api/auth/claim', authLimiter, (req, res) => {
+  if (!ALLOW_PREVIEW_AUTH) {
+    const expectedSecret = process.env.CLAIM_SECRET?.trim() || '';
+    const providedSecret = String(req.headers['x-claim-secret'] || '').trim();
+    const secretOk =
+      expectedSecret.length >= 16 &&
+      providedSecret.length === expectedSecret.length &&
+      crypto.timingSafeEqual(Buffer.from(expectedSecret, 'utf8'), Buffer.from(providedSecret, 'utf8'));
+    if (!secretOk) {
+      return res.status(403).json({
+        error: 'Account claiming is disabled in production without owner-approved ownership verification.',
+      });
+    }
+  }
+  const { userId, password, email } = req.body || {};
+  const uid = typeof userId === 'string' ? userId.trim() : '';
+  const cleanPassword = typeof password === 'string' ? password : '';
+  if (!uid || cleanPassword.length < 8) {
+    return res.status(400).json({ error: 'Valid userId and password (min 8 chars) are required.' });
+  }
+  if (!serverUserDirectory.has(uid)) {
+    return res.status(404).json({ error: 'Account not found.' });
+  }
+  if (authCredentialsByUserId.has(uid)) {
+    return res.status(409).json({ error: 'This account has already been claimed. Please sign in.' });
+  }
+  const cleanEmail =
+    typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && email.trim().length <= 254
+      ? email.trim().toLowerCase()
+      : undefined;
+  if (cleanEmail && findCredentialByIdentifier(cleanEmail)) {
+    return res.status(409).json({ error: 'That email address is already linked to another account.' });
+  }
+  const dir = serverUserDirectory.get(uid)!;
+  const { hash, salt } = hashPassword(cleanPassword);
+  authCredentialsByUserId.set(uid, {
+    userId: uid,
+    username: dir.username || uid,
+    email: cleanEmail,
+    passwordHash: hash,
+    salt,
+    role: 'user',
+    createdAt: Date.now(),
+    claimedAt: Date.now(),
+  });
+  const { token, session } = issueSessionToken({ userId: uid, username: dir.username || uid, role: 'user' });
+  saveSocialDb();
+  logEvent('info', 'auth.account_claimed', { userId: uid });
+
+  res.json({
+    success: true,
+    token,
+    user: { id: uid, name: dir.name, username: dir.username, avatar: dir.avatar, isVerified: dir.isVerified, role: 'user' },
+    expiresAt: session.expiresAt,
+  });
+});
+
+// Dev/preview-only session issuer so preview stays immediately usable; disabled in production!
+app.post('/api/auth/dev-session', authLimiter, (req, res) => {
+  if (!ALLOW_PREVIEW_AUTH) {
+    return res.status(403).json({ error: 'Preview sessions are disabled in production.' });
+  }
+  const rawUid = typeof req.body?.userId === 'string' && req.body.userId.trim() ? req.body.userId.trim() : 'user-me';
+  const safeUid = rawUid.slice(0, 64).replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeUid) {
+    return res.status(400).json({ error: 'Invalid userId.' });
+  }
+  // Never allow dev-session to bypass an already password-claimed account in real use
+  if (authCredentialsByUserId.has(safeUid)) {
+    return res.status(409).json({ error: 'Account requires password sign-in.' });
+  }
+  const dir = serverUserDirectory.get(safeUid);
+  const username = dir?.username || (safeUid === 'user-me' ? 'alex_creator' : safeUid);
+  const { token, session } = issueSessionToken({ userId: safeUid, username, role: 'user' });
+  saveSocialDb();
+  res.json({
+    success: true,
+    token,
+    user: {
+      id: safeUid,
+      username,
+      name: dir?.name || 'Alex',
+      role: 'user',
+    },
+    expiresAt: session.expiresAt,
+    previewOnly: true,
+  });
+});
+
+app.get('/api/auth/me', requireAuth, (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const dir = serverUserDirectory.get(auth.userId);
+  res.json({
+    success: true,
+    user: {
+      id: auth.userId,
+      username: auth.username,
+      name: dir?.name || auth.username,
+      avatar: dir?.avatar || '',
+      isVerified: Boolean(dir?.isVerified),
+      role: auth.role,
+    },
+  });
+});
+
+app.post('/api/auth/logout', requireAuth, (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  revokeSession(auth.sessionId);
+  saveSocialDb();
+  logEvent('info', 'auth.logout', { userId: auth.userId });
+  res.json({ success: true });
+});
+
+// ================= MEDIA STORAGE POLICY ENDPOINTS =================
+app.get('/api/media/config', (_req, res) => {
+  res.json({ success: true, storage: getMediaStorageConfig() });
+});
+
+app.post('/api/media/upload-policy', requireAuth, (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const check = validateUploadMetadata(req.body || {});
+  if (check.ok === false) {
+    return res.status(400).json({ error: (check as { ok: false; error: string }).error });
+  }
+  const cfg = getMediaStorageConfig();
+  const objectKey = buildObjectStorageKey({
+    visibility: check.visibility,
+    ownerId: auth.userId,
+    mimeType: check.mimeType,
+    purpose: typeof req.body?.purpose === 'string' ? req.body.purpose : 'upload',
+  });
+  const signedAccess =
+    check.visibility === 'private' ? signPrivateMediaAccess(objectKey, auth.userId, 300) : null;
+
+  res.json({
+    success: true,
+    objectKey,
+    visibility: check.visibility,
+    maxBytes: check.maxBytes,
+    provider: cfg.provider,
+    bucketConfigured: cfg.bucketConfigured,
+    signedAccess,
+    note: cfg.bucketConfigured
+      ? 'Ready for presigned upload via configured object storage provider.'
+      : 'Object storage bucket not configured yet. Configure STORAGE_PROVIDER and STORAGE_BUCKET to enable direct uploads.',
+  });
 });
 
 // ================= MESSAGING & STORIES SERVER AUTHORITY =================
@@ -189,6 +514,45 @@ interface ServerUserPrivacy {
   closeFriendIds: string[];
   hiddenStoryUserIds: string[];
   mutedStoryAuthorIds: string[];
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
+  readingStreakNotifs?: boolean;
+  chatStreakNotifs?: boolean;
+  soundEffectsEnabled?: boolean;
+  hapticsEnabled?: boolean;
+  reduceMotion?: boolean;
+  reduceTransparency?: boolean;
+  showStreakBadges?: boolean;
+}
+
+interface ServerReadingStreak {
+  currentStreak: number;
+  longestStreak: number;
+  lastCompletedDate?: string;
+  dailyCompletedKeys: Record<string, string[]>;
+  totalEpisodesCompleted: number;
+  totalReadingSeconds: number;
+  graceRestoreUsedAt?: number;
+  lastGraceRestoreDate?: string;
+  updatedAt: number;
+}
+
+const serverUserReadingStreaks = new Map<string, ServerReadingStreak>();
+
+function getOrCreateReadingStreak(userId: string): ServerReadingStreak {
+  const existing = serverUserReadingStreaks.get(userId);
+  if (existing) return existing;
+  const created: ServerReadingStreak = {
+    currentStreak: 0,
+    longestStreak: 0,
+    dailyCompletedKeys: {},
+    totalEpisodesCompleted: 0,
+    totalReadingSeconds: 0,
+    updatedAt: Date.now(),
+  };
+  serverUserReadingStreaks.set(userId, created);
+  return created;
 }
 
 const serverUserDirectory = new Map<
@@ -646,6 +1010,10 @@ serverConversations.forEach((c) => {
 const SOCIAL_DB_DIR = path.join(process.cwd(), '.data');
 const SOCIAL_DB_FILE = path.join(SOCIAL_DB_DIR, 'social-db.json');
 
+const dailyRewardByUser = new Map<string, { lastClaimTimestamp: number; streakDays: number }>();
+const storeHeartsByUser = new Map<string, { lastClaimTimestamp: number }>();
+const telegramVerifiedAtByUser = new Map<string, number>();
+
 function saveSocialDb() {
   try {
     if (!fs.existsSync(SOCIAL_DB_DIR)) {
@@ -655,6 +1023,13 @@ function saveSocialDb() {
       conversations: serverConversations,
       userDirectory: Array.from(serverUserDirectory.entries()),
       privacyByUser: Array.from(serverUsersPrivacy.entries()),
+      readingStreaksByUser: Array.from(serverUserReadingStreaks.entries()),
+      reports: serverReports.slice(0, 200),
+      authCredentials: serializeAuthCredentials(),
+      activeSessions: serializeActiveSessions(),
+      dailyRewardByUser: Array.from(dailyRewardByUser.entries()),
+      storeHeartsByUser: Array.from(storeHeartsByUser.entries()),
+      telegramVerifiedAtByUser: Array.from(telegramVerifiedAtByUser.entries()),
     };
     const tmpFile = `${SOCIAL_DB_FILE}.tmp`;
     fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2), 'utf8');
@@ -683,6 +1058,43 @@ function loadSocialDb() {
         if (id && entry) serverUsersPrivacy.set(String(id), entry);
       }
     }
+    if (Array.isArray(parsed.readingStreaksByUser)) {
+      for (const [id, entry] of parsed.readingStreaksByUser) {
+        if (id && entry) serverUserReadingStreaks.set(String(id), entry);
+      }
+    }
+    if (Array.isArray(parsed.dailyRewardByUser)) {
+      for (const [id, entry] of parsed.dailyRewardByUser) {
+        if (id && entry && typeof entry.lastClaimTimestamp === 'number') {
+          dailyRewardByUser.set(String(id), {
+            lastClaimTimestamp: entry.lastClaimTimestamp,
+            streakDays: Number(entry.streakDays || 1),
+          });
+        }
+      }
+    }
+    if (Array.isArray(parsed.storeHeartsByUser)) {
+      for (const [id, entry] of parsed.storeHeartsByUser) {
+        if (id && entry && typeof entry.lastClaimTimestamp === 'number') {
+          storeHeartsByUser.set(String(id), { lastClaimTimestamp: entry.lastClaimTimestamp });
+        }
+      }
+    }
+    if (Array.isArray(parsed.telegramVerifiedAtByUser)) {
+      for (const [id, ts] of parsed.telegramVerifiedAtByUser) {
+        if (id && typeof ts === 'number') {
+          telegramVerifiedAtByUser.set(String(id), ts);
+        }
+      }
+    }
+    if (Array.isArray(parsed.reports)) {
+      serverReports.length = 0;
+      for (const r of parsed.reports) {
+        if (r && r.id) serverReports.push(r);
+      }
+    }
+    loadAuthCredentials(parsed.authCredentials);
+    loadActiveSessions(parsed.activeSessions);
     if (Array.isArray(parsed.conversations)) {
       serverConversations.length = 0;
       for (const c of parsed.conversations) {
@@ -1011,6 +1423,22 @@ function formatConversationForViewer(conv: any, viewerId: string) {
   };
 }
 
+function isStoryAccessibleForInteraction(story: any, viewerId: string): boolean {
+  if (isStoryVisibleOnServer(story, viewerId, Date.now())) return true;
+  if (viewerId === story.authorId) return true;
+  // Allow viewing/interacting with expired stories only if featured in a highlight and not blocked/hidden/restricted
+  const inHighlight = serverHighlights.some((h) => Array.isArray(h.storyIds) && h.storyIds.includes(story.id));
+  if (!inHighlight) return false;
+  const viewerPriv = getOrCreateUserPrivacy(viewerId);
+  const authorPriv = getOrCreateUserPrivacy(story.authorId);
+  if (viewerPriv.blockedUserIds.includes(story.authorId)) return false;
+  if (authorPriv.blockedUserIds.includes(viewerId)) return false;
+  if ((story.hiddenFromIds || []).includes(viewerId)) return false;
+  if (story.audience === 'subscribers' && !viewerPriv.followingIds.includes(story.authorId)) return false;
+  if (story.audience === 'close_friends' && !authorPriv.closeFriendIds.includes(viewerId)) return false;
+  return true;
+}
+
 function formatStoryForViewer(story: any, viewerId: string) {
   const isOwner = story.authorId === viewerId;
   const viewerEntry = (story.viewers || []).find((v: any) => v.userId === viewerId);
@@ -1019,24 +1447,54 @@ function formatStoryForViewer(story: any, viewerId: string) {
     isSeen: Boolean(viewerEntry) || Boolean(story.isSeen),
   };
   if (story.poll?.voterVotes) {
+    const { voterVotes, ...pollRest } = story.poll;
     sanitized.poll = {
-      ...story.poll,
-      userVote: story.poll.voterVotes[viewerId],
+      ...pollRest,
+      userVote: voterVotes[viewerId],
+      ...(isOwner ? { voterVotes } : {}),
     };
   }
   if (!isOwner) {
-    // Keep aggregate counts, hide private full viewer list from non-owners
+    // Keep aggregate counts and caller's own state; hide private viewer lists & other users' replies
     delete sanitized.viewers;
     delete sanitized.hiddenFromIds;
+    if (Array.isArray(story.likedByIds)) {
+      sanitized.likedByIds = story.likedByIds.includes(viewerId) ? [viewerId] : [];
+    }
+    if (Array.isArray(story.reactions)) {
+      sanitized.reactions = story.reactions.filter((r: any) => r.userId === viewerId);
+    }
+    if (Array.isArray(story.stickers)) {
+      sanitized.stickers = story.stickers.map((st: any) => {
+        if (st?.type === 'question' && Array.isArray(st.responses)) {
+          return { ...st, responses: st.responses.filter((r: any) => r.userId === viewerId) };
+        }
+        if (st?.type === 'slider' && st.sliderValues) {
+          return {
+            ...st,
+            sliderValues: st.sliderValues[viewerId] !== undefined ? { [viewerId]: st.sliderValues[viewerId] } : {},
+          };
+        }
+        if (st?.type === 'countdown' && Array.isArray(st.reminderUserIds)) {
+          return {
+            ...st,
+            reminderUserIds: st.reminderUserIds.includes(viewerId) ? [viewerId] : [],
+          };
+        }
+        return st;
+      });
+    }
   }
   return sanitized;
 }
 
-// 1. Bootstrap messaging, stories, archive & highlights for a viewer
-app.get('/api/social/bootstrap', (req, res) => {
-  const userId = String(req.query.userId || 'user-me');
+// 1. Bootstrap messaging, stories, archive & highlights for the authenticated viewer
+app.get('/api/social/bootstrap', requireAuth, (req, res) => {
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, req.query.userId);
+  if (!userId) return;
   const now = Date.now();
   const priv = getOrCreateUserPrivacy(userId);
+  const readingStreak = getOrCreateReadingStreak(userId);
 
   const visibleConversations = serverConversations
     .filter((c) => getConversationMemberIds(c).includes(userId))
@@ -1052,6 +1510,7 @@ app.get('/api/social/bootstrap', (req, res) => {
   res.json({
     success: true,
     privacy: priv,
+    readingStreak,
     onlineUserIds: getVisibleOnlineUserIds(),
     conversations: visibleConversations,
     stories: visibleStories,
@@ -1060,10 +1519,12 @@ app.get('/api/social/bootstrap', (req, res) => {
   });
 });
 
-// 2. Persist user privacy & story/message controls
-app.post('/api/users/privacy', (req, res) => {
-  const { userId = 'user-me', name, username, avatar, isVerified, ...updates } = req.body || {};
-  const uid = String(userId);
+// 2. Persist user privacy & story/message/quiet-hours controls
+app.post('/api/users/privacy', requireAuth, (req, res) => {
+  const { userId: claimedUserId, name, username, avatar, isVerified, ...updates } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
+  const userId = uid;
   const priv = getOrCreateUserPrivacy(uid);
   const prevActivity = priv.showActivityStatus;
 
@@ -1094,12 +1555,36 @@ app.post('/api/users/privacy', (req, res) => {
     priv.storyReplyPermission = updates.storyReplyPermission;
   }
   if (typeof updates.saveStoriesToArchive === 'boolean') priv.saveStoriesToArchive = updates.saveStoriesToArchive;
-  if (Array.isArray(updates.followingIds)) priv.followingIds = updates.followingIds.map(String);
-  if (Array.isArray(updates.blockedUserIds)) priv.blockedUserIds = updates.blockedUserIds.map(String);
-  if (Array.isArray(updates.mutedUserIds)) priv.mutedUserIds = updates.mutedUserIds.map(String);
-  if (Array.isArray(updates.closeFriendIds)) priv.closeFriendIds = updates.closeFriendIds.map(String);
-  if (Array.isArray(updates.hiddenStoryUserIds)) priv.hiddenStoryUserIds = updates.hiddenStoryUserIds.map(String);
-  if (Array.isArray(updates.mutedStoryAuthorIds)) priv.mutedStoryAuthorIds = updates.mutedStoryAuthorIds.map(String);
+  const sanitizeIdList = (arr: unknown): string[] =>
+    Array.isArray(arr)
+      ? Array.from(
+          new Set(
+            arr
+              .map((item) => String(item).trim().slice(0, 100))
+              .filter((id) => id && id !== '__proto__' && id !== 'constructor' && id !== 'prototype')
+          )
+        ).slice(0, 500)
+      : [];
+  if (Array.isArray(updates.followingIds)) priv.followingIds = sanitizeIdList(updates.followingIds);
+  if (Array.isArray(updates.blockedUserIds)) priv.blockedUserIds = sanitizeIdList(updates.blockedUserIds);
+  if (Array.isArray(updates.mutedUserIds)) priv.mutedUserIds = sanitizeIdList(updates.mutedUserIds);
+  if (Array.isArray(updates.closeFriendIds)) priv.closeFriendIds = sanitizeIdList(updates.closeFriendIds);
+  if (Array.isArray(updates.hiddenStoryUserIds)) priv.hiddenStoryUserIds = sanitizeIdList(updates.hiddenStoryUserIds);
+  if (Array.isArray(updates.mutedStoryAuthorIds)) priv.mutedStoryAuthorIds = sanitizeIdList(updates.mutedStoryAuthorIds);
+  if (typeof updates.quietHoursEnabled === 'boolean') priv.quietHoursEnabled = updates.quietHoursEnabled;
+  if (typeof updates.quietHoursStart === 'string' && /^\d{1,2}:\d{2}$/.test(updates.quietHoursStart)) {
+    priv.quietHoursStart = updates.quietHoursStart;
+  }
+  if (typeof updates.quietHoursEnd === 'string' && /^\d{1,2}:\d{2}$/.test(updates.quietHoursEnd)) {
+    priv.quietHoursEnd = updates.quietHoursEnd;
+  }
+  if (typeof updates.readingStreakNotifs === 'boolean') priv.readingStreakNotifs = updates.readingStreakNotifs;
+  if (typeof updates.chatStreakNotifs === 'boolean') priv.chatStreakNotifs = updates.chatStreakNotifs;
+  if (typeof updates.soundEffectsEnabled === 'boolean') priv.soundEffectsEnabled = updates.soundEffectsEnabled;
+  if (typeof updates.hapticsEnabled === 'boolean') priv.hapticsEnabled = updates.hapticsEnabled;
+  if (typeof updates.reduceMotion === 'boolean') priv.reduceMotion = updates.reduceMotion;
+  if (typeof updates.reduceTransparency === 'boolean') priv.reduceTransparency = updates.reduceTransparency;
+  if (typeof updates.showStreakBadges === 'boolean') priv.showStreakBadges = updates.showStreakBadges;
 
   saveSocialDb();
 
@@ -1116,9 +1601,10 @@ app.post('/api/users/privacy', (req, res) => {
 });
 
 // 3. Start or retrieve DM / group conversation (privacy-enforced)
-app.post('/api/messages/conversation', (req, res) => {
-  const { userId = 'user-me', targetUserId, targetUserData, title, participantIds } = req.body || {};
-  const uid = String(userId);
+app.post('/api/messages/conversation', requireAuth, (req, res) => {
+  const { userId: claimedUserId, targetUserId, targetUserData, title, participantIds } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
   const senderPriv = getOrCreateUserPrivacy(uid);
 
   if (Array.isArray(participantIds) && participantIds.length > 0) {
@@ -1225,12 +1711,36 @@ app.post('/api/messages/conversation', (req, res) => {
 });
 
 // 4. Send Direct Message
-app.post('/api/messages/send', (req, res) => {
-  const { conversationId, senderId = 'user-me', senderName, senderUsername, senderAvatar, text, replyTo, storyReply, bubbleStyle } = req.body || {};
-  const uid = String(senderId);
+app.post('/api/messages/send', requireAuth, messagesSendLimiter, (req, res) => {
+  const {
+    conversationId,
+    senderId: claimedSenderId,
+    senderName,
+    senderUsername,
+    senderAvatar,
+    text,
+    mediaType,
+    mediaUrl,
+    voiceDuration,
+    replyTo,
+    storyReply,
+    isForwarded,
+    forwardedFrom,
+    bubbleStyle,
+    clientDateKey,
+  } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedSenderId);
+  if (!uid) return;
   const cleanText = typeof text === 'string' ? text.trim() : '';
-  if (!conversationId || !cleanText) {
-    return res.status(400).json({ error: 'conversationId and non-empty message text are required.' });
+  const cleanMediaUrl = typeof mediaUrl === 'string' ? mediaUrl.trim() : '';
+  if (!conversationId || (!cleanText && !cleanMediaUrl && !storyReply)) {
+    return res.status(400).json({ error: 'conversationId and non-empty message content are required.' });
+  }
+  if (cleanMediaUrl) {
+    const mediaCheck = validateInlineMediaPayload(cleanMediaUrl, 'dm');
+    if (mediaCheck.ok === false) {
+      return res.status(413).json({ error: (mediaCheck as { ok: false; error: string }).error });
+    }
   }
 
   const conv = serverConversations.find((c) => c.id === conversationId);
@@ -1266,8 +1776,13 @@ app.post('/api/messages/send', (req, res) => {
     }
   }
 
+  const allowedMediaTypes = new Set(['text', 'image', 'video', 'voice', 'file', 'gif', 'sticker']);
+  const safeMediaType =
+    typeof mediaType === 'string' && allowedMediaTypes.has(mediaType) ? mediaType : undefined;
+  const isForwardedMsg = Boolean(isForwarded || (forwardedFrom && forwardedFrom.messageId));
+
   const dir = serverUserDirectory.get(uid);
-  const msg = {
+  const msg: Record<string, any> = {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     conversationId,
     senderId: uid,
@@ -1275,10 +1790,30 @@ app.post('/api/messages/send', (req, res) => {
     senderUsername: senderUsername || dir?.username || 'user',
     senderAvatar: senderAvatar || dir?.avatar || '',
     text: cleanText.slice(0, 2000),
+    mediaType: safeMediaType,
+    mediaUrl: cleanMediaUrl || undefined,
+    voiceDuration:
+      typeof voiceDuration === 'number' && Number.isFinite(voiceDuration) ? voiceDuration : undefined,
     timestamp: Date.now(),
     status: 'sent',
-    replyTo: replyTo ? { id: String(replyTo.id), text: String(replyTo.text), senderName: String(replyTo.senderName) } : undefined,
+    replyTo:
+      !isForwardedMsg && replyTo
+        ? { id: String(replyTo.id), text: String(replyTo.text), senderName: String(replyTo.senderName) }
+        : undefined,
     storyReply: storyReply || undefined,
+    isForwarded: isForwardedMsg ? true : undefined,
+    forwardedFrom:
+      isForwardedMsg && forwardedFrom
+        ? {
+            messageId: String(forwardedFrom.messageId || ''),
+            senderId: forwardedFrom.senderId ? String(forwardedFrom.senderId) : undefined,
+            senderName: forwardedFrom.senderName ? String(forwardedFrom.senderName) : undefined,
+            originalTimestamp:
+              typeof forwardedFrom.originalTimestamp === 'number'
+                ? forwardedFrom.originalTimestamp
+                : undefined,
+          }
+        : undefined,
     bubbleStyle: bubbleStyle || 'default',
   };
 
@@ -1289,6 +1824,37 @@ app.post('/api/messages/send', (req, res) => {
   conv.typingUserId = undefined;
   conv.typingUserName = undefined;
 
+  // Mutual Daily Reply Rule for Chat Streaks (only in accepted threads, not pending requests/spam)
+  let streakExtendedToday = false;
+  if (!conv.isRequest || conv.requestStatus === 'accepted') {
+    const dateKey = normalizeDateKey(clientDateKey);
+    const prevStreak = conv.chatStreak || { currentStreak: 0, longestStreak: 0, lastSentDateByUser: {} };
+    const lastSentDateByUser = { ...(prevStreak.lastSentDateByUser || {}), [uid]: dateKey };
+    const activeMembersToday = memberIds.filter((mid) => lastSentDateByUser[mid] === dateKey).length;
+    const requiredMembers = Math.max(2, Math.min(memberIds.length || 2, 2));
+
+    let nextCount = Number(prevStreak.currentStreak || 0);
+    let nextLastCompleted = prevStreak.lastCompletedDate;
+    if (nextLastCompleted && !isStreakStillActive(nextLastCompleted, dateKey)) {
+      nextCount = 0;
+    }
+
+    if (activeMembersToday >= requiredMembers && nextLastCompleted !== dateKey) {
+      const yesterday = getPreviousDateKeyServer(dateKey);
+      nextCount = nextLastCompleted === yesterday ? nextCount + 1 : 1;
+      nextLastCompleted = dateKey;
+      streakExtendedToday = true;
+    }
+
+    conv.chatStreak = {
+      currentStreak: nextCount,
+      longestStreak: Math.max(Number(prevStreak.longestStreak || 0), nextCount),
+      lastCompletedDate: nextLastCompleted,
+      lastSentDateByUser,
+      updatedAt: Date.now(),
+    };
+  }
+
   saveSocialDb();
 
   broadcastSocialEvent(
@@ -1296,17 +1862,31 @@ app.post('/api/messages/send', (req, res) => {
       type: 'dm:message',
       conversationId,
       message: msg,
+      chatStreak: conv.chatStreak,
     },
     memberIds
   );
 
-  res.json({ success: true, message: msg });
+  if (conv.chatStreak) {
+    broadcastSocialEvent(
+      {
+        type: 'dm:streak',
+        conversationId,
+        chatStreak: conv.chatStreak,
+        streakExtendedToday,
+      },
+      memberIds
+    );
+  }
+
+  res.json({ success: true, message: msg, chatStreak: conv.chatStreak, streakExtendedToday });
 });
 
 // 5. Mark conversation read (enforces readReceiptsEnabled)
-app.post('/api/messages/read', (req, res) => {
-  const { conversationId, readerId = 'user-me' } = req.body || {};
-  const uid = String(readerId);
+app.post('/api/messages/read', requireAuth, (req, res) => {
+  const { conversationId, readerId: claimedReaderId } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedReaderId);
+  if (!uid) return;
   const conv = serverConversations.find((c) => c.id === conversationId);
   if (!conv) {
     return res.status(404).json({ error: 'Conversation not found.' });
@@ -1322,6 +1902,9 @@ app.post('/api/messages/read', (req, res) => {
   }
 
   const memberIds = getConversationMemberIds(conv);
+  if (!memberIds.includes(uid)) {
+    return res.status(403).json({ error: 'You are not a participant in this conversation.' });
+  }
   const readerPriv = getOrCreateUserPrivacy(uid);
   const partnerId = memberIds.find((id) => id !== uid);
   const partnerPriv = partnerId ? getOrCreateUserPrivacy(partnerId) : null;
@@ -1357,10 +1940,18 @@ app.post('/api/messages/read', (req, res) => {
 });
 
 // 6. React to message
-app.post('/api/messages/react', (req, res) => {
-  const { conversationId, messageId, userId = 'user-me', emoji } = req.body || {};
+app.post('/api/messages/react', requireAuth, (req, res) => {
+  const { conversationId, messageId, userId: claimedUserId, emoji } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
+  const userId = uid;
   const conv = serverConversations.find((c) => c.id === conversationId);
   if (!conv) return res.status(404).json({ error: 'Conversation not found.' });
+
+  const reactMembers = getConversationMemberIds(conv);
+  if (!reactMembers.includes(uid)) {
+    return res.status(403).json({ error: 'You are not a participant in this conversation.' });
+  }
 
   const msg = conv.messages.find((m: any) => m.id === messageId);
   if (!msg) return res.status(404).json({ error: 'Message not found.' });
@@ -1387,10 +1978,130 @@ app.post('/api/messages/react', (req, res) => {
   res.json({ success: true, reactions: msg.reactions });
 });
 
+// 6b. Pin / Unpin message inside a conversation
+app.post('/api/messages/pin', requireAuth, (req, res) => {
+  const { conversationId, messageId, userId: claimedUserId, pinned } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
+  const conv = serverConversations.find((c) => c.id === conversationId);
+  if (!conv) return res.status(404).json({ error: 'Conversation not found.' });
+
+  const memberIds = getConversationMemberIds(conv);
+  if (!memberIds.includes(uid)) {
+    return res.status(403).json({ error: 'You are not a participant in this conversation.' });
+  }
+
+  const msg = conv.messages.find((m: any) => m.id === messageId);
+  if (!msg) return res.status(404).json({ error: 'Message not found.' });
+
+  const nextPinned = typeof pinned === 'boolean' ? pinned : !Boolean(msg.isPinned);
+  msg.isPinned = nextPinned;
+  msg.pinnedBy = nextPinned ? uid : undefined;
+  msg.pinnedAt = nextPinned ? Date.now() : undefined;
+  saveSocialDb();
+
+  broadcastSocialEvent(
+    {
+      type: 'dm:pin',
+      conversationId,
+      messageId,
+      isPinned: msg.isPinned,
+      pinnedBy: msg.pinnedBy,
+      pinnedAt: msg.pinnedAt,
+    },
+    memberIds
+  );
+
+  res.json({
+    success: true,
+    messageId,
+    isPinned: msg.isPinned,
+    pinnedBy: msg.pinnedBy,
+    pinnedAt: msg.pinnedAt,
+  });
+});
+
+// 6c. Record Reading Streak (1+ completed episode/chapter daily) and reading duration
+app.post('/api/streaks/reading', requireAuth, (req, res) => {
+  const { userId: claimedUserId, webtoonId, episodeId, dateKey, deltaSeconds } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
+  const streak = getOrCreateReadingStreak(uid);
+  const todayKey = normalizeDateKey(dateKey);
+
+  if (typeof deltaSeconds === 'number' && Number.isFinite(deltaSeconds) && deltaSeconds > 0) {
+    streak.totalReadingSeconds += Math.min(3600, Math.round(deltaSeconds));
+  }
+
+  let streakExtendedToday = false;
+  if (webtoonId && episodeId) {
+    const completionKey = `${String(webtoonId)}:${String(episodeId)}`;
+    streak.dailyCompletedKeys = streak.dailyCompletedKeys || {};
+    const list = Array.isArray(streak.dailyCompletedKeys[todayKey])
+      ? streak.dailyCompletedKeys[todayKey]
+      : [];
+    if (!list.includes(completionKey)) {
+      list.push(completionKey);
+      streak.dailyCompletedKeys[todayKey] = list;
+      streak.totalEpisodesCompleted = (streak.totalEpisodesCompleted || 0) + 1;
+    }
+
+    if (streak.lastCompletedDate !== todayKey) {
+      const yesterday = getPreviousDateKeyServer(todayKey);
+      streak.currentStreak =
+        streak.lastCompletedDate === yesterday ? (streak.currentStreak || 0) + 1 : 1;
+      streak.lastCompletedDate = todayKey;
+      streak.longestStreak = Math.max(streak.longestStreak || 0, streak.currentStreak);
+      streakExtendedToday = true;
+    }
+  }
+
+  streak.updatedAt = Date.now();
+  saveSocialDb();
+
+  res.json({
+    success: true,
+    readingStreak: streak,
+    streakExtendedToday,
+  });
+});
+
+// 6d. Forgiving 1-day Reading Streak Grace Restore (once per 30 days)
+app.post('/api/streaks/restore', requireAuth, streakRestoreLimiter, (req, res) => {
+  const { userId: claimedUserId, dateKey } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
+  const streak = getOrCreateReadingStreak(uid);
+  const todayKey = normalizeDateKey(dateKey);
+  const yesterday = getPreviousDateKeyServer(todayKey);
+  const twoDaysAgo = getPreviousDateKeyServer(yesterday);
+
+  if (!streak.currentStreak || streak.currentStreak <= 0 || streak.lastCompletedDate !== twoDaysAgo) {
+    return res.status(400).json({ error: 'No recently lapsed streak is eligible for grace restore.' });
+  }
+  const cooldownMs = 30 * 24 * 60 * 60 * 1000;
+  if (streak.graceRestoreUsedAt && Date.now() - streak.graceRestoreUsedAt < cooldownMs) {
+    return res.status(429).json({ error: 'Grace restore can only be used once every 30 days.' });
+  }
+
+  streak.lastCompletedDate = yesterday;
+  streak.graceRestoreUsedAt = Date.now();
+  streak.lastGraceRestoreDate = todayKey;
+  streak.updatedAt = Date.now();
+  saveSocialDb();
+
+  res.json({ success: true, readingStreak: streak });
+});
+
 // 7. Delete message (enforces membership + sender ownership for delete_for_everyone; per-user isolation for delete_for_me)
-app.delete('/api/messages/:convId/:msgId', (req, res) => {
+app.delete('/api/messages/:convId/:msgId', requireAuth, (req, res) => {
   const { convId, msgId } = req.params;
-  const userId = String(req.query.userId || req.body?.userId || 'user-me');
+  const userId = resolveAuthorizedUserId(
+    req as AuthenticatedRequest,
+    res,
+    req.query.userId || req.body?.userId
+  );
+  if (!userId) return;
   const rawMode = String(req.query.mode || req.body?.mode || 'delete_for_me');
   const isDeleteForEveryone = rawMode === 'delete_for_everyone' || rawMode === 'unsend';
   const normalizedMode: 'delete_for_everyone' | 'delete_for_me' = isDeleteForEveryone
@@ -1465,9 +2176,10 @@ app.delete('/api/messages/:convId/:msgId', (req, res) => {
 });
 
 // 8. Message Request actions (Accept / Decline / Block / Spam / Restore)
-app.post('/api/messages/request-action', (req, res) => {
-  const { conversationId, userId = 'user-me', action } = req.body || {};
-  const uid = String(userId);
+app.post('/api/messages/request-action', requireAuth, (req, res) => {
+  const { conversationId, userId: claimedUserId, action } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
   const idx = serverConversations.findIndex((c) => c.id === conversationId);
   if (idx === -1) return res.status(404).json({ error: 'Request not found.' });
 
@@ -1517,9 +2229,10 @@ app.post('/api/messages/request-action', (req, res) => {
 });
 
 // 8b. Bulk Delete Message Requests / Spam
-app.post('/api/messages/requests/delete-all', (req, res) => {
-  const { userId = 'user-me', scope = 'requests', conversationIds } = req.body || {};
-  const uid = String(userId);
+app.post('/api/messages/requests/delete-all', requireAuth, (req, res) => {
+  const { userId: claimedUserId, scope = 'requests', conversationIds } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
   const idFilterSet = Array.isArray(conversationIds) && conversationIds.length > 0
     ? new Set(conversationIds.map((id: unknown) => String(id)))
     : null;
@@ -1561,10 +2274,12 @@ app.post('/api/messages/requests/delete-all', (req, res) => {
 });
 
 // 9. Block / Unblock / Mute user sync
-app.post('/api/messages/block', (req, res) => {
-  const { userId = 'user-me', targetUserId, block } = req.body || {};
+app.post('/api/messages/block', requireAuth, (req, res) => {
+  const { userId: claimedUserId, targetUserId, block } = req.body || {};
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!userId) return;
   if (!targetUserId) return res.status(400).json({ error: 'targetUserId is required.' });
-  const priv = getOrCreateUserPrivacy(String(userId));
+  const priv = getOrCreateUserPrivacy(userId);
   if (block) {
     if (!priv.blockedUserIds.includes(String(targetUserId))) {
       priv.blockedUserIds.push(String(targetUserId));
@@ -1581,14 +2296,19 @@ app.post('/api/messages/block', (req, res) => {
 });
 
 // 10. Create Story (validation, deduplication, audience & archive)
-app.post('/api/stories', (req, res) => {
+app.post('/api/stories', requireAuth, (req, res) => {
   const body = req.body || {};
-  const authorId = String(body.authorId || 'user-me');
+  const authorId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, body.authorId);
+  if (!authorId) return;
   const mediaType = body.mediaType === 'video' ? 'video' : body.mediaType === 'text' ? 'text' : 'photo';
 
   const validatedMediaUrl = validateMediaSource(body.mediaUrl, mediaType);
   if (validatedMediaUrl === null) {
     return res.status(400).json({ error: 'Unsupported or oversized story media payload.' });
+  }
+  const inlineCheck = validateInlineMediaPayload(validatedMediaUrl, 'story');
+  if (inlineCheck.ok === false) {
+    return res.status(413).json({ error: (inlineCheck as { ok: false; error: string }).error });
   }
 
   // Deduplication check inside recent 30 seconds window
@@ -1672,9 +2392,11 @@ app.post('/api/stories', (req, res) => {
 });
 
 // 11. Edit eligible Story metadata shortly after posting (preserves views/reactions/votes)
-app.patch('/api/stories/:id', (req, res) => {
+app.patch('/api/stories/:id', requireAuth, (req, res) => {
   const { id } = req.params;
-  const { userId = 'user-me', caption, location, audience, hiddenFromIds, replyPermission } = req.body || {};
+  const { userId: claimedUserId, caption, location, audience, hiddenFromIds, replyPermission } = req.body || {};
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!userId) return;
   const story = serverStories.find((s) => s.id === id);
   if (!story) return res.status(404).json({ error: 'Story not found.' });
   if (story.authorId !== userId) return res.status(403).json({ error: 'Not authorized to edit this story.' });
@@ -1697,9 +2419,14 @@ app.patch('/api/stories/:id', (req, res) => {
 });
 
 // 12. Delete Story
-app.delete('/api/stories/:id', (req, res) => {
+app.delete('/api/stories/:id', requireAuth, (req, res) => {
   const { id } = req.params;
-  const userId = String(req.query.userId || req.body?.userId || 'user-me');
+  const userId = resolveAuthorizedUserId(
+    req as AuthenticatedRequest,
+    res,
+    req.query.userId || req.body?.userId
+  );
+  if (!userId) return;
   const idx = serverStories.findIndex((s) => s.id === id);
   if (idx === -1) return res.status(404).json({ error: 'Story not found.' });
   if (serverStories[idx].authorId !== userId) {
@@ -1715,20 +2442,27 @@ app.delete('/api/stories/:id', (req, res) => {
 });
 
 // 13. Record Story View + Viewer Entry
-app.post('/api/stories/:id/view', (req, res) => {
+app.post('/api/stories/:id/view', requireAuth, storyInteractionLimiter, (req, res) => {
   const { id } = req.params;
-  const { userId = 'user-me', name = 'Alex', username = 'alex_creator', avatar = '' } = req.body || {};
+  const { userId: claimedUserId, name, username, avatar } = req.body || {};
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!userId) return;
   const story = serverStories.find((s) => s.id === id);
   if (!story) return res.status(404).json({ error: 'Story not found.' });
+  if (!isStoryAccessibleForInteraction(story, userId)) {
+    return res.status(403).json({ error: 'You do not have permission to view this story.' });
+  }
+  const dir = serverUserDirectory.get(userId);
+  const auth = (req as AuthenticatedRequest).auth!;
 
   story.viewers = story.viewers || [];
   const existing = story.viewers.find((v: any) => v.userId === userId);
   if (!existing && userId !== story.authorId) {
     story.viewers.unshift({
-      userId: String(userId),
-      name: String(name),
-      username: String(username),
-      avatar: String(avatar),
+      userId,
+      name: String(dir?.name || name || auth.username).slice(0, 60),
+      username: String(dir?.username || username || auth.username).slice(0, 40),
+      avatar: String(dir?.avatar || avatar || '').slice(0, 500),
       viewedAt: Date.now(),
     });
     story.viewsCount = (story.viewsCount || 0) + 1;
@@ -1736,22 +2470,29 @@ app.post('/api/stories/:id/view', (req, res) => {
   if (userId === story.authorId) {
     story.isSeen = true;
   }
-  res.json({ success: true, story: formatStoryForViewer(story, String(userId)) });
+  res.json({ success: true, story: formatStoryForViewer(story, userId) });
 });
 
 // 14. Like Story
-app.post('/api/stories/:id/like', (req, res) => {
+app.post('/api/stories/:id/like', requireAuth, storyInteractionLimiter, (req, res) => {
   const { id } = req.params;
-  const { userId = 'user-me', name = 'Alex', username = 'alex_creator', avatar = '' } = req.body || {};
+  const { userId: claimedUserId, name, username, avatar } = req.body || {};
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!userId) return;
   const story = serverStories.find((s) => s.id === id);
   if (!story) return res.status(404).json({ error: 'Story not found.' });
+  if (!isStoryAccessibleForInteraction(story, userId)) {
+    return res.status(403).json({ error: 'You do not have permission to interact with this story.' });
+  }
+  const dir = serverUserDirectory.get(userId);
+  const auth = (req as AuthenticatedRequest).auth!;
 
   story.likedByIds = story.likedByIds || [];
-  const hasLiked = story.likedByIds.includes(String(userId));
+  const hasLiked = story.likedByIds.includes(userId);
   if (hasLiked) {
-    story.likedByIds = story.likedByIds.filter((uid: string) => uid !== String(userId));
+    story.likedByIds = story.likedByIds.filter((uid: string) => uid !== userId);
   } else {
-    story.likedByIds.push(String(userId));
+    story.likedByIds.push(userId);
   }
   story.likesCount = story.likedByIds.length;
 
@@ -1761,146 +2502,208 @@ app.post('/api/stories/:id/like', (req, res) => {
     v.liked = !hasLiked;
   } else if (userId !== story.authorId) {
     story.viewers.unshift({
-      userId: String(userId),
-      name: String(name),
-      username: String(username),
-      avatar: String(avatar),
+      userId,
+      name: String(dir?.name || name || auth.username).slice(0, 60),
+      username: String(dir?.username || username || auth.username).slice(0, 40),
+      avatar: String(dir?.avatar || avatar || '').slice(0, 500),
       viewedAt: Date.now(),
       liked: !hasLiked,
     });
   }
 
-  res.json({ success: true, likesCount: story.likesCount, liked: !hasLiked, likedByIds: story.likedByIds });
+  const isOwner = story.authorId === userId;
+  res.json({
+    success: true,
+    likesCount: story.likesCount,
+    liked: !hasLiked,
+    likedByIds: isOwner ? story.likedByIds : !hasLiked ? [userId] : [],
+  });
 });
 
 // 15. React to Story
-app.post('/api/stories/:id/react', (req, res) => {
+app.post('/api/stories/:id/react', requireAuth, storyInteractionLimiter, (req, res) => {
   const { id } = req.params;
-  const { userId = 'user-me', emoji, name = 'Alex', username = 'alex_creator', avatar = '' } = req.body || {};
+  const { userId: claimedUserId, emoji, name, username, avatar } = req.body || {};
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!userId) return;
+  const cleanEmoji = typeof emoji === 'string' ? emoji.trim().slice(0, 16) : '';
+  if (!cleanEmoji) return res.status(400).json({ error: 'Valid reaction emoji is required.' });
+
   const story = serverStories.find((s) => s.id === id);
   if (!story) return res.status(404).json({ error: 'Story not found.' });
+  if (!isStoryAccessibleForInteraction(story, userId)) {
+    return res.status(403).json({ error: 'You do not have permission to react to this story.' });
+  }
+  const dir = serverUserDirectory.get(userId);
+  const auth = (req as AuthenticatedRequest).auth!;
 
   story.reactions = story.reactions || [];
   const existingIdx = story.reactions.findIndex((r: any) => r.userId === userId);
-  if (existingIdx >= 0) story.reactions[existingIdx].emoji = String(emoji);
-  else story.reactions.push({ userId: String(userId), emoji: String(emoji) });
+  if (existingIdx >= 0) story.reactions[existingIdx].emoji = cleanEmoji;
+  else story.reactions.push({ userId, emoji: cleanEmoji });
 
   story.viewers = story.viewers || [];
   const v = story.viewers.find((entry: any) => entry.userId === userId);
-  if (v) v.reactedEmoji = String(emoji);
+  if (v) v.reactedEmoji = cleanEmoji;
   else if (userId !== story.authorId) {
     story.viewers.unshift({
-      userId: String(userId),
-      name: String(name),
-      username: String(username),
-      avatar: String(avatar),
+      userId,
+      name: String(dir?.name || name || auth.username).slice(0, 60),
+      username: String(dir?.username || username || auth.username).slice(0, 40),
+      avatar: String(dir?.avatar || avatar || '').slice(0, 500),
       viewedAt: Date.now(),
-      reactedEmoji: String(emoji),
+      reactedEmoji: cleanEmoji,
     });
   }
-  res.json({ success: true, reactions: story.reactions });
+  const isOwner = story.authorId === userId;
+  res.json({
+    success: true,
+    reactions: isOwner ? story.reactions : story.reactions.filter((r: any) => r.userId === userId),
+  });
 });
 
 // 16. Vote on Story Poll (persisted vote breakdown)
-app.post('/api/stories/:id/poll', (req, res) => {
+app.post('/api/stories/:id/poll', requireAuth, storyInteractionLimiter, (req, res) => {
   const { id } = req.params;
-  const { userId = 'user-me', option } = req.body || {};
+  const { userId: claimedUserId, option } = req.body || {};
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!userId) return;
   const story = serverStories.find((s) => s.id === id);
   if (!story || !story.poll) return res.status(404).json({ error: 'Story poll not found.' });
+  if (!isStoryAccessibleForInteraction(story, userId)) {
+    return res.status(403).json({ error: 'You do not have permission to vote on this story.' });
+  }
   if (option !== 'A' && option !== 'B') return res.status(400).json({ error: 'Invalid option.' });
 
   story.poll.voterVotes = story.poll.voterVotes || {};
-  const prevVote = story.poll.voterVotes[String(userId)];
+  const prevVote = story.poll.voterVotes[userId];
   if (prevVote !== option) {
     if (prevVote === 'A') story.poll.votesA = Math.max(0, (story.poll.votesA || 0) - 1);
     if (prevVote === 'B') story.poll.votesB = Math.max(0, (story.poll.votesB || 0) - 1);
     if (option === 'A') story.poll.votesA = (story.poll.votesA || 0) + 1;
     if (option === 'B') story.poll.votesB = (story.poll.votesB || 0) + 1;
-    story.poll.voterVotes[String(userId)] = option;
+    story.poll.voterVotes[userId] = option;
   }
-  res.json({ success: true, poll: { ...story.poll, userVote: option } });
+  const { voterVotes, ...pollRest } = story.poll;
+  const isOwner = story.authorId === userId;
+  res.json({
+    success: true,
+    poll: { ...pollRest, userVote: option, ...(isOwner ? { voterVotes } : {}) },
+  });
 });
 
 // 17. Answer Story Question Box
-app.post('/api/stories/:id/question', (req, res) => {
+app.post('/api/stories/:id/question', requireAuth, storyInteractionLimiter, (req, res) => {
   const { id } = req.params;
-  const { stickerId, userId = 'user-me', name = 'Alex', username = 'alex_creator', avatar = '', answer } = req.body || {};
+  const { stickerId, userId: claimedUserId, name, username, avatar, answer } = req.body || {};
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!userId) return;
   const cleanAnswer = typeof answer === 'string' ? answer.trim().slice(0, 240) : '';
   if (!cleanAnswer) return res.status(400).json({ error: 'Answer cannot be empty.' });
 
   const story = serverStories.find((s) => s.id === id);
   if (!story) return res.status(404).json({ error: 'Story not found.' });
+  if (!isStoryAccessibleForInteraction(story, userId)) {
+    return res.status(403).json({ error: 'You do not have permission to answer this story.' });
+  }
 
   const sticker = (story.stickers || []).find((st: any) => st.id === stickerId && st.type === 'question');
   if (!sticker) return res.status(404).json({ error: 'Question sticker not found.' });
 
+  const dir = serverUserDirectory.get(userId);
+  const auth = (req as AuthenticatedRequest).auth!;
   sticker.responses = sticker.responses || [];
   sticker.responses.unshift({
     id: `qres-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    userId: String(userId),
-    name: String(name),
-    username: String(username),
-    avatar: String(avatar),
+    userId,
+    name: String(dir?.name || name || auth.username).slice(0, 60),
+    username: String(dir?.username || username || auth.username).slice(0, 40),
+    avatar: String(dir?.avatar || avatar || '').slice(0, 500),
     answer: cleanAnswer,
     createdAt: Date.now(),
   });
 
-  res.json({ success: true, responses: sticker.responses });
+  const isOwner = story.authorId === userId;
+  res.json({
+    success: true,
+    responses: isOwner ? sticker.responses : sticker.responses.filter((r: any) => r.userId === userId),
+  });
 });
 
 // 18. Emoji Slider & Countdown Reminder
-app.post('/api/stories/:id/sticker-interact', (req, res) => {
+app.post('/api/stories/:id/sticker-interact', requireAuth, storyInteractionLimiter, (req, res) => {
   const { id } = req.params;
-  const { stickerId, userId = 'user-me', sliderValue, toggleReminder } = req.body || {};
+  const { stickerId, userId: claimedUserId, sliderValue, toggleReminder } = req.body || {};
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!userId) return;
   const story = serverStories.find((s) => s.id === id);
   if (!story) return res.status(404).json({ error: 'Story not found.' });
+  if (!isStoryAccessibleForInteraction(story, userId)) {
+    return res.status(403).json({ error: 'You do not have permission to interact with this story.' });
+  }
   const sticker = (story.stickers || []).find((st: any) => st.id === stickerId);
   if (!sticker) return res.status(404).json({ error: 'Sticker not found.' });
 
-  if (sticker.type === 'slider' && typeof sliderValue === 'number') {
+  const isOwner = story.authorId === userId;
+  if (sticker.type === 'slider' && typeof sliderValue === 'number' && Number.isFinite(sliderValue)) {
     sticker.sliderValues = sticker.sliderValues || {};
-    sticker.sliderValues[String(userId)] = Math.max(0, Math.min(100, Math.round(sliderValue)));
-    return res.json({ success: true, sliderValues: sticker.sliderValues });
+    sticker.sliderValues[userId] = Math.max(0, Math.min(100, Math.round(sliderValue)));
+    return res.json({
+      success: true,
+      sliderValues: isOwner ? sticker.sliderValues : { [userId]: sticker.sliderValues[userId] },
+    });
   }
 
   if (sticker.type === 'countdown' && toggleReminder) {
     sticker.reminderUserIds = sticker.reminderUserIds || [];
-    const uid = String(userId);
-    if (sticker.reminderUserIds.includes(uid)) {
-      sticker.reminderUserIds = sticker.reminderUserIds.filter((x: string) => x !== uid);
+    if (sticker.reminderUserIds.includes(userId)) {
+      sticker.reminderUserIds = sticker.reminderUserIds.filter((x: string) => x !== userId);
     } else {
-      sticker.reminderUserIds.push(uid);
+      sticker.reminderUserIds.push(userId);
     }
-    return res.json({ success: true, reminderUserIds: sticker.reminderUserIds });
+    return res.json({
+      success: true,
+      reminderUserIds: isOwner
+        ? sticker.reminderUserIds
+        : sticker.reminderUserIds.includes(userId)
+        ? [userId]
+        : [],
+    });
   }
 
   res.status(400).json({ error: 'Invalid sticker interaction.' });
 });
 
 // 19. Reply to Story -> Enforces replyPermission & routes into DM conversation
-app.post('/api/stories/:id/reply', (req, res) => {
+app.post('/api/stories/:id/reply', requireAuth, messagesSendLimiter, (req, res) => {
   const { id } = req.params;
-  const { senderId = 'user-me', senderName = 'Alex', senderUsername = 'alex_creator', senderAvatar = '', replyText } = req.body || {};
+  const { senderId: claimedSenderId, senderName, senderUsername, senderAvatar, replyText } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedSenderId);
+  if (!uid) return;
   const cleanText = typeof replyText === 'string' ? replyText.trim().slice(0, 1000) : '';
   if (!cleanText) return res.status(400).json({ error: 'Reply cannot be empty.' });
 
   const story = serverStories.find((s) => s.id === id);
   if (!story) return res.status(404).json({ error: 'Story not found.' });
+  if (!isStoryAccessibleForInteraction(story, uid)) {
+    return res.status(403).json({ error: 'You cannot reply to this story.' });
+  }
 
-  const senderPriv = getOrCreateUserPrivacy(String(senderId));
+  const senderPriv = getOrCreateUserPrivacy(uid);
   const authorPriv = getOrCreateUserPrivacy(story.authorId);
 
-  if (senderPriv.blockedUserIds.includes(story.authorId) || authorPriv.blockedUserIds.includes(String(senderId))) {
+  if (senderPriv.blockedUserIds.includes(story.authorId) || authorPriv.blockedUserIds.includes(uid)) {
     return res.status(403).json({ error: 'You cannot reply to this story.' });
   }
   if (story.replyPermission === 'off') {
     return res.status(403).json({ error: 'Replies are turned off for this story.' });
   }
-  if (story.replyPermission === 'subscribers' && story.authorId !== senderId && !senderPriv.followingIds.includes(story.authorId)) {
+  if (story.replyPermission === 'subscribers' && story.authorId !== uid && !senderPriv.followingIds.includes(story.authorId)) {
     return res.status(403).json({ error: 'Only subscribers can reply to this story.' });
   }
 
-  const uid = String(senderId);
+  const senderDir = serverUserDirectory.get(uid);
+  const auth = (req as AuthenticatedRequest).auth!;
   let conv = serverConversations.find((c) => {
     if (c.type !== 'direct') return false;
     const members = getConversationMemberIds(c);
@@ -1933,9 +2736,9 @@ app.post('/api/stories/:id/reply', (req, res) => {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     conversationId: conv.id,
     senderId: uid,
-    senderName: String(senderName),
-    senderUsername: String(senderUsername),
-    senderAvatar: String(senderAvatar),
+    senderName: String(senderDir?.name || senderName || auth.username).slice(0, 60),
+    senderUsername: String(senderDir?.username || senderUsername || auth.username).slice(0, 40),
+    senderAvatar: String(senderDir?.avatar || senderAvatar || '').slice(0, 500),
     text: cleanText,
     timestamp: Date.now(),
     status: 'sent',
@@ -1958,8 +2761,9 @@ app.post('/api/stories/:id/reply', (req, res) => {
 });
 
 // 20. Story Archive & Highlights CRUD
-app.get('/api/stories/archive', (req, res) => {
-  const userId = String(req.query.userId || 'user-me');
+app.get('/api/stories/archive', requireAuth, (req, res) => {
+  const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, req.query.userId);
+  if (!userId) return;
   const archived = serverStories
     .filter((s) => s.authorId === userId && s.isArchived !== false)
     .sort((a, b) => b.createdAt - a.createdAt)
@@ -1967,73 +2771,115 @@ app.get('/api/stories/archive', (req, res) => {
   res.json({ success: true, archiveStories: archived });
 });
 
-app.post('/api/highlights', (req, res) => {
-  const { ownerId = 'user-me', title, coverImage, storyIds } = req.body || {};
+app.post('/api/highlights', requireAuth, storyInteractionLimiter, (req, res) => {
+  const { ownerId: claimedOwnerId, title, coverImage, storyIds } = req.body || {};
+  const ownerId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedOwnerId);
+  if (!ownerId) return;
   const cleanTitle = typeof title === 'string' ? title.trim().slice(0, 40) : '';
   if (!cleanTitle || !Array.isArray(storyIds) || storyIds.length === 0) {
     return res.status(400).json({ error: 'Title and at least one story are required.' });
   }
-  const firstStory = serverStories.find((s) => s.id === storyIds[0]);
+  const cleanStoryIds = Array.from(new Set(storyIds.map(String).filter(Boolean))).slice(0, 100);
+  if (cleanStoryIds.length === 0) {
+    return res.status(400).json({ error: 'At least one valid story ID is required.' });
+  }
+  for (const sid of cleanStoryIds) {
+    const st = serverStories.find((s) => s.id === sid);
+    if (!st) return res.status(404).json({ error: 'Referenced story not found.' });
+    if (st.authorId !== ownerId) {
+      return res.status(403).json({ error: 'You can only add your own stories to a highlight.' });
+    }
+  }
+  const safeCover = coverImage ? validateMediaSource(coverImage, 'photo') : null;
+  if (coverImage && !safeCover) {
+    return res.status(400).json({ error: 'Invalid highlight cover image URL.' });
+  }
+  const firstStory = serverStories.find((s) => s.id === cleanStoryIds[0]);
   const highlight = {
     id: `hl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    ownerId: String(ownerId),
+    ownerId,
     title: cleanTitle,
-    coverImage: coverImage || firstStory?.thumbnailUrl || firstStory?.mediaUrl || '',
-    storyIds: storyIds.map(String),
+    coverImage: safeCover || firstStory?.thumbnailUrl || firstStory?.mediaUrl || '',
+    storyIds: cleanStoryIds,
     createdAt: Date.now(),
   };
   serverHighlights.unshift(highlight);
   res.json({ success: true, highlight });
 });
 
-app.patch('/api/highlights/:id', (req, res) => {
+app.patch('/api/highlights/:id', requireAuth, storyInteractionLimiter, (req, res) => {
   const { id } = req.params;
-  const { ownerId = 'user-me', title, coverImage, storyIds } = req.body || {};
+  const { ownerId: claimedOwnerId, title, coverImage, storyIds } = req.body || {};
+  const ownerId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedOwnerId);
+  if (!ownerId) return;
   const hl = serverHighlights.find((h) => h.id === id);
   if (!hl) return res.status(404).json({ error: 'Highlight not found.' });
-  if (hl.ownerId && hl.ownerId !== ownerId) return res.status(403).json({ error: 'Unauthorized.' });
+  if (hl.ownerId !== ownerId) return res.status(403).json({ error: 'Forbidden: you do not own this highlight.' });
 
+  if (Array.isArray(storyIds) && storyIds.length > 0) {
+    const cleanStoryIds = Array.from(new Set(storyIds.map(String).filter(Boolean))).slice(0, 100);
+    for (const sid of cleanStoryIds) {
+      const st = serverStories.find((s) => s.id === sid);
+      if (!st) return res.status(404).json({ error: 'Referenced story not found.' });
+      if (st.authorId !== ownerId && !(hl.storyIds || []).includes(sid)) {
+        return res.status(403).json({ error: 'You can only add your own stories to a highlight.' });
+      }
+    }
+    hl.storyIds = cleanStoryIds;
+  }
   if (typeof title === 'string' && title.trim()) hl.title = title.trim().slice(0, 40);
-  if (typeof coverImage === 'string' && coverImage.trim()) hl.coverImage = coverImage;
-  if (Array.isArray(storyIds) && storyIds.length > 0) hl.storyIds = storyIds.map(String);
+  if (typeof coverImage === 'string' && coverImage.trim()) {
+    const safeCover = validateMediaSource(coverImage, 'photo');
+    if (!safeCover) return res.status(400).json({ error: 'Invalid highlight cover image URL.' });
+    hl.coverImage = safeCover;
+  }
 
   res.json({ success: true, highlight: hl });
 });
 
-app.delete('/api/highlights/:id', (req, res) => {
+app.delete('/api/highlights/:id', requireAuth, storyInteractionLimiter, (req, res) => {
   const { id } = req.params;
-  const ownerId = String(req.query.userId || req.body?.userId || 'user-me');
+  const ownerId = resolveAuthorizedUserId(
+    req as AuthenticatedRequest,
+    res,
+    req.query.userId ?? req.body?.userId
+  );
+  if (!ownerId) return;
   const idx = serverHighlights.findIndex((h) => h.id === id);
   if (idx === -1) return res.status(404).json({ error: 'Highlight not found.' });
-  if (serverHighlights[idx].ownerId && serverHighlights[idx].ownerId !== ownerId) {
-    return res.status(403).json({ error: 'Unauthorized.' });
+  if (serverHighlights[idx].ownerId !== ownerId) {
+    return res.status(403).json({ error: 'Forbidden: you do not own this highlight.' });
   }
   serverHighlights.splice(idx, 1);
   res.json({ success: true, deletedId: id });
 });
 
 // 21. Moderation Report endpoint (Messages & Stories)
-app.post('/api/reports', (req, res) => {
-  const { reporterId = 'user-me', targetType, targetId, reason, notes } = req.body || {};
+app.post('/api/reports', requireAuth, reportsLimiter, (req, res) => {
+  const { reporterId: claimedReporterId, targetType, targetId, reason, notes } = req.body || {};
+  const reporterId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedReporterId);
+  if (!reporterId) return;
   if (!targetType || !targetId || !reason) {
     return res.status(400).json({ error: 'targetType, targetId, and reason are required.' });
   }
   const report = {
     id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    reporterId: String(reporterId),
-    targetType: String(targetType),
-    targetId: String(targetId),
-    reason: String(reason),
-    notes: typeof notes === 'string' ? notes.slice(0, 500) : undefined,
+    reporterId: String(reporterId).slice(0, 100),
+    targetType: String(targetType).trim().slice(0, 40),
+    targetId: String(targetId).trim().slice(0, 120),
+    reason: String(reason).trim().slice(0, 200),
+    notes: typeof notes === 'string' ? notes.trim().slice(0, 500) : undefined,
     createdAt: Date.now(),
   };
   serverReports.unshift(report);
+  if (serverReports.length > 200) serverReports.pop();
   if (targetType === 'story') {
     if (!storyReportedByUser.has(String(reporterId))) {
       storyReportedByUser.set(String(reporterId), new Set());
     }
     storyReportedByUser.get(String(reporterId))!.add(String(targetId));
   }
+  saveSocialDb();
   res.json({ success: true, report });
 });
 
@@ -2088,10 +2934,13 @@ function getGeminiClient(): GoogleGenAI | null {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Translation endpoint (real Gemini-backed translation service; zero mock dictionaries)
-app.post('/api/translate', async (req, res) => {
+app.post('/api/translate', requireAuth, translateLimiter, async (req, res) => {
   const { messageId, text, sourceLanguage, targetLanguage } = req.body || {};
   if (typeof text !== 'string' || !text.trim() || typeof targetLanguage !== 'string' || !targetLanguage.trim()) {
     return res.status(400).json({ error: 'Text and targetLanguage are required.' });
+  }
+  if (text.trim().length > 4000) {
+    return res.status(400).json({ error: 'Text exceeds the 4000 character translation limit.' });
   }
 
   const cleanText = text.trim();
@@ -2261,7 +3110,7 @@ app.get('/api/game/image-status', (_req, res) => {
   });
 });
 
-app.post('/api/game/generate-image', async (req, res) => {
+app.post('/api/game/generate-image', requireAuth, gameImageLimiter, async (req, res) => {
   const {
     assetId,
     prompt,
@@ -2362,29 +3211,26 @@ app.post('/api/game/generate-image', async (req, res) => {
   }
 });
 
-// Daily Reward endpoint (Calculates streak & daily Money Points)
-app.post('/api/user/daily-reward', (req, res) => {
-  const { lastClaimTimestamp, streakDays } = req.body;
+// Daily Reward endpoint (Server-authoritative streak & daily Money Points per authenticated user)
+app.post('/api/user/daily-reward', requireAuth, rewardLimiter, (req, res) => {
+  const userId = (req as AuthenticatedRequest).auth!.userId;
   const now = Date.now();
   const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+  const record = dailyRewardByUser.get(userId);
 
-  let newStreak = streakDays || 0;
+  let newStreak = record?.streakDays || 0;
   let resetOccurred = false;
 
-  if (!lastClaimTimestamp) {
-    // First time
+  if (!record?.lastClaimTimestamp) {
     newStreak = 1;
   } else {
-    const elapsed = now - lastClaimTimestamp;
+    const elapsed = now - record.lastClaimTimestamp;
     if (elapsed > 48 * 60 * 60 * 1000) {
-      // Missed more than a day -> RESET to Day 1
       newStreak = 1;
       resetOccurred = true;
     } else if (elapsed >= ONE_DAY_MS) {
-      // Claiming next consecutive day
       newStreak = (newStreak % 7) + 1;
     } else {
-      // Already claimed today
       return res.status(400).json({ error: 'Daily reward already claimed today.' });
     }
   }
@@ -2400,6 +3246,8 @@ app.post('/api/user/daily-reward', (req, res) => {
   };
 
   const awardedMoneyPoints = rewardMoneyPointsMap[newStreak] || 1;
+  dailyRewardByUser.set(userId, { lastClaimTimestamp: now, streakDays: newStreak });
+  saveSocialDb();
 
   res.json({
     success: true,
@@ -2410,15 +3258,19 @@ app.post('/api/user/daily-reward', (req, res) => {
   });
 });
 
-// Daily Store Free Hearts endpoint
-app.post('/api/store/daily-hearts', (req, res) => {
-  const { storeHeartClaimTimestamp } = req.body;
+// Daily Store Free Hearts endpoint (Server-authoritative cooldown per authenticated user)
+app.post('/api/store/daily-hearts', requireAuth, rewardLimiter, (req, res) => {
+  const userId = (req as AuthenticatedRequest).auth!.userId;
   const now = Date.now();
   const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+  const record = storeHeartsByUser.get(userId);
 
-  if (storeHeartClaimTimestamp && now - storeHeartClaimTimestamp < ONE_DAY_MS) {
+  if (record?.lastClaimTimestamp && now - record.lastClaimTimestamp < ONE_DAY_MS) {
     return res.status(400).json({ error: 'Free Store Hearts already claimed today!' });
   }
+
+  storeHeartsByUser.set(userId, { lastClaimTimestamp: now });
+  saveSocialDb();
 
   res.json({
     success: true,
@@ -2428,321 +3280,156 @@ app.post('/api/store/daily-hearts', (req, res) => {
 });
 
 // Telegram Stars invoice creation endpoint
-app.post('/api/telegram/create-invoice', (req, res) => {
-  const { stars, type, amount } = req.body;
+const ALLOWED_TELEGRAM_INVOICE_TYPES = new Set(['hearts', 'coins', 'points', 'vip', 'subscription']);
+app.post('/api/telegram/create-invoice', requireAuth, telegramLimiter, (req, res) => {
+  const { stars, type, amount } = req.body || {};
+  const cleanStars = typeof stars === 'number' && Number.isInteger(stars) && stars > 0 && stars <= 100000 ? stars : null;
+  const cleanAmount = typeof amount === 'number' && Number.isInteger(amount) && amount > 0 && amount <= 1000000 ? amount : null;
+  const cleanType = typeof type === 'string' ? type.trim().toLowerCase() : '';
+  if (!cleanStars || !cleanAmount || !ALLOWED_TELEGRAM_INVOICE_TYPES.has(cleanType)) {
+    return res.status(400).json({ error: 'Valid stars, amount, and invoice type are required.' });
+  }
 
-  // Real Telegram Bot API invoice payload structure
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  const invoiceLink = `https://t.me/invoice/enmmoe_${type}_${stars}_stars`;
+  const botConfigured = Boolean(botToken && botToken !== 'MY_TELEGRAM_BOT_TOKEN');
+  const invoiceLink = `https://t.me/invoice/enmmoe_${cleanType}_${cleanStars}_stars`;
 
   res.json({
     success: true,
     invoiceUrl: invoiceLink,
-    stars,
-    type,
-    amount,
-    botConfigured: Boolean(botToken && botToken !== 'MY_TELEGRAM_BOT_TOKEN'),
+    stars: cleanStars,
+    type: cleanType,
+    amount: cleanAmount,
+    botConfigured,
   });
 });
 
 // Telegram Channel Verification endpoint
-app.post('/api/telegram/verify-channel', async (req, res) => {
-  const { telegramUserId, hasOpenedChannel } = req.body;
+app.post('/api/telegram/verify-channel', requireAuth, telegramLimiter, async (req, res) => {
+  const userId = (req as AuthenticatedRequest).auth!.userId;
+  const { telegramUserId, hasOpenedChannel } = req.body || {};
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botConfigured = Boolean(botToken && botToken !== 'MY_TELEGRAM_BOT_TOKEN');
 
-  if (botToken && botToken !== 'MY_TELEGRAM_BOT_TOKEN' && telegramUserId) {
-    try {
-      const tgRes = await fetch(
-        `https://api.telegram.org/bot${botToken}/getChatMember?chat_id=@enmmoe&user_id=${telegramUserId}`
-      );
-      const tgData = await tgRes.json();
-      if (tgData.ok) {
-        const status = tgData.result?.status;
-        const isMember = ['creator', 'administrator', 'member'].includes(status);
-        if (isMember) {
-          return res.json({
-            success: true,
-            isMember: true,
-            awardedHearts: 20,
-            channel: 'https://t.me/enmmoe',
-          });
-        } else {
+  if (telegramUserId !== undefined && telegramUserId !== null && String(telegramUserId).trim() !== '') {
+    const cleanTgId = String(telegramUserId).trim();
+    if (!/^\d{1,20}$/.test(cleanTgId)) {
+      return res.status(400).json({ error: 'Invalid Telegram user ID format.' });
+    }
+    if (botConfigured) {
+      try {
+        const tgRes = await fetch(
+          `https://api.telegram.org/bot${encodeURIComponent(botToken!)}/getChatMember?chat_id=@enmmoe&user_id=${encodeURIComponent(cleanTgId)}`
+        );
+        const tgData = await tgRes.json();
+        if (tgData.ok) {
+          const status = tgData.result?.status;
+          const isMember = ['creator', 'administrator', 'member'].includes(status);
+          if (isMember) {
+            const alreadyAwarded = telegramVerifiedAtByUser.has(userId);
+            if (!alreadyAwarded) {
+              telegramVerifiedAtByUser.set(userId, Date.now());
+              saveSocialDb();
+            }
+            return res.json({
+              success: true,
+              isMember: true,
+              awardedHearts: alreadyAwarded ? 0 : 20,
+              alreadyClaimed: alreadyAwarded,
+              channel: 'https://t.me/enmmoe',
+              verifiedByTelegramApi: true,
+            });
+          }
           return res.json({
             success: false,
             isMember: false,
             message: 'Please join the @enmmoe Telegram channel first.',
+            verifiedByTelegramApi: true,
           });
         }
+      } catch (err) {
+        console.error('Telegram API channel verification error:', err);
+        return res.status(502).json({ error: 'Telegram verification service is temporarily unavailable.' });
       }
-    } catch (err) {
-      console.error('Telegram API channel verification error:', err);
     }
   }
 
-  // If bot token is not configured (e.g., preview environment), require user to have clicked open channel
+  // In production without a configured bot token, do NOT fabricate channel membership verification.
+  if (!botConfigured && !ALLOW_PREVIEW_AUTH) {
+    return res.status(503).json({
+      success: false,
+      isMember: false,
+      error: 'Telegram bot verification is not configured on this server.',
+    });
+  }
+
   if (!hasOpenedChannel) {
     return res.json({
       success: false,
       isMember: false,
       message: 'Please open and join the @enmmoe Telegram channel first.',
+      verifiedByTelegramApi: false,
     });
   }
 
+  const alreadyAwarded = telegramVerifiedAtByUser.has(userId);
+  if (!alreadyAwarded) {
+    telegramVerifiedAtByUser.set(userId, Date.now());
+    saveSocialDb();
+  }
   res.json({
     success: true,
     isMember: true,
-    awardedHearts: 20,
+    awardedHearts: alreadyAwarded ? 0 : 20,
+    alreadyClaimed: alreadyAwarded,
     channel: 'https://t.me/enmmoe',
+    verifiedByTelegramApi: false,
+    previewOnly: true,
   });
-});
-
-// Referral Code Claiming endpoint
-app.post('/api/referral/claim', (req, res) => {
-  const { referralCode } = req.body;
-  if (!referralCode) {
-    return res.status(400).json({ error: 'Invalid referral code' });
-  }
-  res.json({
-    success: true,
-    bonusHearts: 15,
-    message: 'Referral applied successfully! +15 ❤️ Hearts added.',
-  });
-});
-
-// Kiss System Active Requests Map
-const activeKissRequests = new Map<string, {
-  id: string;
-  roomId: string;
-  senderId: string;
-  senderName: string;
-  senderAvatar: string;
-  senderGender: string;
-  recipientId: string;
-  recipientName: string;
-  recipientAvatar: string;
-  recipientGender: string;
-  expiresAt: number;
-  status: string;
-}>();
-
-// Kiss Eligibility Check Endpoint (Strict Gender & Online Validation)
-app.post('/api/room/kiss/check-eligibility', (req, res) => {
-  const { roomId, spinnerId, spinnerGender } = req.body;
-  const room = serverRooms.find((r) => r.id === (roomId || 'table-001')) || serverRooms[0];
-
-  const requiredTargetGender = spinnerGender === 'Boy' ? 'Girl' : spinnerGender === 'Girl' ? 'Boy' : null;
-
-  const eligibleTargets = room.players.filter((p) => {
-    if (p.isOnline === false) return false;
-    if (p.id === spinnerId) return false;
-    if (requiredTargetGender && p.gender !== requiredTargetGender) return false;
-    return true;
-  });
-
-  res.json({
-    success: true,
-    hasEligibleTargets: eligibleTargets.length > 0,
-    eligibleCount: eligibleTargets.length,
-    requiredTargetGender,
-    eligibleTargets,
-  });
-});
-
-// Kiss Request Endpoint
-app.post('/api/room/kiss/request', (req, res) => {
-  const { roomId, senderId, senderName, senderAvatar, senderGender, recipientId, recipientName, recipientAvatar, recipientGender } = req.body;
-
-  if (!senderId || !recipientId) {
-    return res.status(400).json({ error: 'Sender and Recipient IDs are required.' });
-  }
-
-  if (senderId === recipientId) {
-    return res.status(400).json({ error: 'You cannot send a Kiss request to yourself.' });
-  }
-
-  // Verify gender eligibility rules on backend
-  const requiredTargetGender = senderGender === 'Boy' ? 'Girl' : senderGender === 'Girl' ? 'Boy' : null;
-  if (requiredTargetGender && recipientGender && recipientGender !== requiredTargetGender) {
-    return res.status(400).json({
-      error: `Ineligible target gender. ${senderGender === 'Boy' ? 'Boy' : 'Girl'} must target ${requiredTargetGender}.`,
-    });
-  }
-
-  // Prevent duplicate active requests from sender
-  const now = Date.now();
-  for (const [reqId, existingReq] of activeKissRequests.entries()) {
-    if (existingReq.senderId === senderId && existingReq.expiresAt > now && existingReq.status === 'pending') {
-      return res.status(429).json({ error: 'Active kiss request already pending. Please wait.' });
-    }
-  }
-
-  const requestId = `kiss-${now}-${Math.random().toString(36).substring(2, 6)}`;
-  const expiresAt = now + 2000; // Strict 2-second timer
-
-  const kissPayload = {
-    id: requestId,
-    roomId: roomId || 'table-001',
-    senderId,
-    senderName,
-    senderAvatar: senderAvatar || '',
-    senderGender,
-    recipientId,
-    recipientName,
-    recipientAvatar: recipientAvatar || '',
-    recipientGender,
-    expiresAt,
-    status: 'pending' as const,
-  };
-
-  activeKissRequests.set(requestId, kissPayload);
-
-  // Broadcast kiss request to room clients
-  wss.clients.forEach((client) => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(JSON.stringify({ type: 'kiss_request', request: kissPayload }));
-    }
-  });
-
-  res.json({
-    success: true,
-    request: kissPayload,
-  });
-});
-
-// Kiss Response Endpoint (Accept / Reject)
-app.post('/api/room/kiss/respond', (req, res) => {
-  const { requestId, recipientId, action } = req.body;
-  const kissReq = activeKissRequests.get(requestId);
-
-  if (!kissReq) {
-    return res.status(404).json({ error: 'Kiss request not found or expired.' });
-  }
-
-  if (kissReq.recipientId !== recipientId) {
-    return res.status(403).json({ error: 'Unauthorized request recipient.' });
-  }
-
-  if (action === 'accept') {
-    kissReq.status = 'accepted';
-    // Award Kiss Points to recipient and sender on server room state
-    const room = serverRooms.find((r) => r.id === kissReq.roomId) || serverRooms[0];
-    const recPlayer = room.players.find((p) => p.id === recipientId);
-    const sendPlayer = room.players.find((p) => p.id === kissReq.senderId);
-
-    if (recPlayer) recPlayer.kissPoints = (recPlayer.kissPoints || 0) + 10;
-    if (sendPlayer) sendPlayer.kissPoints = (sendPlayer.kissPoints || 0) + 5;
-
-    // Add chat room message
-    room.chatMessages.push({
-      id: `m-kiss-${Date.now()}`,
-      senderId: kissReq.senderId,
-      senderName: kissReq.senderName,
-      senderGender: kissReq.senderGender as any,
-      senderAvatar: kissReq.senderAvatar,
-      text: `💋 ${kissReq.senderName} kissed ${kissReq.recipientName}!`,
-      timestamp: Date.now(),
-      type: 'kiss',
-    });
-
-    wss.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(
-          JSON.stringify({
-            type: 'kiss_accepted',
-            request: kissReq,
-            awardedPoints: 10,
-          })
-        );
-      }
-    });
-
-    activeKissRequests.delete(requestId);
-    return res.json({
-      success: true,
-      action: 'accepted',
-      senderName: kissReq.senderName,
-      recipientName: kissReq.recipientName,
-      awardedPoints: 10,
-    });
-  } else {
-    kissReq.status = 'rejected';
-    wss.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(
-          JSON.stringify({
-            type: 'kiss_rejected',
-            request: kissReq,
-          })
-        );
-      }
-    });
-
-    activeKissRequests.delete(requestId);
-    return res.json({
-      success: true,
-      action: 'rejected',
-      message: 'Kiss request rejected',
-    });
-  }
 });
 
 // HTTP server for Express + WebSockets
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
-// Map client socket to room ID
-const clientRooms = new Map<WebSocket, string>();
+wss.on('connection', (ws, req) => {
+  // Support authenticating immediately on upgrade via ?token=<bearer>
+  let authenticatedUid: string | null = null;
+  try {
+    const reqUrl = new URL(req.url || '/', 'http://localhost');
+    const qsToken = reqUrl.searchParams.get('token');
+    const session = verifySessionToken(qsToken);
+    if (session) {
+      authenticatedUid = session.userId;
+      socketUserIds.set(ws, session.userId);
+      if (!onlineUserSockets.has(session.userId)) {
+        onlineUserSockets.set(session.userId, new Set());
+      }
+      onlineUserSockets.get(session.userId)!.add(ws);
+    }
+  } catch {
+    // Wait for social:auth frame
+  }
 
-wss.on('connection', (ws) => {
   ws.on('message', (messageData) => {
     try {
       const data = JSON.parse(messageData.toString());
 
-      if (data.type === 'join_room') {
-        clientRooms.set(ws, data.roomId);
-        // Send initial room state
-        const targetRoom = serverRooms.find((r) => r.id === data.roomId);
-        if (targetRoom) {
-          ws.send(JSON.stringify({ type: 'room_state', room: targetRoom }));
+      if (data.type === 'social:auth' || data.type === 'social:identify') {
+        const token = typeof data.token === 'string' ? data.token : null;
+        const session = token ? verifySessionToken(token) : null;
+        const verifiedUid = session?.userId || authenticatedUid;
+        if (!verifiedUid) {
+          ws.send(JSON.stringify({ type: 'auth:error', error: 'Valid session token required.' }));
+          return;
         }
-      } else if (data.type === 'chat_message') {
-        const roomId = clientRooms.get(ws) || data.roomId;
-        const targetRoom = serverRooms.find((r) => r.id === roomId);
-        if (targetRoom) {
-          const newMsg = {
-            id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            senderId: data.senderId,
-            senderName: data.senderName,
-            senderGender: data.senderGender,
-            senderAvatar: data.senderAvatar,
-            text: data.text,
-            timestamp: Date.now(),
-            type: 'chat' as const,
-          };
-          targetRoom.chatMessages.push(newMsg);
-          // Broadcast to all clients in room
-          wss.clients.forEach((client) => {
-            if (client.readyState === WebSocket.OPEN && clientRooms.get(client) === roomId) {
-              client.send(JSON.stringify({ type: 'chat_message', message: newMsg, roomId }));
-            }
-          });
+        authenticatedUid = verifiedUid;
+        socketUserIds.set(ws, verifiedUid);
+        if (!onlineUserSockets.has(verifiedUid)) {
+          onlineUserSockets.set(verifiedUid, new Set());
         }
-      } else if (data.type === 'gift_sent' || data.type === 'kiss_sent' || data.type === 'emotion_sent' || data.type === 'youtube_start') {
-        // Broadcast game interaction event to room clients
-        const roomId = clientRooms.get(ws) || data.roomId;
-        wss.clients.forEach((client) => {
-          if (client.readyState === WebSocket.OPEN && clientRooms.get(client) === roomId) {
-            client.send(JSON.stringify(data));
-          }
-        });
-      } else if (data.type === 'social:identify') {
-        const uid = String(data.userId || 'user-me');
-        socketUserIds.set(ws, uid);
-        if (!onlineUserSockets.has(uid)) {
-          onlineUserSockets.set(uid, new Set());
-        }
-        onlineUserSockets.get(uid)!.add(ws);
-        const priv = getOrCreateUserPrivacy(uid);
+        onlineUserSockets.get(verifiedUid)!.add(ws);
+        const priv = getOrCreateUserPrivacy(verifiedUid);
         if (typeof data.showActivityStatus === 'boolean') priv.showActivityStatus = data.showActivityStatus;
         if (typeof data.readReceiptsEnabled === 'boolean') priv.readReceiptsEnabled = data.readReceiptsEnabled;
         if (typeof data.typingIndicatorsEnabled === 'boolean') priv.typingIndicatorsEnabled = data.typingIndicatorsEnabled;
@@ -2752,23 +3439,29 @@ wss.on('connection', (ws) => {
           onlineUserIds: getVisibleOnlineUserIds(),
         });
       } else if (data.type === 'dm:typing') {
-        const senderId = String(data.userId || socketUserIds.get(ws) || 'user-me');
+        const senderId = authenticatedUid || socketUserIds.get(ws);
+        if (!senderId) return; // Require authenticated socket; never trust client-supplied userId
         const priv = getOrCreateUserPrivacy(senderId);
         if (!priv.typingIndicatorsEnabled) return;
         const conv = serverConversations.find((c) => c.id === data.conversationId);
         if (!conv) return;
+        const memberIds = getConversationMemberIds(conv);
+        if (!memberIds.includes(senderId)) return;
         const isTyping = Boolean(data.isTyping);
         conv.isTyping = isTyping;
         conv.typingUserId = isTyping ? senderId : undefined;
-        conv.typingUserName = isTyping ? String(data.userName || 'Someone') : undefined;
+        conv.typingUserName = isTyping ? String(data.userName || 'Someone').slice(0, 60) : undefined;
 
-        broadcastSocialEvent({
-          type: 'dm:typing',
-          conversationId: conv.id,
-          userId: senderId,
-          userName: String(data.userName || 'Someone'),
-          isTyping,
-        });
+        broadcastSocialEvent(
+          {
+            type: 'dm:typing',
+            conversationId: conv.id,
+            userId: senderId,
+            userName: String(data.userName || 'Someone').slice(0, 60),
+            isTyping,
+          },
+          memberIds
+        );
       }
     } catch {
       // Ignore invalid socket payloads
@@ -2776,7 +3469,6 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
-    clientRooms.delete(ws);
     const uid = socketUserIds.get(ws);
     if (uid) {
       socketUserIds.delete(ws);
@@ -2800,12 +3492,14 @@ interface VerificationRecord {
   code: string;
   expiresAt: number;
   userId?: string;
+  attempts: number;
 }
 
 const verificationMap = new Map<string, VerificationRecord>();
-const verifiedEmails = new Set<string>();
+const verifiedEmailOwners = new Map<string, string>(); // normalizedEmail -> verifiedUserId (or 'unassigned')
 const sentEmailLogs: Array<{
   id: string;
+  ownerUserId?: string;
   email: string;
   subject: string;
   message: string;
@@ -2813,6 +3507,13 @@ const sentEmailLogs: Array<{
   timestamp: number;
   status: 'delivered' | 'sent';
 }> = [];
+
+function timingSafeCodeMatch(expected: string, actual: string): boolean {
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(actual, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 // Helper to create nodemailer transporter if credentials exist
 function createMailTransporter() {
@@ -2832,27 +3533,36 @@ function createMailTransporter() {
   return null;
 }
 
-// 1. Send Email Verification Code
-app.post('/api/email/send-verification', async (req, res) => {
-  const { email, userId, userName } = req.body;
+// 1. Send Email Verification Code (intentionally public for signup verification; rate-limited + CSPRNG)
+app.post('/api/email/send-verification', emailSendVerifyLimiter, async (req, res) => {
+  const { email, userName } = req.body || {};
+  const bearerHeader = req.headers.authorization;
+  const sessionToken =
+    typeof bearerHeader === 'string' && bearerHeader.toLowerCase().startsWith('bearer ')
+      ? bearerHeader.slice(7).trim()
+      : null;
+  const verifiedSession = verifySessionToken(sessionToken);
+  const boundUserId = verifiedSession?.userId;
   if (!email || typeof email !== 'string') {
     return res.status(400).json({ error: 'Valid email address is required' });
   }
 
-  const cleanEmail = email.trim().toLowerCase();
+  const cleanEmail = email.replace(/[\r\n]/g, '').trim().toLowerCase();
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(cleanEmail)) {
+  if (!emailRegex.test(cleanEmail) || cleanEmail.length > 254) {
     return res.status(400).json({ error: 'Invalid email format' });
   }
 
-  // Generate 6-digit verification code
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  // Generate 6-digit verification code using CSPRNG
+  const code = crypto.randomInt(100000, 1000000).toString();
   const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+  const safeUserName = escapeHtml(typeof userName === 'string' && userName.trim() ? userName.trim() : 'there');
 
   verificationMap.set(cleanEmail, {
     code,
     expiresAt,
-    userId,
+    userId: boundUserId,
+    attempts: 0,
   });
 
   const transporter = createMailTransporter();
@@ -2870,7 +3580,7 @@ app.post('/api/email/send-verification', async (req, res) => {
               <h2 style="color: #0A84FF; margin: 0; font-size: 22px;">enmmoe</h2>
               <p style="color: #71717a; font-size: 13px; margin: 4px 0 0 0;">Email Verification</p>
             </div>
-            <p style="color: #27272a; font-size: 14px;">Hi ${userName || 'there'},</p>
+            <p style="color: #27272a; font-size: 14px;">Hi ${safeUserName},</p>
             <p style="color: #52525b; font-size: 14px; line-height: 1.5;">
               Use the 6-digit verification code below to confirm your email in Settings:
             </p>
@@ -2891,8 +3601,10 @@ app.post('/api/email/send-verification', async (req, res) => {
     }
   }
 
-  // Log to server console
-  console.log(`[Email Verification] Code for ${cleanEmail}: ${code} (SMTP sent: ${emailDispatchedViaSmtp})`);
+  const exposePreviewCode = !emailDispatchedViaSmtp && process.env.NODE_ENV !== 'production';
+  if (exposePreviewCode) {
+    console.log(`[Email Verification] Preview code generated for ${cleanEmail} (SMTP unconfigured)`);
+  }
 
   res.json({
     success: true,
@@ -2900,19 +3612,18 @@ app.post('/api/email/send-verification', async (req, res) => {
     email: cleanEmail,
     expiresAt,
     smtpSent: emailDispatchedViaSmtp,
-    // Always provide preview code so verification works reliably even if SMTP is unconfigured in dev
-    previewCode: code,
+    ...(exposePreviewCode ? { previewCode: code } : {}),
   });
 });
 
 // 2. Verify Email Code
-app.post('/api/email/verify-code', (req, res) => {
-  const { email, code, userId } = req.body;
-  if (!email || !code) {
+app.post('/api/email/verify-code', emailVerifyCodeLimiter, (req, res) => {
+  const { email, code } = req.body || {};
+  if (!email || typeof email !== 'string' || !code) {
     return res.status(400).json({ error: 'Email and verification code are required' });
   }
 
-  const cleanEmail = email.trim().toLowerCase();
+  const cleanEmail = email.replace(/[\r\n]/g, '').trim().toLowerCase();
   const cleanCode = code.toString().trim();
   const record = verificationMap.get(cleanEmail);
 
@@ -2929,19 +3640,27 @@ app.post('/api/email/verify-code', (req, res) => {
     });
   }
 
-  if (record.code !== cleanCode) {
+  if (!timingSafeCodeMatch(record.code, cleanCode)) {
+    record.attempts = (record.attempts || 0) + 1;
+    if (record.attempts >= 5) {
+      verificationMap.delete(cleanEmail);
+      return res.status(429).json({
+        error: 'Too many invalid attempts. Please request a new verification code.',
+      });
+    }
     return res.status(400).json({
       error: 'Invalid verification code. Please check and try again.',
     });
   }
 
-  // Code is valid! Mark as verified
+  // Code is valid! Bind verified email to the authenticated requester if known.
   verificationMap.delete(cleanEmail);
-  verifiedEmails.add(cleanEmail);
+  verifiedEmailOwners.set(cleanEmail, record.userId || 'unassigned');
 
-  // Add welcome confirmation email to logs
+  // Add welcome confirmation email to logs (scoped to verified owner if known)
   const confirmationLog = {
     id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    ownerUserId: record.userId,
     email: cleanEmail,
     subject: 'Email Address Verified Successfully',
     message: 'Your email address has been verified and linked to your enmmoe account.',
@@ -2950,6 +3669,7 @@ app.post('/api/email/verify-code', (req, res) => {
     status: 'delivered' as const,
   };
   sentEmailLogs.unshift(confirmationLog);
+  if (sentEmailLogs.length > 50) sentEmailLogs.pop();
 
   res.json({
     success: true,
@@ -2959,16 +3679,37 @@ app.post('/api/email/verify-code', (req, res) => {
   });
 });
 
-// 3. Send Message to User's Email
-app.post('/api/email/send-message', async (req, res) => {
-  const { email, subject, message, category, userName } = req.body;
-  if (!email || !subject || !message) {
+// 3. Send Message to User's Email (authenticated + rate-limited; prevents open relay)
+app.post('/api/email/send-message', requireAuth, emailSendMessageLimiter, async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const { email, subject, message, category } = req.body || {};
+  if (!email || typeof email !== 'string' || !subject || typeof subject !== 'string' || !message || typeof message !== 'string') {
     return res.status(400).json({ error: 'Email, subject, and message are required' });
   }
 
-  const cleanEmail = email.trim().toLowerCase();
-  const cleanSubject = subject.trim();
-  const cleanMessage = message.trim();
+  const cleanEmail = email.replace(/[\r\n]/g, '').trim().toLowerCase();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(cleanEmail) || cleanEmail.length > 254) {
+    return res.status(400).json({ error: 'Invalid email format' });
+  }
+
+  // Non-admins may only send account notification emails to their own registered or verified email.
+  const cred = authCredentialsByUserId.get(auth.userId);
+  if (auth.role !== 'admin') {
+    const isLinkedEmail = cred?.email && cred.email.toLowerCase() === cleanEmail;
+    const isVerifiedByCaller = verifiedEmailOwners.get(cleanEmail) === auth.userId;
+    if (!isLinkedEmail && !isVerifiedByCaller) {
+      return res.status(403).json({
+        error: 'You can only dispatch emails to your own verified or registered email address.',
+      });
+    }
+  }
+
+  const cleanSubject = subject.replace(/[\r\n]/g, ' ').trim().slice(0, 200);
+  const cleanMessage = message.trim().slice(0, 4000);
+  if (!cleanSubject || !cleanMessage) {
+    return res.status(400).json({ error: 'Subject and message cannot be empty' });
+  }
 
   const transporter = createMailTransporter();
   let smtpSent = false;
@@ -2985,12 +3726,12 @@ app.post('/api/email/send-message', async (req, res) => {
               <h3 style="color: #0A84FF; margin: 0; font-size: 18px; font-weight: 700;">enmmoe Notification</h3>
               <p style="color: #a1a1aa; font-size: 12px; margin: 4px 0 0 0;">${new Date().toLocaleString()}</p>
             </div>
-            <h2 style="color: #18181b; font-size: 18px; margin-top: 0; margin-bottom: 12px;">${cleanSubject}</h2>
+            <h2 style="color: #18181b; font-size: 18px; margin-top: 0; margin-bottom: 12px;">${escapeHtml(cleanSubject)}</h2>
             <div style="color: #3f3f46; font-size: 14px; line-height: 1.6; white-space: pre-wrap; background: #f9f9fb; padding: 16px; border-radius: 12px; border: 1px solid #f4f4f5;">
-              ${cleanMessage}
+              ${escapeHtml(cleanMessage)}
             </div>
             <div style="margin-top: 24px; padding-top: 14px; border-top: 1px solid #f4f4f5; color: #71717a; font-size: 11px;">
-              This message was sent to <strong>${cleanEmail}</strong> from your enmmoe account settings.
+              This message was sent to <strong>${escapeHtml(cleanEmail)}</strong> from your enmmoe account settings.
             </div>
           </div>
         `,
@@ -3003,10 +3744,11 @@ app.post('/api/email/send-message', async (req, res) => {
 
   const logEntry = {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    ownerUserId: auth.userId,
     email: cleanEmail,
     subject: cleanSubject,
     message: cleanMessage,
-    category: category || 'custom',
+    category: typeof category === 'string' ? category.slice(0, 40) : 'custom',
     timestamp: Date.now(),
     status: 'delivered' as const,
   };
@@ -3014,7 +3756,7 @@ app.post('/api/email/send-message', async (req, res) => {
   sentEmailLogs.unshift(logEntry);
   if (sentEmailLogs.length > 50) sentEmailLogs.pop();
 
-  console.log(`[Email Sent] To: ${cleanEmail} | Subject: "${cleanSubject}" | SMTP: ${smtpSent}`);
+  console.log(`[Email Sent] To: ${cleanEmail} | SMTP: ${smtpSent}`);
 
   res.json({
     success: true,
@@ -3024,17 +3766,42 @@ app.post('/api/email/send-message', async (req, res) => {
   });
 });
 
-// 4. Get Email Sent Logs
-app.get('/api/email/logs', (req, res) => {
-  const { email } = req.query;
-  let logs = sentEmailLogs;
-  if (email && typeof email === 'string') {
-    const cleanEmail = email.trim().toLowerCase();
-    logs = logs.filter((l) => l.email === cleanEmail);
+// 4. Get Email Sent Logs (restricted to verified owner or admin)
+app.get('/api/email/logs', requireAuth, (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const rawEmail = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
+  const cred = authCredentialsByUserId.get(auth.userId);
+  const ownedEmail = cred?.email ? cred.email.toLowerCase() : '';
+
+  if (auth.role === 'admin') {
+    const logs = rawEmail
+      ? sentEmailLogs.filter((l) => l.email === rawEmail)
+      : sentEmailLogs;
+    return res.json({ success: true, logs });
   }
+
+  if (rawEmail && ownedEmail && rawEmail !== ownedEmail) {
+    return res.status(403).json({ error: 'Forbidden: you can only view your own email logs.' });
+  }
+  if (rawEmail && !ownedEmail) {
+    const hasOwnLogForEmail = sentEmailLogs.some((l) => l.email === rawEmail && l.ownerUserId === auth.userId);
+    const matchesOtherAccount = Array.from(authCredentialsByUserId.values()).some(
+      (c) => c.userId !== auth.userId && c.email?.toLowerCase() === rawEmail
+    );
+    if (matchesOtherAccount && !hasOwnLogForEmail) {
+      return res.status(403).json({ error: 'Forbidden: you can only view your own email logs.' });
+    }
+  }
+
+  const logs = sentEmailLogs.filter(
+    (l) =>
+      (l.ownerUserId && l.ownerUserId === auth.userId) ||
+      (ownedEmail && l.email === ownedEmail)
+  );
+  const filtered = rawEmail ? logs.filter((l) => l.email === rawEmail) : logs;
   res.json({
     success: true,
-    logs,
+    logs: filtered,
   });
 });
 

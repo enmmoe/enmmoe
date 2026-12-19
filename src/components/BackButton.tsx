@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { useLanguage } from '../utils/i18n';
 
 export interface BackButtonProps {
@@ -10,8 +10,8 @@ export interface BackButtonProps {
   title?: string;
   className?: string;
   /**
-   * 'auto': respects Light Mode (black) and Dark Mode (white).
-   * 'overlay': white with subtle drop-shadow for dark/media overlays (e.g., StoryViewer).
+   * 'auto': Apple iOS system blue (#0A84FF).
+   * 'overlay': Apple iOS system blue (#0A84FF) with subtle legibility treatment on media overlays.
    */
   tone?: 'auto' | 'overlay';
   /** Optional explicit light/dark override for modals that manage theme via prop. */
@@ -26,20 +26,13 @@ export const BackButton: React.FC<BackButtonProps> = ({
   title,
   className = '',
   tone = 'auto',
-  isLight,
 }) => {
   const { t } = useLanguage();
   const labelText = t('back', 'Back');
   const resolvedAriaLabel = ariaLabel || labelText || 'Back';
 
-  const colorClass =
-    tone === 'overlay'
-      ? 'text-[#FFFFFF]'
-      : isLight === true
-      ? 'text-[#000000]'
-      : isLight === false
-      ? 'text-[#FFFFFF]'
-      : 'text-[#000000] dark:text-[#FFFFFF]';
+  const overlayClass =
+    tone === 'overlay' ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]' : '';
 
   return (
     <button
@@ -49,9 +42,16 @@ export const BackButton: React.FC<BackButtonProps> = ({
       onClick={onClick}
       aria-label={resolvedAriaLabel}
       title={title || resolvedAriaLabel}
-      className={`w-[48px] h-[48px] min-w-[48px] min-h-[48px] -ml-3 inline-flex items-center justify-center p-0 bg-transparent border-0 shadow-none rounded-none ${colorClass} hover:opacity-70 transition-opacity cursor-pointer ios-press select-none shrink-0 focus-visible:outline-none ${className}`}
+      className={`min-h-[44px] -ml-[7px] inline-flex items-center justify-start pl-0 pr-1.5 py-1 bg-transparent border-0 shadow-none text-[#0A84FF] ${overlayClass} hover:opacity-70 transition-opacity cursor-pointer ios-press select-none shrink-0 focus-visible:outline-none ${className}`}
     >
-      <ArrowLeft className="w-[24px] h-[24px] shrink-0" strokeWidth={2} aria-hidden="true" />
+      <ChevronLeft
+        className="w-[24px] h-[24px] shrink-0"
+        strokeWidth={2.2}
+        aria-hidden="true"
+      />
+      <span className="-ml-[4px] text-[17px] font-normal tracking-[-0.022em] leading-none whitespace-nowrap">
+        {labelText}
+      </span>
     </button>
   );
 };

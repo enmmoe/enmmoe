@@ -584,7 +584,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
                   setActiveTab(id as GameTab);
                 }}
                 className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] cursor-pointer ${
-                  isActive ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                  isActive ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                 }`}
               >
                 <Icon className="w-5 h-5 stroke-[1.9]" />

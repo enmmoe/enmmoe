@@ -26,7 +26,6 @@ import {
   Button,
   EmptyState,
   SearchBar,
-  SearchSkeleton,
   SmartImage,
   VerifiedBadge,
 } from './ui';
@@ -85,7 +84,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const [cameFromExternalTag, setCameFromExternalTag] = useState(false);
   const prevCategoryBeforeSubpageRef = useRef<CategoryTab>('all');
   const savedRootScrollRef = useRef<number>(0);
-  const [isFiltering, setIsFiltering] = useState(false);
 
   const [recentSearches, setRecentSearches] = useState<string[]>(() =>
     safeStorage.getJSON<string[]>(RECENT_SEARCHES_KEY, DEFAULT_RECENT)
@@ -105,12 +103,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   useEffect(() => {
     safeStorage.setJSON(RECENT_SEARCHES_KEY, recentSearches);
   }, [recentSearches]);
-
-  useEffect(() => {
-    setIsFiltering(true);
-    const timer = setTimeout(() => setIsFiltering(false), 160);
-    return () => clearTimeout(timer);
-  }, [activeCategory, selectedGenre, searchQuery]);
 
   useEffect(() => {
     if (externalSearchTrigger?.query) {
@@ -264,11 +256,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       id="ios-search-screen"
       className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-8 select-none"
     >
-      {/* Sticky Top Navigation / Large Title + Search Bar */}
+      {/* Compact Sticky Top Navigation (keeps mobile sticky height <= 15%) */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
         {isInSearchSubpage && (
-          <div className="h-12 px-4 flex items-center justify-between gap-2">
-            <div className="min-w-[48px] shrink-0 flex items-center justify-start">
+          <div className="h-11 px-4 flex items-center justify-between gap-2">
+            <div className="min-w-[76px] shrink-0 flex items-center justify-start">
               <BackButton id="discover-back-btn" onClick={handleDiscoverBack} />
             </div>
 
@@ -280,19 +272,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 : t('search_results', 'Search Results')}
             </h1>
 
-            <div className="min-w-[48px] shrink-0" />
+            <div className="min-w-[76px] shrink-0" />
           </div>
         )}
 
-        <div className={`px-4 ${isInSearchSubpage ? 'pt-0.5' : 'pt-2'} pb-3 space-y-3`}>
-          {!isInSearchSubpage && !isSearchFocused && !searchQuery && (
-            <div className="flex items-center justify-between gap-3">
-              <h1 className="text-[34px] font-bold tracking-tight leading-none text-black dark:text-white">
-                {t('search', 'Search')}
-              </h1>
-            </div>
-          )}
-
+        <div className={`px-4 ${isInSearchSubpage ? 'pt-0.5' : 'pt-1.5'} pb-2`}>
           <SearchBar
             ref={searchInputRef}
             value={searchQuery}
@@ -316,6 +300,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             cancelLabel={t('cancel', 'Cancel')}
             placeholder="Series, creators, genres..."
           />
+        </div>
+      </header>
+
+      <div className="px-4 pt-2 space-y-5 max-w-5xl mx-auto">
+        {/* Scrollable Large Title & Category Control (iOS App Store / Books rhythm) */}
+        <div className="space-y-3">
+          {!isInSearchSubpage && !isSearchFocused && !searchQuery && (
+            <h1 className="text-[34px] font-bold tracking-tight leading-none text-black dark:text-white pt-1">
+              {t('search', 'Search')}
+            </h1>
+          )}
 
           {/* iOS Segmented Category Control */}
           <div className="grid grid-cols-4 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E]">
@@ -330,7 +325,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     if (cat.id !== 'creators') setIsCreatorsSubpage(false);
                     if (cat.id !== 'genres') setSelectedGenre(null);
                   }}
-                  className={`relative py-1.5 text-[13px] font-semibold rounded-lg transition-colors cursor-pointer z-10 ${
+                  className={`relative min-h-[38px] py-1.5 text-[13px] font-semibold rounded-lg transition-colors cursor-pointer z-10 whitespace-nowrap ${
                     isActive
                       ? 'text-black dark:text-white'
                       : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
@@ -355,9 +350,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedGenre(null)}
-                className={`px-3 py-1.5 rounded-full text-[13px] font-medium shrink-0 cursor-pointer transition-colors ${
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[13px] font-medium shrink-0 cursor-pointer transition-colors ${
                   selectedGenre === null
-                    ? 'bg-[#007AFF] text-white'
+                    ? 'bg-[#0A84FF] text-white'
                     : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93]'
                 }`}
               >
@@ -373,9 +368,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       if (!isSelected) captureScrollBeforeSubpage();
                       setSelectedGenre(isSelected ? null : g);
                     }}
-                    className={`px-3 py-1.5 rounded-full text-[13px] font-medium shrink-0 cursor-pointer transition-colors ${
+                    className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[13px] font-medium shrink-0 cursor-pointer transition-colors ${
                       isSelected
-                        ? 'bg-[#007AFF] text-white'
+                        ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93] hover:text-black dark:hover:text-white'
                     }`}
                   >
@@ -386,22 +381,20 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             </div>
           )}
         </div>
-      </header>
 
-      <div className="px-4 pt-4 space-y-6">
         {/* Recent & Suggested Searches */}
         {!searchQuery && activeCategory === 'all' && (
           <div className="space-y-4">
             {recentSearches.length > 0 && (
               <section aria-label="Recent Searches">
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-1.5">
                   <h2 className="text-[15px] font-semibold text-[#8E8E93]">
                     {t('recent_searches', 'Recent Searches')}
                   </h2>
                   <button
                     type="button"
                     onClick={() => setRecentSearches([])}
-                    className="text-[14px] font-medium text-[#007AFF] cursor-pointer"
+                    className="min-h-[44px] px-2 -mr-2 inline-flex items-center text-[14px] font-medium text-[#0A84FF] cursor-pointer"
                   >
                     {t('clear_all', 'Clear')}
                   </button>
@@ -411,7 +404,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   {recentSearches.map((term) => (
                     <div
                       key={term}
-                      className="flex items-center justify-between px-3.5 py-2.5 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
+                      className="flex items-center justify-between pl-3.5 pr-1 min-h-[48px] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
                     >
                       <button
                         type="button"
@@ -419,7 +412,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                           captureScrollBeforeSubpage();
                           setSearchQuery(term);
                         }}
-                        className="flex-1 flex items-center gap-2.5 text-left text-[16px] text-black dark:text-white cursor-pointer"
+                        className="flex-1 min-h-[44px] flex items-center gap-2.5 text-left text-[16px] text-black dark:text-white cursor-pointer"
                       >
                         <Clock className="w-4 h-4 text-[#8E8E93] shrink-0" />
                         <span className="truncate">{term}</span>
@@ -430,7 +423,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                         onClick={() =>
                           setRecentSearches((prev) => prev.filter((item) => item !== term))
                         }
-                        className="p-1.5 text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -443,7 +436,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             {/* Quick Suggestions */}
             <section aria-label="Suggestions">
               <div className="flex items-center gap-1.5 mb-2">
-                <TrendingUp className="w-4 h-4 text-[#007AFF]" />
+                <TrendingUp className="w-4 h-4 text-[#0A84FF]" />
                 <h2 className="text-[15px] font-semibold text-[#8E8E93]">Suggested</h2>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -456,7 +449,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       saveSearchTerm(s);
                       setSearchQuery(s);
                     }}
-                    className="px-3.5 py-1.5 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-[#E5E5EA] dark:hover:bg-[#2C2C2E] text-[14px] font-medium text-black dark:text-white ios-press cursor-pointer"
+                    className="min-h-[40px] px-4 py-1.5 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-[#E5E5EA] dark:hover:bg-[#2C2C2E] text-[14px] font-medium text-black dark:text-white ios-press cursor-pointer"
                   >
                     {s}
                   </button>
@@ -466,11 +459,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </div>
         )}
 
-        {isFiltering ? (
-          <SearchSkeleton />
-        ) : (
-          <>
-            {/* Creators Directory (shown in Creators tab, All tab, or matching Search) */}
+        <>
+          {/* Creators Directory (shown in Creators tab, All tab, or matching Search) */}
             {filteredCreators.length > 0 &&
               (activeCategory === 'creators' ||
                 (activeCategory === 'all' && !searchQuery) ||
@@ -490,7 +480,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                           setIsCreatorsSubpage(true);
                           setActiveCategory('creators');
                         }}
-                        className="text-[14px] font-medium text-[#007AFF] cursor-pointer"
+                        className="text-[14px] font-medium text-[#0A84FF] cursor-pointer"
                       >
                         See All
                       </button>
@@ -574,7 +564,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     >
                       <span
                         className={`w-6 text-center text-[17px] font-bold tabular-nums shrink-0 ${
-                          idx < 3 ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                          idx < 3 ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                         }`}
                       >
                         {idx + 1}
@@ -650,7 +640,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               </section>
             )}
           </>
-        )}
       </div>
 
       {activeReadingWebtoon && (

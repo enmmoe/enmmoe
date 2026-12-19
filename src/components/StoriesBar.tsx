@@ -86,8 +86,8 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
         <div className="flex items-start gap-3 overflow-x-auto no-scrollbar px-4 py-0.5">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex flex-col items-center gap-1.5 shrink-0 w-[72px]">
-              <div className="w-[68px] h-[68px] aspect-square rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] animate-pulse shrink-0" />
-              <div className="w-11 h-2.5 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] animate-pulse" />
+              <div className="w-[68px] h-[68px] aspect-square rounded-full ios-skeleton shrink-0" />
+              <div className="w-11 h-2.5 rounded-full ios-skeleton" />
             </div>
           ))}
         </div>
@@ -115,7 +115,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
               className={`w-[68px] h-[68px] aspect-square rounded-full shrink-0 flex items-center justify-center p-[2px] cursor-pointer ios-press focus-visible:outline-none ${
                 ownGroup
                   ? ownGroup.hasUnseen
-                    ? 'bg-[#007AFF]'
+                    ? 'bg-[#0A84FF]'
                     : 'bg-[#C7C7CC] dark:bg-[#3A3A3C]'
                   : 'bg-transparent'
               }`}
@@ -141,7 +141,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
                 onOpenCreateStory();
               }}
               aria-label="Add Story"
-              className="absolute bottom-0 right-0 w-[22px] h-[22px] aspect-square rounded-full bg-[#007AFF] text-white flex items-center justify-center border-2 border-white dark:border-black cursor-pointer ios-press"
+              className="absolute bottom-0 right-0 w-[22px] h-[22px] aspect-square rounded-full bg-[#0A84FF] text-white flex items-center justify-center border-2 border-white dark:border-black cursor-pointer ios-press"
             >
               <Plus className="w-3 h-3 stroke-[3]" />
             </button>
@@ -165,7 +165,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
             <div
               className={`w-[68px] h-[68px] aspect-square rounded-full shrink-0 flex items-center justify-center p-[2px] ${
                 group.hasUnseen
-                  ? 'bg-[#007AFF]'
+                  ? 'bg-[#0A84FF]'
                   : 'bg-[#C7C7CC] dark:bg-[#3A3A3C]'
               }`}
             >

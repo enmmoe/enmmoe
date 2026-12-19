@@ -184,7 +184,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     <nav
       id="ios-tab-bar"
       aria-label={t('main_navigation', 'Main Navigation')}
-      className="shrink-0 w-full z-40 bg-white dark:bg-[#0B0B0D] select-none"
+      className="shrink-0 w-full z-40 bg-white dark:bg-black select-none"
       style={{
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
@@ -234,7 +234,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     ))}
 
                   {id === 'messages' && unreadMessagesCount > 0 && (
-                    <span className="absolute -top-1 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3040] text-white text-[10px] font-semibold flex items-center justify-center leading-none border-[1.5px] border-white dark:border-[#0B0B0D] tabular-nums">
+                    <span className="absolute -top-1 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3040] text-white text-[10px] font-semibold flex items-center justify-center leading-none border-[1.5px] border-white dark:border-black tabular-nums">
                       {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
                     </span>
                   )}

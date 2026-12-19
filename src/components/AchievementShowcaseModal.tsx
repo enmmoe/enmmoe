@@ -34,7 +34,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[15px] font-semibold">Overall Progress</span>
-            <span className="text-[15px] font-semibold text-[#007AFF] tabular-nums">
+            <span className="text-[15px] font-semibold text-[#0A84FF] tabular-nums">
               {earnedCount} / {totalMax}
             </span>
           </div>
@@ -62,7 +62,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                         className={`object-contain ${!ach.isUnlocked ? 'grayscale opacity-60' : ''}`}
                       />
                     ) : (
-                      <Trophy className="w-5 h-5 text-[#007AFF]" />
+                      <Trophy className="w-5 h-5 text-[#0A84FF]" />
                     )}
                   </div>
 
@@ -83,7 +83,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                       onClick={() => onTogglePinAchievement(ach.id)}
                       aria-label={isPinned ? 'Unpin achievement' : 'Pin achievement'}
                       className={`min-h-[36px] px-2.5 text-[13px] font-semibold cursor-pointer ios-press ${
-                        isPinned ? 'text-[#007AFF]' : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                        isPinned ? 'text-[#0A84FF]' : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
                       }`}
                     >
                       {isPinned ? 'Pinned' : 'Pin'}
@@ -91,7 +91,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                   )}
 
                   {ach.isUnlocked ? (
-                    <span className="w-6 h-6 rounded-full bg-[#007AFF] flex items-center justify-center text-white shrink-0">
+                    <span className="w-6 h-6 rounded-full bg-[#0A84FF] flex items-center justify-center text-white shrink-0">
                       <Check className="w-3.5 h-3.5 stroke-[2.8]" />
                     </span>
                   ) : (

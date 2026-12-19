@@ -21,6 +21,7 @@ import {
 import {
   WebtoonReaderModal,
   computeDisplaySeriesRating,
+  getAllReadingProgress,
   getBookReadingProgress,
   getSeriesUserRating,
   prepareSeriesReadNow,
@@ -38,7 +39,6 @@ import {
 } from '../utils/webtoonInteractions';
 import {
   EmptyState,
-  HomeFeedSkeleton,
   ProgressBar,
   SmartImage,
   useToast,
@@ -120,7 +120,7 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
         {typeof progressPercent === 'number' && progressPercent > 0 && (
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/30 pointer-events-none">
             <div
-              className="h-full bg-[#007AFF] transition-all duration-300"
+              className="h-full bg-[#0A84FF] transition-all duration-300"
               style={{ width: `${Math.min(100, Math.max(4, progressPercent))}%` }}
             />
           </div>
@@ -128,12 +128,12 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
       </div>
 
       {kickerText && (
-        <span className="text-[11px] font-semibold text-[#007AFF] leading-tight mb-0.5 truncate w-full">
+        <span className="text-[12px] font-semibold text-[#0A84FF] leading-tight mb-0.5 truncate w-full">
           {kickerText}
         </span>
       )}
 
-      <h3 className="text-[15px] font-semibold text-black dark:text-white line-clamp-1 w-full leading-snug group-hover:text-[#007AFF] transition-colors">
+      <h3 className="text-[15px] font-semibold text-black dark:text-white line-clamp-1 w-full leading-snug group-hover:text-[#0A84FF] transition-colors">
         {item.title}
       </h3>
 
@@ -278,7 +278,7 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
             id={`hero-read-now-btn-${index}`}
             type="button"
             onClick={(e) => onReadNow(item, e)}
-            className="h-[44px] px-4 rounded-[13px] bg-[#007AFF] hover:bg-[#0066D6] text-white text-[15px] font-semibold inline-flex items-center justify-center ios-press cursor-pointer whitespace-nowrap touch-manipulation"
+            className="h-[44px] px-4 rounded-[13px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[15px] font-semibold inline-flex items-center justify-center ios-press cursor-pointer whitespace-nowrap touch-manipulation"
           >
             {readNowLabel}
           </button>
@@ -343,7 +343,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
     loadLikedWebtoons
   );
   const [activeScheduleTab, setActiveScheduleTab] = useState<string>('POPULAR');
-  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [progressTick, setProgressTick] = useState(0);
 
   const subscribedIds = externalSubscribed || localSubscribed;
   const likedIds = externalLiked || localLiked;
@@ -369,6 +369,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
     const wasActive = wasActiveRef.current;
     wasActiveRef.current = isActive;
     if (!wasActive && isActive) {
+      setProgressTick((prev) => prev + 1);
       const restoreScroll = () => {
         if (carouselRef.current && carouselRef.current.clientWidth > 0) {
           carouselRef.current.scrollLeft =
@@ -380,10 +381,46 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
     }
   }, [isActive]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setIsInitialLoading(false), 220);
-    return () => clearTimeout(timer);
-  }, []);
+  const liveContinueReading = useMemo(() => {
+    const savedAll = getAllReadingProgress();
+    const map = new Map<string, { item: WebtoonItem; episodeNumber: number; updatedAt: number }>();
+
+    Object.entries(savedAll).forEach(([bookId, prog]) => {
+      const resolved = resolveWebtoonById(bookId);
+      if (!resolved) return;
+      const canonicalId = getCanonicalWebtoonId(resolved.id);
+      map.set(canonicalId, {
+        item: resolved,
+        episodeNumber: prog.episodeNumber || 1,
+        updatedAt: prog.updatedAt || 0,
+      });
+    });
+
+    CONTINUE_READING_ITEMS.forEach((baseItem, idx) => {
+      const cid = getCanonicalWebtoonId(baseItem.id);
+      if (!map.has(cid)) {
+        map.set(cid, {
+          item: baseItem,
+          episodeNumber: baseItem.lastReadEpisode || 1,
+          updatedAt: CONTINUE_READING_ITEMS.length - idx,
+        });
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [progressTick]);
+
+  const queueAveragePercent = useMemo(() => {
+    if (liveContinueReading.length === 0) return 0;
+    const sum = liveContinueReading.reduce((acc, entry) => {
+      const pct = Math.min(
+        100,
+        Math.round((entry.episodeNumber / Math.max(1, entry.item.totalEpisodes)) * 100)
+      );
+      return acc + pct;
+    }, 0);
+    return Math.round(sum / liveContinueReading.length);
+  }, [liveContinueReading]);
 
   const handleSelectWebtoon = (item: WebtoonItem, initialEpisodeNumber?: number) => {
     const canonicalItem = resolveWebtoonById(item.id) || item;
@@ -521,10 +558,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
         </div>
       </header>
 
-      {isInitialLoading ? (
-        <HomeFeedSkeleton />
-      ) : (
-        <div className="space-y-6 pt-2">
+      <div className="space-y-6 pt-2">
 
           {/* Cinematic Edge-Aware Featured Series Carousel */}
           <section aria-label="Featured Series" className="px-4">
@@ -633,7 +667,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
                   aria-current={idx === activeBannerIdx ? 'true' : undefined}
                   className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
                     idx === activeBannerIdx
-                      ? 'w-5 bg-[#007AFF]'
+                      ? 'w-5 bg-[#0A84FF]'
                       : 'w-1.5 bg-black/20 dark:bg-white/25 hover:bg-black/35 dark:hover:bg-white/40'
                   }`}
                 />
@@ -648,7 +682,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
                 {t('continue_reading', 'Continue Reading')}
               </h2>
               <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
-                {CONTINUE_READING_ITEMS.length} {t('in_progress', 'In Progress')}
+                {liveContinueReading.length} {t('in_progress', 'In Progress')}
               </span>
             </div>
 
@@ -656,19 +690,19 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
               className="px-4 flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1"
             >
-              {CONTINUE_READING_ITEMS.map((item) => {
-                const canonicalId = getCanonicalWebtoonId(item.id);
-                const saved = getBookReadingProgress(canonicalId);
-                const currentEp = saved?.episodeNumber || item.lastReadEpisode || 1;
-                const pct = Math.min(100, Math.round((currentEp / item.totalEpisodes) * 100));
+              {liveContinueReading.map(({ item, episodeNumber }) => {
+                const pct = Math.min(
+                  100,
+                  Math.round((episodeNumber / Math.max(1, item.totalEpisodes)) * 100)
+                );
                 return (
                   <div key={item.id} className="w-[146px] sm:w-[164px] shrink-0">
                     <HomePosterCard
                       item={item}
-                      currentEpisode={currentEp}
+                      currentEpisode={episodeNumber}
                       progressPercent={pct}
                       priorityLoad
-                      onClick={() => handleSelectWebtoon(item, currentEp)}
+                      onClick={() => handleSelectWebtoon(item, episodeNumber)}
                     />
                   </div>
                 );
@@ -765,7 +799,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveScheduleTab('POPULAR')}
-                className="inline-flex items-center gap-0.5 text-[15px] font-medium text-[#007AFF] cursor-pointer"
+                className="inline-flex items-center gap-0.5 text-[15px] font-medium text-[#0A84FF] cursor-pointer"
               >
                 <span>{t('all_notifs', 'All')}</span>
                 <ChevronRight className="w-4 h-4" />
@@ -787,7 +821,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
                     onClick={() => setActiveScheduleTab(tab)}
                     className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ios-press ${
                       isActive
-                        ? 'bg-[#007AFF] text-white'
+                        ? 'bg-[#0A84FF] text-white'
                         : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
                     }`}
                   >
@@ -834,20 +868,25 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
             </div>
 
             {/* Clean Hairline Reading Queue Footer (No Heavy Container Box) */}
-            {CONTINUE_READING_ITEMS.length > 0 && (
+            {liveContinueReading.length > 0 && (
               <div className="px-4 mt-7">
                 <div className="pt-4 flex items-center justify-between gap-4">
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-medium text-[#8E8E93]">Reading Queue</p>
                     <p className="text-[15px] font-semibold text-black dark:text-white truncate mt-0.5">
-                      {CONTINUE_READING_ITEMS.length} active series in progress
+                      {liveContinueReading.length} active series in progress
                     </p>
-                    <ProgressBar value={65} className="mt-2 max-w-[200px]" />
+                    <ProgressBar value={queueAveragePercent} className="mt-2 max-w-[200px]" />
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleSelectWebtoon(CONTINUE_READING_ITEMS[0])}
-                    className="h-9 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold shrink-0 cursor-pointer ios-press whitespace-nowrap"
+                    onClick={() =>
+                      handleSelectWebtoon(
+                        liveContinueReading[0].item,
+                        liveContinueReading[0].episodeNumber
+                      )
+                    }
+                    className="h-9 px-4 rounded-xl bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold shrink-0 cursor-pointer ios-press whitespace-nowrap"
                   >
                     {t('continue', 'Resume')}
                   </button>
@@ -856,7 +895,6 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
             )}
           </section>
         </div>
-      )}
 
       {/* Fallback Modal if onOpenBook/onOpenChapter wasn't passed */}
       {readerOpenState && (

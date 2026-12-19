@@ -13,10 +13,27 @@
     --ios-text-tertiary: #AEAEB2;
     --ios-border: rgba(0, 0, 0, 0.08);
     --ios-separator: rgba(60, 60, 67, 0.12);
-    --ios-blue: #007AFF;
-    --ios-blue-hover: #0066D6;
-    --ios-blue-soft: rgba(0, 122, 255, 0.1);
+    --ios-blue: #0A84FF;
+    --ios-blue-hover: #0070E0;
+    --ios-blue-soft: rgba(10, 132, 255, 0.12);
+    --type-scale: 1;
     --font-sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+
+  html[data-text-size="small"] {
+    --type-scale: 0.9;
+  }
+
+  html[data-text-size="default"] {
+    --type-scale: 1;
+  }
+
+  html[data-text-size="large"] {
+    --type-scale: 1.12;
+  }
+
+  html[data-text-size="xlarge"] {
+    --type-scale: 1.22;
   }
 
   .dark {
@@ -29,9 +46,9 @@
     --ios-text-tertiary: #636366;
     --ios-border: rgba(255, 255, 255, 0.1);
     --ios-separator: rgba(255, 255, 255, 0.12);
-    --ios-blue: #007AFF;
-    --ios-blue-hover: #1A88FF;
-    --ios-blue-soft: rgba(0, 122, 255, 0.18);
+    --ios-blue: #0A84FF;
+    --ios-blue-hover: #2B96FF;
+    --ios-blue-soft: rgba(10, 132, 255, 0.18);
   }
 
   html,
@@ -40,7 +57,7 @@
     background-color: var(--ios-bg);
     color: var(--ios-text);
     font-family: var(--font-sf);
-    font-size: 17px;
+    font-size: calc(17px * var(--type-scale, 1));
     font-weight: 400;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
@@ -144,6 +161,30 @@
   transform: scale(0.97);
 }
 
+/* Double-tap heart pop micro-feedback */
+@keyframes ios-heart-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.45);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -68%) scale(0.9);
+  }
+}
+
+.animate-ios-heart-pop {
+  animation: ios-heart-pop 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Shimmer loading animation */
 @keyframes ios-shimmer {
   0% {
@@ -166,7 +207,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ios-skeleton {
+  .ios-skeleton,
+  .animate-ios-heart-pop {
     animation: none;
   }
   .ios-press,
@@ -179,55 +221,91 @@
   }
 }
 
-/* Apple Typographic Hierarchy Helpers */
+html.reduce-motion *,
+html.reduce-motion ::before,
+html.reduce-motion ::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* iOS HIG Reduce Transparency compliance */
+html.reduce-transparency header,
+html.reduce-transparency nav,
+html.reduce-transparency [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.reduce-transparency:not(.dark) header[class*="bg-white/"],
+html.reduce-transparency:not(.dark) nav[class*="bg-white/"] {
+  background-color: #FFFFFF !important;
+}
+
+html.dark.reduce-transparency header[class*="bg-black/"],
+html.dark.reduce-transparency header[class*="bg-[#1C1C1E]/"],
+html.dark.reduce-transparency nav[class*="bg-black/"] {
+  background-color: #000000 !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  header,
+  nav {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* Apple Typographic Hierarchy Helpers (Dynamic Type aware) */
 .ios-large-title {
-  font-size: 34px;
+  font-size: calc(34px * var(--type-scale, 1));
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.025em;
 }
 
 .ios-page-title {
-  font-size: 28px;
+  font-size: calc(28px * var(--type-scale, 1));
   font-weight: 700;
   line-height: 1.18;
   letter-spacing: -0.022em;
 }
 
 .ios-section-heading {
-  font-size: 22px;
+  font-size: calc(22px * var(--type-scale, 1));
   font-weight: 600;
   line-height: 1.22;
   letter-spacing: -0.018em;
 }
 
 .ios-card-title {
-  font-size: 18px;
+  font-size: calc(18px * var(--type-scale, 1));
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.014em;
 }
 
 .ios-body {
-  font-size: 17px;
+  font-size: calc(17px * var(--type-scale, 1));
   font-weight: 400;
   line-height: 1.45;
 }
 
 .ios-secondary {
-  font-size: 15px;
+  font-size: calc(15px * var(--type-scale, 1));
   font-weight: 400;
   line-height: 1.4;
 }
 
 .ios-button-text {
-  font-size: 17px;
+  font-size: calc(17px * var(--type-scale, 1));
   font-weight: 600;
   line-height: 1.2;
 }
 
 .ios-caption {
-  font-size: 13px;
+  font-size: calc(13px * var(--type-scale, 1));
   font-weight: 400;
   line-height: 1.35;
 }
@@ -236,6 +314,68 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 1.1;
+}
+
+/* Scale explicit body/UI pixel utilities cleanly when user selects a non-default Text Size.
+   Icons (svg) and fixed wordmark/navigation chrome remain crisp and un-distorted. */
+html[data-text-size="small"] .text-\[12px\],
+html[data-text-size="large"] .text-\[12px\],
+html[data-text-size="xlarge"] .text-\[12px\] {
+  font-size: calc(12px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[12\.5px\],
+html[data-text-size="large"] .text-\[12\.5px\],
+html[data-text-size="xlarge"] .text-\[12\.5px\] {
+  font-size: calc(12.5px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[13px\],
+html[data-text-size="large"] .text-\[13px\],
+html[data-text-size="xlarge"] .text-\[13px\] {
+  font-size: calc(13px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[14px\],
+html[data-text-size="large"] .text-\[14px\],
+html[data-text-size="xlarge"] .text-\[14px\] {
+  font-size: calc(14px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[15px\],
+html[data-text-size="large"] .text-\[15px\],
+html[data-text-size="xlarge"] .text-\[15px\] {
+  font-size: calc(15px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[16px\],
+html[data-text-size="large"] .text-\[16px\],
+html[data-text-size="xlarge"] .text-\[16px\] {
+  font-size: calc(16px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[17px\],
+html[data-text-size="large"] .text-\[17px\],
+html[data-text-size="xlarge"] .text-\[17px\] {
+  font-size: calc(17px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[18px\],
+html[data-text-size="large"] .text-\[18px\],
+html[data-text-size="xlarge"] .text-\[18px\] {
+  font-size: calc(18px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[19px\],
+html[data-text-size="large"] .text-\[19px\],
+html[data-text-size="xlarge"] .text-\[19px\] {
+  font-size: calc(19px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[20px\],
+html[data-text-size="large"] .text-\[20px\],
+html[data-text-size="xlarge"] .text-\[20px\] {
+  font-size: calc(20px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[22px\],
+html[data-text-size="large"] .text-\[22px\],
+html[data-text-size="xlarge"] .text-\[22px\] {
+  font-size: calc(22px * var(--type-scale, 1)) !important;
+}
+/* Keep bottom navigation badge and icons locked to crisp chrome sizing */
+#ios-tab-bar span {
+  font-size: 10px !important;
 }
 
 /* Centered App Wordmark */

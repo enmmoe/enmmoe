@@ -9,11 +9,15 @@ import {
   Ban,
   BellOff,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   Copy,
   Flag,
+  Flame,
   FolderInput,
+  Heart,
   Inbox,
   Languages,
   Loader2,
@@ -26,6 +30,7 @@ import {
   Pin,
   Plus,
   Reply,
+  Search,
   Send,
   ShieldCheck,
   SlidersHorizontal,
@@ -45,12 +50,13 @@ import { formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { translateMessageText } from '../utils/translator';
 import { triggerHaptic } from '../utils/telegram';
 import { safeStorage } from '../utils/storage';
+import { getChatStreakStatus, getEffectiveStreakCount } from '../utils/streaks';
+import { ChatStreakDetailSheet } from './ChatStreakDetailSheet';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import {
   Avatar,
   BottomSheet,
   Button,
-  ConversationRowSkeleton,
   Dialog,
   EmptyState,
   SearchBar,
@@ -90,6 +96,7 @@ interface MessagesHubViewProps {
   onOpenCreateStory?: () => void;
   onSendMessage: (convId: string, text: string, replyTo?: any) => void;
   onReactMessage: (convId: string, messageId: string, emoji: string) => void;
+  onPinMessage?: (convId: string, messageId: string, pinned: boolean) => void;
   onDeleteMessage: (
     convId: string,
     messageId: string,
@@ -300,8 +307,8 @@ const CHAT_THEMES = [
   {
     id: 'default',
     name: 'iOS Blue',
-    gradient: 'bg-[#007AFF]',
-    preview: 'bg-[#007AFF]',
+    gradient: 'bg-[#0A84FF]',
+    preview: 'bg-[#0A84FF]',
   },
   {
     id: 'deep-blue',
@@ -336,6 +343,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   onOpenCreateStory,
   onSendMessage,
   onReactMessage,
+  onPinMessage,
   onDeleteMessage,
   onForwardMessage,
   onBackToList,
@@ -369,10 +377,10 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
     ids?: string[];
   } | null>(null);
   const [isDeletingRequests, setIsDeletingRequests] = useState(false);
+  const [streakDetailConv, setStreakDetailConv] = useState<SocialConversation | null>(null);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [composeSearch, setComposeSearch] = useState('');
   const [customUsername, setCustomUsername] = useState('');
-  const [isTabLoading, setIsTabLoading] = useState(false);
 
   // Local created conversations fallback if onStartNewConversation is not supplied
   const [extraConvs, setExtraConvs] = useState<SocialConversation[]>([]);
@@ -432,8 +440,14 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
     () => safeStorage.getItem('enmmoe_bubble_style') || safeStorage.getItem('tiktok_bubble_style') || 'default'
   );
 
-  // Details & sub-modals
+  // Details, in-chat search, pinned messages & sub-modals
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [isInChatSearchOpen, setIsInChatSearchOpen] = useState(false);
+  const [inChatSearchQuery, setInChatSearchQuery] = useState('');
+  const [inChatMatchIdx, setInChatMatchIdx] = useState(0);
+  const [pinnedBannerIdx, setPinnedBannerIdx] = useState(0);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+  const [heartPopMsgId, setHeartPopMsgId] = useState<string | null>(null);
   const [isThemeSheetOpen, setIsThemeSheetOpen] = useState(false);
   const [isBubbleStyleModalOpen, setIsBubbleStyleModalOpen] = useState(false);
 
@@ -491,12 +505,32 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   >(null);
   const [followedUserIds, setFollowedUserIds] = useState<string[]>([]);
 
+  useBackLayer(
+    Boolean(activeConversationId) && isInChatSearchOpen,
+    () => {
+      setIsInChatSearchOpen(false);
+      setInChatSearchQuery('');
+    },
+    'messages-in-chat-search'
+  );
   const inboxListScrollRef = useRef<HTMLDivElement>(null);
   const savedInboxScrollTopRef = useRef<number>(0);
   const messagesStreamRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const inChatSearchInputRef = useRef<HTMLInputElement>(null);
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const lastConvIdForScrollRef = useRef<string>('');
+  const lastBubbleTapRef = useRef<{ msgId: string; ts: number; x: number; y: number } | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heartPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (isTabActive && !activeConversationId && inboxListScrollRef.current) {
@@ -562,6 +596,11 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   // Reset sub-panels on conversation switch
   useEffect(() => {
     setIsDetailsOpen(false);
+    setIsInChatSearchOpen(false);
+    setInChatSearchQuery('');
+    setInChatMatchIdx(0);
+    setPinnedBannerIdx(0);
+    setHighlightedMsgId(null);
     setShowScrollBottomBtn(false);
     if (typingTimeoutRef.current) {
       clearTimeout(typingTimeoutRef.current);
@@ -572,12 +611,125 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
     }
   }, [activeConversationId]);
 
-  // Auto-scroll to bottom on new message, typing, or keyboard open
+  const pinnedMessages = useMemo(
+    () => (activeConversation?.messages || []).filter((m) => Boolean(m.isPinned)),
+    [activeConversation?.messages]
+  );
+
   useEffect(() => {
+    if (pinnedMessages.length > 0 && pinnedBannerIdx >= pinnedMessages.length) {
+      setPinnedBannerIdx(0);
+    }
+  }, [pinnedMessages.length, pinnedBannerIdx]);
+
+  const inChatMatches = useMemo(() => {
+    const q = inChatSearchQuery.trim().toLowerCase();
+    if (!q || !activeConversation?.messages) return [];
+    return activeConversation.messages.filter((m) =>
+      (m.text || '').toLowerCase().includes(q)
+    );
+  }, [inChatSearchQuery, activeConversation?.messages]);
+
+  useEffect(() => {
+    setInChatMatchIdx(inChatMatches.length > 0 ? inChatMatches.length - 1 : 0);
+  }, [inChatSearchQuery, inChatMatches.length]);
+
+  const scrollToMessage = (msgId: string) => {
+    if (!msgId) return;
+    const streamEl = messagesStreamRef.current;
+    if (!streamEl) return;
+    const target = streamEl.querySelector(`[data-message-id="${msgId}"]`) as HTMLElement | null;
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMsgId(msgId);
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = setTimeout(() => setHighlightedMsgId(null), 1600);
+    }
+  };
+
+  useEffect(() => {
+    if (isInChatSearchOpen && inChatMatches.length > 0) {
+      const match = inChatMatches[inChatMatchIdx];
+      if (match) scrollToMessage(match.id);
+    }
+  }, [isInChatSearchOpen, inChatMatchIdx, inChatMatches]);
+
+  // Auto-scroll to bottom: instant on initial thread open, smooth on new incoming/outgoing messages
+  useEffect(() => {
+    if (!activeConversationId) {
+      lastConvIdForScrollRef.current = '';
+      return;
+    }
+    const isInitialThreadOpen = lastConvIdForScrollRef.current !== activeConversationId;
+    lastConvIdForScrollRef.current = activeConversationId;
     try {
-      messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+      messagesEndRef.current?.scrollIntoView?.({
+        behavior: isInitialThreadOpen ? 'auto' : 'smooth',
+      });
     } catch {}
   }, [activeConversationId, activeConversation?.messages?.length, isOtherUserTyping, viewportBottomInset]);
+
+  const renderHighlightedMessageText = (text: string, query: string) => {
+    const cleanQ = query.trim();
+    if (!isInChatSearchOpen || !cleanQ) {
+      return <EmojiText text={text} emojiSize={17} />;
+    }
+    const lower = text.toLowerCase();
+    const lowerQ = cleanQ.toLowerCase();
+    const nodes: React.ReactNode[] = [];
+    let cursor = 0;
+    let idx = lower.indexOf(lowerQ, cursor);
+    let keyIdx = 0;
+    while (idx !== -1) {
+      if (idx > cursor) {
+        nodes.push(
+          <EmojiText key={`t-${keyIdx++}`} text={text.slice(cursor, idx)} emojiSize={17} />
+        );
+      }
+      nodes.push(
+        <mark
+          key={`m-${keyIdx++}`}
+          className="bg-[#FFD60A]/85 text-black rounded-[3px] px-0.5"
+        >
+          {text.slice(idx, idx + cleanQ.length)}
+        </mark>
+      );
+      cursor = idx + cleanQ.length;
+      idx = lower.indexOf(lowerQ, cursor);
+    }
+    if (cursor < text.length) {
+      nodes.push(<EmojiText key={`t-${keyIdx++}`} text={text.slice(cursor)} emojiSize={17} />);
+    }
+    return <>{nodes}</>;
+  };
+
+  const handleMessageBubbleClick = (e: React.MouseEvent<HTMLDivElement>, msg: SocialMessage) => {
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, a, input, textarea, select, audio, video')) return;
+    if (isLongPressTriggeredRef.current) {
+      isLongPressTriggeredRef.current = false;
+      return;
+    }
+    const now = Date.now();
+    const prev = lastBubbleTapRef.current;
+    if (
+      prev &&
+      prev.msgId === msg.id &&
+      now - prev.ts <= 280 &&
+      Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 24
+    ) {
+      lastBubbleTapRef.current = null;
+      if (activeConversation) {
+        triggerHaptic('light');
+        onReactMessage(activeConversation.id, msg.id, '❤️');
+        setHeartPopMsgId(msg.id);
+        if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+        heartPopTimerRef.current = setTimeout(() => setHeartPopMsgId(null), 650);
+      }
+    } else {
+      lastBubbleTapRef.current = { msgId: msg.id, ts: now, x: e.clientX, y: e.clientY };
+    }
+  };
 
   const handleOpenUserProfile = (
     targetUser?: (Partial<User> & { id: string; name: string; username: string; avatar: string; isVerified?: boolean }) | null
@@ -1036,8 +1188,6 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
     setIsSpamOpen(false);
     setIsEditRequestsMode(false);
     setSelectedRequestIds([]);
-    setIsTabLoading(true);
-    setTimeout(() => setIsTabLoading(false), 180);
   };
 
   // Suggested recipients for Compose Sheet
@@ -1104,7 +1254,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   return next;
                 });
               }}
-              className="relative z-10 min-w-[44px] min-h-[44px] px-3 inline-flex items-center justify-center text-[16px] font-medium text-[#007AFF] hover:opacity-75 transition-opacity cursor-pointer whitespace-nowrap"
+              className="relative z-10 min-w-[44px] min-h-[44px] px-3 inline-flex items-center justify-center text-[16px] font-medium text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer whitespace-nowrap"
             >
               {isEditRequestsMode ? t('done', 'Done') : t('edit', 'Edit')}
             </button>
@@ -1175,7 +1325,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                               aria-hidden="true"
                               className={`w-[22px] h-[22px] rounded-full border-2 shrink-0 flex items-center justify-center transition-colors ${
                                 isSelected
-                                  ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                                  ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
                                   : 'border-[#C7C7CC] dark:border-[#636366]'
                               }`}
                             >
@@ -1224,7 +1374,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           {hasUnread && !isEditRequestsMode && (
                             <span
                               aria-label="Unread spam request"
-                              className="w-[8px] h-[8px] rounded-full bg-[#0095F6] dark:bg-[#0A84FF] shrink-0"
+                              className="w-[8px] h-[8px] rounded-full bg-[#0A84FF] dark:bg-[#0A84FF] shrink-0"
                             />
                           )}
                         </div>
@@ -1248,7 +1398,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     data-testid="decide-who-can-message-btn"
                     type="button"
                     onClick={() => setIsMessageControlsSheetOpen(true)}
-                    className="mt-2 text-[13.5px] font-semibold text-[#0095F6] dark:text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer inline-block py-1 px-2"
+                    className="mt-2 text-[13.5px] font-semibold text-[#0A84FF] dark:text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer inline-block py-1 px-2"
                   >
                     {t('decide_who_can_message_you', 'Decide who can message you')}
                   </button>
@@ -1307,7 +1457,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                               aria-hidden="true"
                               className={`w-[22px] h-[22px] rounded-full border-2 shrink-0 flex items-center justify-center transition-colors ${
                                 isSelected
-                                  ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                                  ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
                                   : 'border-[#C7C7CC] dark:border-[#636366]'
                               }`}
                             >
@@ -1357,7 +1507,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           {hasUnread && !isEditRequestsMode && (
                             <span
                               aria-label="Unread message request"
-                              className="w-[8px] h-[8px] rounded-full bg-[#0095F6] dark:bg-[#0A84FF] shrink-0"
+                              className="w-[8px] h-[8px] rounded-full bg-[#0A84FF] dark:bg-[#0A84FF] shrink-0"
                             />
                           )}
                         </div>
@@ -1529,7 +1679,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 {inboxFilter !== 'all' && (
                   <span
                     aria-label="Filter active"
-                    className="w-1.5 h-1.5 rounded-full bg-[#007AFF] shrink-0"
+                    className="w-1.5 h-1.5 rounded-full bg-[#0A84FF] shrink-0"
                   />
                 )}
               </button>
@@ -1569,7 +1719,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
               >
                 <span>{t('requests', 'Requests')}</span>
                 {totalRequestCount > 0 && (
-                  <span className="min-w-[17px] h-[17px] px-1 rounded-full bg-[#007AFF] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums leading-none">
+                  <span className="min-w-[17px] h-[17px] px-1 rounded-full bg-[#0A84FF] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums leading-none">
                     {totalRequestCount}
                   </span>
                 )}
@@ -1658,7 +1808,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           className="w-full px-3.5 py-[9px] flex items-center justify-between gap-2.5 text-[14.5px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
-                            <span className={isSelected ? 'text-[#007AFF]' : 'text-black dark:text-white'}>
+                            <span className={isSelected ? 'text-[#0A84FF]' : 'text-black dark:text-white'}>
                               {opt.icon}
                             </span>
                             <span className={`truncate ${isSelected ? 'font-semibold' : 'font-normal'}`}>
@@ -1666,7 +1816,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                             </span>
                           </span>
                           {isSelected && (
-                            <Check className="w-4 h-4 text-[#007AFF] shrink-0 stroke-[2.4]" />
+                            <Check className="w-4 h-4 text-[#0A84FF] shrink-0 stroke-[2.4]" />
                           )}
                         </button>
                       );
@@ -1687,13 +1837,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             }}
             className="flex-1 overflow-y-auto pb-28"
           >
-            {isTabLoading ? (
-              <div className="px-4 divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <ConversationRowSkeleton key={i} />
-                ))}
-              </div>
-            ) : displayedConversations.length === 0 ? (
+            {displayedConversations.length === 0 ? (
               <div className="pt-10">
                 <EmptyState
                   icon={<MessageCircle className="w-7 h-7" />}
@@ -1759,6 +1903,14 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   const hasUnread = conv.unreadCount > 0;
                   const isPartnerTyping =
                     !isPartnerBlocked && conv.isTyping && conv.typingUserId !== currentUser.id;
+                  const rowStreakCount =
+                    !conv.isRequest && currentUser.showStreakBadges !== false
+                      ? getEffectiveStreakCount(conv.chatStreak)
+                      : 0;
+                  const rowStreakStatus =
+                    rowStreakCount > 0
+                      ? getChatStreakStatus(conv.chatStreak, currentUser.id, p?.id).status
+                      : 'none';
 
                   return (
                     <div
@@ -1795,6 +1947,32 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                             {conv.type !== 'group' && p?.isVerified && (
                               <VerifiedBadge size={14} className="shrink-0" />
                             )}
+                            {rowStreakCount > 0 && (
+                              <button
+                                type="button"
+                                data-testid={`inbox-streak-${conv.id}`}
+                                aria-label={`Chat streak: ${rowStreakCount} ${rowStreakCount === 1 ? 'day' : 'days'}. Tap for details.`}
+                                title={`Chat streak: ${rowStreakCount} ${rowStreakCount === 1 ? 'day' : 'days'}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setStreakDetailConv(conv);
+                                }}
+                                className={`inline-flex items-center gap-0.5 text-[12px] font-medium tabular-nums shrink-0 ml-0.5 px-1 py-0.5 rounded-md cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ${
+                                  rowStreakStatus === 'active'
+                                    ? 'text-[#FF9500]'
+                                    : 'text-[#8E8E93]'
+                                }`}
+                              >
+                                <Flame
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    rowStreakStatus === 'active' ? 'fill-[#FF9500]/25' : ''
+                                  }`}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                                <span>{rowStreakCount}</span>
+                              </button>
+                            )}
                             {isPinned && (
                               <Pin
                                 aria-label="Pinned"
@@ -1826,7 +2004,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           <p
                             className={`text-[14px] leading-snug truncate min-w-0 flex-1 ${
                               isPartnerTyping
-                                ? 'text-[#007AFF] font-medium'
+                                ? 'text-[#0A84FF] font-medium'
                                 : hasUnread
                                 ? 'text-black dark:text-white font-semibold'
                                 : 'text-[#8E8E93]'
@@ -1837,12 +2015,33 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                             ) : isLastMsgMine && conv.lastMessage ? (
                               <>
                                 <span className="text-[#8E8E93] font-normal">
-                                  {isSeen ? t('seen', 'Seen') : t('sent', 'Sent')} ·{' '}
+                                  {isSeen
+                                    ? t('seen', 'Seen')
+                                    : conv.lastMessage.status === 'delivered'
+                                    ? t('delivered', 'Delivered')
+                                    : (conv.lastMessage.status as string) === 'sending'
+                                    ? t('sending', 'Sending...')
+                                    : t('sent', 'Sent')}{' '}
+                                  ·{' '}
                                 </span>
-                                <EmojiText text={conv.lastMessage.text} emojiSize={14} />
+                                {conv.lastMessage.text ? (
+                                  <EmojiText text={conv.lastMessage.text} emojiSize={14} />
+                                ) : (
+                                  <span>
+                                    {conv.lastMessage.isForwarded
+                                      ? t('you_forwarded_message', 'You forwarded a message')
+                                      : t('sent_an_attachment', 'Sent an attachment')}
+                                  </span>
+                                )}
                               </>
                             ) : conv.lastMessage?.text ? (
                               <EmojiText text={conv.lastMessage.text} emojiSize={14} />
+                            ) : conv.lastMessage?.isForwarded || conv.lastMessage?.mediaUrl ? (
+                              <span>
+                                {conv.lastMessage.isForwarded
+                                  ? t('forwarded_message_label', 'Forwarded message')
+                                  : t('sent_an_attachment', 'Sent an attachment')}
+                              </span>
                             ) : (
                               t('start_conversation_prompt', 'Send a message to start the conversation.')
                             )}
@@ -1851,7 +2050,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           {hasUnread && (
                             <span
                               aria-label={`${conv.unreadCount} unread`}
-                              className="w-2.5 h-2.5 rounded-full bg-[#007AFF] shrink-0"
+                              className="w-2.5 h-2.5 rounded-full bg-[#0A84FF] shrink-0"
                             />
                           )}
                         </div>
@@ -1873,7 +2072,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-[#F2F2F7] dark:bg-black pb-10">
               <header className="sticky top-0 z-20 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
                 <div className="h-12 px-4 flex items-center justify-between gap-2">
-                  <div className="min-w-[48px] shrink-0 flex items-center justify-start">
+                  <div className="min-w-[76px] shrink-0 flex items-center justify-start">
                     <BackButton
                       id="tiktok-details-back-btn"
                       onClick={() => setIsDetailsOpen(false)}
@@ -1882,7 +2081,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   <span className="text-[17px] font-semibold truncate text-center">
                     {t('details', 'Details')}
                   </span>
-                  <div className="min-w-[48px] shrink-0" />
+                  <div className="min-w-[76px] shrink-0" />
                 </div>
               </header>
 
@@ -1930,7 +2129,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       className="flex flex-col items-center gap-1.5 cursor-pointer ios-press"
                     >
                       <div className="w-12 h-12 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center">
-                        <Users className="w-5 h-5 text-[#007AFF]" />
+                        <Users className="w-5 h-5 text-[#0A84FF]" />
                       </div>
                       <span className="text-[12px] font-medium text-[#8E8E93]">{t('create_group', 'Create Group')}</span>
                     </button>
@@ -1942,7 +2141,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       className="flex flex-col items-center gap-1.5 cursor-pointer ios-press"
                     >
                       <div className="w-12 h-12 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center">
-                        <UserIcon className="w-5 h-5 text-[#007AFF]" />
+                        <UserIcon className="w-5 h-5 text-[#0A84FF]" />
                       </div>
                       <span className="text-[12px] font-medium text-[#8E8E93]">{t('nav_profile', 'Profile')}</span>
                     </button>
@@ -1996,7 +2195,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <Palette className="w-5 h-5 text-[#007AFF]" />
+                        <Palette className="w-5 h-5 text-[#0A84FF]" />
                         <span className="text-[16px]">{t('chat_theme', 'Chat Theme')}</span>
                       </div>
                       <div className="flex items-center gap-2 text-[15px] text-[#8E8E93]">
@@ -2012,7 +2211,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <Sparkles className="w-5 h-5 text-[#007AFF]" />
+                        <Sparkles className="w-5 h-5 text-[#0A84FF]" />
                         <span className="text-[16px]">{t('bubble_style', 'Bubble Style')}</span>
                       </div>
                       <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
@@ -2027,7 +2226,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <PenLine className="w-5 h-5 text-[#007AFF]" />
+                        <PenLine className="w-5 h-5 text-[#0A84FF]" />
                         <span className="text-[16px]">{t('nickname', 'Nickname')}</span>
                       </div>
                       <div className="flex items-center gap-2 text-[15px] text-[#8E8E93]">
@@ -2045,6 +2244,25 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     {t('notifs_controls', 'Notifications & Chat Controls')}
                   </p>
                   <div className="rounded-[18px] bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
+                    <button
+                      id="chat-details-search-btn"
+                      type="button"
+                      onClick={() => {
+                        setIsDetailsOpen(false);
+                        setIsInChatSearchOpen(true);
+                        setTimeout(() => inChatSearchInputRef.current?.focus(), 60);
+                      }}
+                      className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Search className="w-5 h-5 text-[#0A84FF]" />
+                        <span className="text-[16px]">
+                          {t('search_in_conversation', 'Search in Conversation')}
+                        </span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
+                    </button>
+
                     <div className="px-4 py-3 flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <BellOff className="w-5 h-5 text-[#8E8E93]" />
@@ -2065,7 +2283,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
 
                     <div className="px-4 py-3 flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <ArrowUpToLine className="w-5 h-5 text-[#007AFF]" />
+                        <ArrowUpToLine className="w-5 h-5 text-[#0A84FF]" />
                         <span className="text-[16px]">{t('pin_to_top', 'Pin to Top')}</span>
                       </div>
                       <Toggle
@@ -2102,7 +2320,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
                       >
                         <div className="flex items-center gap-3">
-                          <FolderInput className="w-5 h-5 text-[#007AFF]" />
+                          <FolderInput className="w-5 h-5 text-[#0A84FF]" />
                           <span className="text-[16px]">
                             {(convCategories[activeConvId] ||
                               activeConversation.inboxCategory ||
@@ -2127,7 +2345,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <Clock className="w-5 h-5 text-[#007AFF]" />
+                        <Clock className="w-5 h-5 text-[#0A84FF]" />
                         <span className="text-[16px]">{t('disappearing_messages', 'Disappearing Messages')}</span>
                       </div>
                       <div className="flex items-center gap-2 text-[15px] text-[#8E8E93]">
@@ -2150,7 +2368,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <Lock className="w-5 h-5 text-[#007AFF]" />
+                        <Lock className="w-5 h-5 text-[#0A84FF]" />
                         <span className="text-[16px]">{t('privacy_safety', 'Privacy & Safety')}</span>
                       </div>
                       <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
@@ -2202,7 +2420,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
               {/* Borderless Sticky Chat Header with Screen-Centered Recipient Identity */}
               <header className="shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-2xl pt-safe">
                 <div className="relative h-14 px-4 flex items-center justify-between">
-                  {/* Far Left: Arrow-Only Back Button */}
+                  {/* Far Left: iOS Left Arrow + Back */}
                   <BackButton
                     id="chat-screen-back-btn"
                     onClick={onBackToList}
@@ -2212,7 +2430,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   {/* Visually Screen-Centered Recipient Group */}
                   <div
                     id="chat-header-centered-identity"
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[calc(100%-136px)] flex items-center justify-center gap-2.5 pointer-events-auto"
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[calc(100%-184px)] flex items-center justify-center gap-2.5 pointer-events-auto"
                   >
                     <button
                       type="button"
@@ -2256,13 +2474,48 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         {!isGroup && partner?.isVerified && (
                           <VerifiedBadge size={14} className="shrink-0" />
                         )}
+                        {!activeConversation.isRequest &&
+                          currentUser.showStreakBadges !== false &&
+                          getEffectiveStreakCount(activeConversation.chatStreak) > 0 && (() => {
+                            const headerStreakCount = getEffectiveStreakCount(activeConversation.chatStreak);
+                            const headerStreakActive =
+                              getChatStreakStatus(
+                                activeConversation.chatStreak,
+                                currentUser.id,
+                                partner?.id
+                              ).status === 'active';
+                            return (
+                              <button
+                                type="button"
+                                data-testid="chat-header-streak"
+                                aria-label={`Chat streak: ${headerStreakCount} days. Tap for details.`}
+                                title={`Chat streak: ${headerStreakCount} days`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setStreakDetailConv(activeConversation);
+                                }}
+                                className={`inline-flex items-center gap-0.5 text-[12px] font-medium tabular-nums shrink-0 px-1 py-0.5 rounded-md cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ${
+                                  headerStreakActive ? 'text-[#FF9500]' : 'text-[#8E8E93]'
+                                }`}
+                              >
+                                <Flame
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    headerStreakActive ? 'fill-[#FF9500]/25' : ''
+                                  }`}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                                <span>{headerStreakCount}</span>
+                              </button>
+                            );
+                          })()}
                       </div>
                       <p
                         className={`text-[12px] leading-tight truncate max-w-full flex items-center gap-1 ${
                           isCurrentBlocked
                             ? 'text-black dark:text-white font-medium'
                             : isOtherUserTyping
-                            ? 'text-[#007AFF] font-medium'
+                            ? 'text-[#0A84FF] font-medium'
                             : 'text-[#8E8E93]'
                         }`}
                       >
@@ -2282,14 +2535,162 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     </button>
                   </div>
 
-                  {/* Far Right: Hamburger Menu */}
-                  <HamburgerButton
-                    id="chat-topbar-tiktok-menu-btn"
-                    onClick={() => setIsDetailsOpen(true)}
-                    ariaLabel={t('details', 'Details')}
-                    className="relative z-10"
-                  />
+                  {/* Far Right: In-Chat Search + Hamburger Menu */}
+                  <div className="relative z-10 flex items-center">
+                    <button
+                      id="chat-topbar-search-btn"
+                      data-testid="chat-topbar-search-btn"
+                      type="button"
+                      onClick={() => {
+                        setIsInChatSearchOpen((prev) => {
+                          const next = !prev;
+                          if (next) setTimeout(() => inChatSearchInputRef.current?.focus(), 50);
+                          else setInChatSearchQuery('');
+                          return next;
+                        });
+                      }}
+                      aria-label={t('search_in_conversation', 'Search in conversation')}
+                      className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-60 transition-opacity"
+                    >
+                      <Search className="w-[20px] h-[20px] stroke-[2]" />
+                    </button>
+                    <HamburgerButton
+                      id="chat-topbar-tiktok-menu-btn"
+                      onClick={() => setIsDetailsOpen(true)}
+                      ariaLabel={t('details', 'Details')}
+                    />
+                  </div>
                 </div>
+
+                {/* Collapsible In-Chat Search Bar */}
+                {isInChatSearchOpen && (
+                  <div
+                    data-testid="in-chat-search-bar"
+                    className="px-4 py-2 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2 bg-white dark:bg-black"
+                  >
+                    <div className="flex-1 min-w-0 flex items-center gap-2 px-3 h-9 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E]">
+                      <Search className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                      <input
+                        ref={inChatSearchInputRef}
+                        type="text"
+                        value={inChatSearchQuery}
+                        onChange={(e) => setInChatSearchQuery(e.target.value)}
+                        placeholder={t('search_messages', 'Search messages...')}
+                        className="flex-1 min-w-0 bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none select-text"
+                      />
+                      {inChatSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setInChatSearchQuery('')}
+                          aria-label="Clear search"
+                          className="p-0.5 text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    {inChatSearchQuery.trim() && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <span
+                          data-testid="in-chat-search-count"
+                          className="text-[12px] text-[#8E8E93] tabular-nums px-1"
+                        >
+                          {inChatMatches.length > 0
+                            ? `${inChatMatchIdx + 1}/${inChatMatches.length}`
+                            : '0/0'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={inChatMatches.length === 0}
+                          onClick={() =>
+                            setInChatMatchIdx(
+                              (i) => (i - 1 + inChatMatches.length) % inChatMatches.length
+                            )
+                          }
+                          aria-label="Previous match"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#0A84FF] disabled:opacity-30 cursor-pointer"
+                        >
+                          <ChevronUp className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={inChatMatches.length === 0}
+                          onClick={() =>
+                            setInChatMatchIdx((i) => (i + 1) % inChatMatches.length)
+                          }
+                          aria-label="Next match"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#0A84FF] disabled:opacity-30 cursor-pointer"
+                        >
+                          <ChevronDown className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsInChatSearchOpen(false);
+                        setInChatSearchQuery('');
+                      }}
+                      className="text-[15px] font-medium text-[#0A84FF] px-1 min-h-[36px] cursor-pointer shrink-0"
+                    >
+                      {t('cancel', 'Cancel')}
+                    </button>
+                  </div>
+                )}
+
+                {/* Sticky Pinned Message Banner */}
+                {pinnedMessages.length > 0 && (() => {
+                  const safeIdx = Math.min(pinnedBannerIdx, pinnedMessages.length - 1);
+                  const activePinned = pinnedMessages[safeIdx] || pinnedMessages[0];
+                  return (
+                    <div
+                      data-testid="pinned-message-banner"
+                      className="px-4 py-2 bg-[#F2F2F7]/90 dark:bg-[#1C1C1E]/95 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          scrollToMessage(activePinned.id);
+                          if (pinnedMessages.length > 1) {
+                            setPinnedBannerIdx((safeIdx + 1) % pinnedMessages.length);
+                          }
+                        }}
+                        className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+                      >
+                        <div className="w-0.5 h-7 rounded-full bg-[#0A84FF] shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-semibold text-[#0A84FF] flex items-center gap-1 leading-tight">
+                            <Pin className="w-3 h-3 shrink-0" />
+                            <span>
+                              {pinnedMessages.length > 1
+                                ? `Pinned Message (${safeIdx + 1}/${pinnedMessages.length})`
+                                : t('pinned_message', 'Pinned Message')}
+                            </span>
+                          </p>
+                          <p className="text-[13px] text-black dark:text-white truncate leading-snug">
+                            {activePinned.text || t('attachment', 'Attachment')}
+                          </p>
+                        </div>
+                      </button>
+                      {onPinMessage && (
+                        <button
+                          type="button"
+                          aria-label={t('unpin_message', 'Unpin message')}
+                          onClick={() => {
+                            onPinMessage(activeConversation.id, activePinned.id, false);
+                            showToast(t('message_unpinned', 'Message unpinned'), {
+                              type: 'info',
+                              durationMs: 1600,
+                            });
+                          }}
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Pending Message Request Action Banner */}
                 {activeConversation.isRequest && activeConversation.requestStatus !== 'accepted' && (
@@ -2301,7 +2702,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onRequestAction?.(activeConversation.id, 'accept')}
-                        className="px-3 py-1 rounded-lg bg-[#007AFF] text-white text-[12px] font-semibold cursor-pointer ios-press"
+                        className="px-3 py-1 rounded-lg bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer ios-press"
                       >
                         {t('accept', 'Accept')}
                       </button>
@@ -2373,11 +2774,44 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       return (
                         <div
                           key={msg.id}
-                          className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                          data-message-id={msg.id}
+                          className={`flex flex-col rounded-2xl transition-colors duration-300 ${
+                            highlightedMsgId === msg.id ? 'bg-[#0A84FF]/12' : ''
+                          } ${isMine ? 'items-end' : 'items-start'}`}
                         >
+                          {(msg.isForwarded || msg.forwardedFrom) && !msg.replyTo && (
+                            <span
+                              data-forwarded-indicator="true"
+                              className={`text-[11px] text-[#8E8E93] px-1 mb-1 leading-tight ${
+                                isMine ? 'self-end' : 'self-start'
+                              }`}
+                            >
+                              {isMine
+                                ? t('you_forwarded_message', 'You forwarded a message')
+                                : t('forwarded_message_label', 'Forwarded message')}
+                            </span>
+                          )}
+
                           {msg.storyReply && (
-                            <div
-                              className={`mb-1 max-w-[72%] flex items-center gap-2 p-2 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] ${
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const storyIdx = stories.findIndex(
+                                  (s) => s.id === msg.storyReply?.storyId
+                                );
+                                if (storyIdx >= 0 && onOpenStory) {
+                                  onOpenStory(storyIdx);
+                                } else {
+                                  showToast(
+                                    t(
+                                      'story_unavailable',
+                                      'This story has expired or is no longer available'
+                                    ),
+                                    { type: 'info' }
+                                  );
+                                }
+                              }}
+                              className={`mb-1 max-w-[72%] flex items-center gap-2 p-2 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-[#E5E5EA] dark:hover:bg-[#2C2C2E] transition-colors cursor-pointer text-left ${
                                 isMine ? 'self-end' : 'self-start'
                               }`}
                             >
@@ -2385,6 +2819,8 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                                 <img
                                   src={msg.storyReply.thumbnailUrl}
                                   alt="Story"
+                                  loading="lazy"
+                                  decoding="async"
                                   className="w-9 h-12 rounded-lg object-cover shrink-0 bg-black/10"
                                 />
                               ) : null}
@@ -2398,7 +2834,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                                   </p>
                                 )}
                               </div>
-                            </div>
+                            </button>
                           )}
 
                           {msg.replyTo && (
@@ -2440,6 +2876,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
 
                           <div className="max-w-[74%] flex flex-col">
                             <div
+                              onClick={(e) => handleMessageBubbleClick(e, msg)}
                               onTouchStart={(e) => {
                                 const touch = e.touches[0];
                                 startLongPress(msg, touch?.clientX, touch?.clientY, e.currentTarget, isMine);
@@ -2466,10 +2903,57 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                                   : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white rounded-[18px] rounded-bl-[5px]'
                               }`}
                             >
+                              {heartPopMsgId === msg.id && (
+                                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                                  <Heart className="w-8 h-8 text-[#FF3B30] fill-[#FF3B30] drop-shadow-sm animate-ios-heart-pop" />
+                                </div>
+                              )}
                               {isMine && isCustomBubble && msgBubbleDef.renderCharacter('chat')}
-                              <p className={isMine && isCustomBubble ? msgBubbleDef.textClass : ''}>
-                                <EmojiText text={msg.text} emojiSize={17} />
-                              </p>
+
+                              {msg.mediaUrl && (
+                                <div className={msg.text ? 'mb-1.5' : ''}>
+                                  {msg.mediaType === 'video' ? (
+                                    <video
+                                      src={msg.mediaUrl}
+                                      controls
+                                      playsInline
+                                      className="rounded-xl max-h-64 w-full bg-black"
+                                    />
+                                  ) : msg.mediaType === 'voice' ? (
+                                    <div className="flex items-center gap-2 py-0.5">
+                                      <audio src={msg.mediaUrl} controls className="max-w-full h-8" />
+                                      {typeof msg.voiceDuration === 'number' && (
+                                        <span className="text-[11px] opacity-80 shrink-0">
+                                          {Math.round(msg.voiceDuration)}s
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : msg.mediaType === 'file' ? (
+                                    <a
+                                      href={msg.mediaUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1.5 underline text-[13.5px]"
+                                    >
+                                      <span>{t('attachment', 'Attachment')}</span>
+                                    </a>
+                                  ) : (
+                                    <img
+                                      src={msg.mediaUrl}
+                                      alt={t('attachment', 'Attachment')}
+                                      loading="lazy"
+                                      decoding="async"
+                                      className="rounded-xl max-h-64 w-auto object-cover"
+                                    />
+                                  )}
+                                </div>
+                              )}
+
+                              {msg.text && (
+                                <p className={`whitespace-pre-wrap ${isMine && isCustomBubble ? msgBubbleDef.textClass : ''}`}>
+                                  {renderHighlightedMessageText(msg.text, inChatSearchQuery)}
+                                </p>
+                              )}
 
                               {isTranslating && (
                                 <div
@@ -2509,7 +2993,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                                     },
                                   }))
                                 }
-                                className={`mt-1 px-1 text-[11px] font-medium text-[#8E8E93] hover:text-[#007AFF] cursor-pointer ${
+                                className={`mt-1 px-1 text-[11px] font-medium text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer ${
                                   isMine ? 'self-end' : 'self-start'
                                 }`}
                               >
@@ -2534,12 +3018,16 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                               </div>
                             )}
 
-                            {/* Minimal Neutral Grey Sent / Seen Label on Latest Outgoing Message Only */}
+                            {/* Minimal Neutral Grey Sending / Sent / Delivered / Seen Label on Latest Outgoing Message Only */}
                             {isLastOutgoing && (
                               <div className="flex items-center justify-end mt-1 px-1 text-[11px] text-[#8E8E93]">
                                 <span>
                                   {!activeConversation.isRequest && msg.status === 'read' && readReceipts
                                     ? t('seen', 'Seen')
+                                    : msg.status === 'delivered'
+                                    ? t('delivered', 'Delivered')
+                                    : (msg.status as string) === 'sending'
+                                    ? t('sending', 'Sending...')
                                     : t('sent', 'Sent')}
                                 </span>
                               </div>
@@ -2585,7 +3073,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
                     }
                     aria-label={t('scroll_to_latest', 'Scroll to latest message')}
-                    className="absolute right-4 bottom-24 z-20 w-10 h-10 rounded-full bg-white dark:bg-[#2C2C2E] shadow-md flex items-center justify-center text-[#007AFF] cursor-pointer ios-press"
+                    className="absolute right-4 bottom-24 z-20 w-10 h-10 rounded-full bg-white dark:bg-[#2C2C2E] shadow-md flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
                   >
                     <ArrowDown className="w-5 h-5" />
                   </motion.button>
@@ -2596,9 +3084,9 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
               {replyingMessage && (
                 <div className="px-4 py-2 bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-between gap-3 shrink-0">
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="w-[3px] h-7 rounded-full bg-[#007AFF] shrink-0" />
+                    <div className="w-[3px] h-7 rounded-full bg-[#0A84FF] shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-[12px] font-semibold text-[#007AFF] truncate">
+                      <p className="text-[12px] font-semibold text-[#0A84FF] truncate">
                         {t('replying_to', 'Replying to')} {replyingMessage.senderName}
                       </p>
                       <p className="text-[13px] text-[#8E8E93] truncate">
@@ -2652,14 +3140,14 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         setShowEmojiPicker(true);
                       }}
                       aria-label={t('insert_emoji', 'Insert emoji')}
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#007AFF] cursor-pointer ios-press shrink-0"
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer ios-press shrink-0"
                     >
                       <Smile className="w-5 h-5" />
                     </button>
 
                     <div
                       id="chat-input-pill"
-                      className="flex-1 flex items-center min-h-[40px] rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] pl-4 pr-1.5 focus-within:ring-2 focus-within:ring-[#007AFF]/25 transition-all"
+                      className="flex-1 flex items-center min-h-[40px] rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] pl-4 pr-1.5 focus-within:ring-2 focus-within:ring-[#0A84FF]/25 transition-all"
                     >
                       <input
                         id="chat-message-input"
@@ -2682,7 +3170,19 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         aria-label={t('send_message', 'Send message')}
                         className={`w-[32px] h-[32px] rounded-full flex items-center justify-center shrink-0 text-white transition-opacity cursor-pointer ios-press disabled:opacity-35 ${activeThemeConfig.gradient}`}
                       >
-                        <Send className="w-4 h-4 translate-x-px" />
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="w-[18px] h-[18px]"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M5.85 4.65H18.1C19.75 4.65 20.62 6.45 19.7 7.82C17.85 10.62 15.65 14.55 13.85 18.22C13.05 19.85 10.75 19.65 10.28 17.9L9.45 13.15C9.32 12.42 8.95 11.75 8.38 11.25L4.52 7.85C3.42 6.88 4.12 4.65 5.85 4.65Z" />
+                          <path d="M9.6 12.05L14.2 8.6" />
+                        </svg>
                       </button>
                     </div>
                   </form>
@@ -2845,7 +3345,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       }}
                       aria-label={emoji}
                       className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform hover:scale-115 active:scale-95 cursor-pointer ${
-                        isSelected ? 'bg-[#007AFF]/12 dark:bg-[#007AFF]/25' : ''
+                        isSelected ? 'bg-[#0A84FF]/12 dark:bg-[#0A84FF]/25' : ''
                       }`}
                     >
                       <AppleEmoji char={emoji} size={22} />
@@ -2934,6 +3434,29 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       <Copy className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
                       <span className="truncate">{t('copy', 'Copy')}</span>
                     </button>
+
+                    {onPinMessage && activeConversation && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextPinned = !selectedMenuMessage.isPinned;
+                          onPinMessage(activeConversation.id, selectedMenuMessage.id, nextPinned);
+                          closeMessageMenu();
+                          showToast(
+                            nextPinned
+                              ? t('message_pinned', 'Message pinned')
+                              : t('message_unpinned', 'Message unpinned'),
+                            { type: 'info', durationMs: 1600 }
+                          );
+                        }}
+                        className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
+                      >
+                        <Pin className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                        <span className="truncate">
+                          {selectedMenuMessage.isPinned ? t('unpin', 'Unpin') : t('pin', 'Pin')}
+                        </span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -3045,7 +3568,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   <div className={`w-8 h-8 rounded-full ${cfg.preview}`} />
                   <span className="text-[16px] font-medium">{cfg.name}</span>
                 </div>
-                {isSelected && <Check className="w-5 h-5 text-[#007AFF] stroke-[2.5]" />}
+                {isSelected && <Check className="w-5 h-5 text-[#0A84FF] stroke-[2.5]" />}
               </button>
             );
           })}
@@ -3132,7 +3655,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     }}
                     className={`py-2.5 rounded-xl text-[14px] font-medium transition-colors cursor-pointer ios-press ${
                       selected
-                        ? 'bg-[#007AFF] text-white font-semibold'
+                        ? 'bg-[#0A84FF] text-white font-semibold'
                         : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
                     }`}
                   >
@@ -3152,10 +3675,10 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
         title={t('privacy_safety', 'Privacy & Safety')}
       >
         <div className="px-4 py-3 space-y-4">
-          <div className="p-3.5 rounded-2xl bg-[#007AFF]/12 flex items-start gap-3">
-            <ShieldCheck className="w-5 h-5 text-[#007AFF] shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-2xl bg-[#0A84FF]/12 flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-[#0A84FF] shrink-0 mt-0.5" />
             <div>
-              <p className="text-[15px] font-semibold text-[#007AFF]">{t('privacy_moderation', 'Privacy & Moderation')}</p>
+              <p className="text-[15px] font-semibold text-[#0A84FF]">{t('privacy_moderation', 'Privacy & Moderation')}</p>
               <p className="text-[13px] text-[#8E8E93] mt-0.5 leading-relaxed">
                 Manage blocking, reporting, and disappearing message controls for this conversation.
               </p>
@@ -3297,7 +3820,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     <div
                       className={`w-6 h-6 rounded-full border flex items-center justify-center ${
                         isSelected
-                          ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                          ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
                           : 'border-[#C7C7CC] dark:border-[#48484A]'
                       }`}
                     >
@@ -3377,7 +3900,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 onClick={() => setReportReason(reason)}
                 className={`w-full px-4 py-3 rounded-2xl flex items-center justify-between text-[15px] cursor-pointer ${
                   reportReason === reason
-                    ? 'bg-[#007AFF]/10 text-[#007AFF] font-semibold'
+                    ? 'bg-[#0A84FF]/10 text-[#0A84FF] font-semibold'
                     : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
                 }`}
               >
@@ -3484,7 +4007,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     aria-hidden="true"
                     className={`w-[22px] h-[22px] rounded-[6px] shrink-0 inline-flex items-center justify-center transition-colors ${
                       deleteForEveryoneChecked
-                        ? 'bg-[#007AFF] border-2 border-[#007AFF]'
+                        ? 'bg-[#0A84FF] border-2 border-[#0A84FF]'
                         : 'border-2 border-[#C7C7CC] dark:border-[#636366] bg-white dark:bg-[#2C2C2E]'
                     }`}
                   >
@@ -3532,7 +4055,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   type="button"
                   onClick={closeDeleteDialog}
                   disabled={isDeletingMessage}
-                  className="px-3.5 py-2 rounded-xl text-[15px] font-medium text-[#007AFF] hover:bg-[#007AFF]/8 active:bg-[#007AFF]/12 transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-xl text-[15px] font-medium text-[#0A84FF] hover:bg-[#0A84FF]/8 active:bg-[#0A84FF]/12 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {t('cancel', 'Cancel')}
                 </button>
@@ -3669,7 +4192,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 <div
                   className={`w-6 h-6 rounded-full border-2 shrink-0 flex items-center justify-center transition-colors ${
                     isSelected
-                      ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                      ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
                       : 'border-[#C7C7CC] dark:border-[#636366]'
                   }`}
                 >
@@ -3733,7 +4256,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   data-testid="delete-requests-cancel-btn"
                   disabled={isDeletingRequests}
                   onClick={() => setDeleteRequestsConfirm(null)}
-                  className="px-3.5 py-2 rounded-xl text-[15px] font-medium text-[#007AFF] hover:bg-[#007AFF]/8 active:bg-[#007AFF]/12 transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-xl text-[15px] font-medium text-[#0A84FF] hover:bg-[#0A84FF]/8 active:bg-[#0A84FF]/12 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {t('cancel', 'Cancel')}
                 </button>
@@ -3779,6 +4302,28 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
           </div>
         )}
       </AnimatePresence>
+
+      {/* ==================== CHAT STREAK DETAIL SHEET ==================== */}
+      <ChatStreakDetailSheet
+        isOpen={Boolean(streakDetailConv)}
+        onClose={() => setStreakDetailConv(null)}
+        conversation={
+          streakDetailConv
+            ? allConversations.find((c) => c.id === streakDetailConv.id) || streakDetailConv
+            : null
+        }
+        currentUser={currentUser}
+        onToggleChatStreakNotifs={
+          onUpdatePrivacy
+            ? (enabled) => onUpdatePrivacy({ chatStreakNotifs: enabled })
+            : undefined
+        }
+        onToggleShowStreakBadges={
+          onUpdatePrivacy
+            ? (enabled) => onUpdatePrivacy({ showStreakBadges: enabled })
+            : undefined
+        }
+      />
     </div>
   );
 };
