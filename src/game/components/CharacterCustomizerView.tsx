@@ -1,28 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Sparkles, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  getBottomsForVariant,
-  getOutfitsForVariant,
-  getShoesForVariant,
-  getTopsForVariant,
+  getDefaultOutfit3D,
   normalizeOutfit3DForVariant,
 } from '../../character3d/clothingCatalog3D';
-import { OfficialModelVariant } from '../../character3d/officialModels';
-import { resolvePlayer3DModelId } from '../saveSystem';
-import { Outfit3DSelection, PlayerCharacter, TimeOfDay } from '../types';
+import { applyOutfit3DToCharacter } from '../../character3d/clothingFitter';
 import {
-  GameCharacter3DStage,
-  GameCharacter3DStageHandle,
-} from './GameCharacter3DStage';
-
-type WardrobeCategory = 'outfits' | 'tops' | 'bottoms' | 'shoes';
-
-const ACCESSORIES: Array<{ id: NonNullable<PlayerCharacter['accessory']>; label: string }> = [
-  { id: 'none', label: 'None' },
-  { id: 'glasses', label: 'Glasses' },
-  { id: 'headphones', label: 'Headphones' },
-  { id: 'beret', label: 'Beret' },
-];
+  LoadedGlbCharacter,
+  loadOfficialGlbCharacter,
+} from '../../character3d/glbLoader';
+import {
+  OFFICIAL_3D_MODELS,
+  OfficialModelVariant,
+} from '../../character3d/officialModels';
+import { getContactShadowTexture } from '../../character3d/textures';
+import {
+  PlazaWorldHandle,
+  WorldObstacle,
+  createPlazaWorld,
+} from '../../character3d/worldEnvironment';
+import { resolvePlayer3DModelId } from '../saveSystem';
+import { PlayerCharacter, TimeOfDay } from '../types';
+import { AnalogJoystick, AnalogJoystickVector } from './AnalogJoystick';
 
 export interface CharacterCustomizerViewProps {
   player: PlayerCharacter;
@@ -31,442 +31,731 @@ export interface CharacterCustomizerViewProps {
   onBackToCity?: () => void;
 }
 
+interface CharacterRuntimeState {
+  variant: OfficialModelVariant;
+  entityGroup: THREE.Group;
+  selectionRing: THREE.Mesh;
+  loaded: LoadedGlbCharacter | null;
+  x: number;
+  z: number;
+  yaw: number;
+  vx: number;
+  vz: number;
+  stridePhase: number;
+}
+
+const WORLD_RADIUS = 22;
+const CHARACTER_COLLISION_RADIUS = 0.34;
+const MAX_WALK_SPEED = 3.2;
+
+function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    if (ext) {
+      const rendererName = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+      if (typeof rendererName === 'string') {
+        return /swiftshader|llvmpipe|softpipe|mesa offscreen|angle.*swiftshader/i.test(
+          rendererName
+        );
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+function dampAngle(
+  current: number,
+  target: number,
+  lambda: number,
+  dt: number
+): number {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * (1 - Math.exp(-lambda * dt));
+}
+
+function resolveCircleCollisions(
+  state: CharacterRuntimeState,
+  other: CharacterRuntimeState,
+  obstacles: WorldObstacle[]
+): void {
+  // Static architectural & tree obstacles
+  for (let i = 0; i < obstacles.length; i++) {
+    const obs = obstacles[i];
+    const minSep = obs.radius + CHARACTER_COLLISION_RADIUS;
+    const dx = state.x - obs.x;
+    const dz = state.z - obs.z;
+    const distSq = dx * dx + dz * dz;
+    if (distSq < minSep * minSep && distSq > 1e-6) {
+      const dist = Math.sqrt(distSq);
+      const push = minSep - dist;
+      state.x += (dx / dist) * push;
+      state.z += (dz / dist) * push;
+    }
+  }
+
+  // Keep both characters smoothly separated without clipping into each other
+  const charSep = CHARACTER_COLLISION_RADIUS * 2.15;
+  const cdx = state.x - other.x;
+  const cdz = state.z - other.z;
+  const cDistSq = cdx * cdx + cdz * cdz;
+  if (cDistSq < charSep * charSep && cDistSq > 1e-6) {
+    const cDist = Math.sqrt(cDistSq);
+    const push = charSep - cDist;
+    state.x += (cdx / cDist) * push;
+    state.z += (cdz / cDist) * push;
+  }
+
+  // Keep inside walkable courtyard radius
+  const radialSq = state.x * state.x + state.z * state.z;
+  if (radialSq > WORLD_RADIUS * WORLD_RADIUS) {
+    const r = Math.sqrt(radialSq);
+    state.x = (state.x / r) * WORLD_RADIUS;
+    state.z = (state.z / r) * WORLD_RADIUS;
+  }
+}
+
 export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = ({
   player,
-  timeOfDay = 'afternoon',
   onSavePlayer,
-  onBackToCity,
 }) => {
   const activeVariant: OfficialModelVariant = resolvePlayer3DModelId(player);
-  const currentOutfit3D = normalizeOutfit3DForVariant(player.outfit3D, activeVariant);
 
-  const [category, setCategory] = useState<WardrobeCategory>('outfits');
-  const [cameraPreset, setCameraPreset] = useState<'full' | 'portrait'>('full');
-  const [showAccessories, setShowAccessories] = useState(false);
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [nameInput, setNameInput] = useState(player.name);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
 
-  const stage3DRef = useRef<GameCharacter3DStageHandle | null>(null);
-  const lastOutfitByVariantRef = useRef<Partial<Record<OfficialModelVariant, Outfit3DSelection>>>({
-    [activeVariant]: currentOutfit3D,
+  const playerRef = useRef(player);
+  playerRef.current = player;
+  const activeVariantRef = useRef<OfficialModelVariant>(activeVariant);
+  activeVariantRef.current = activeVariant;
+  const onSavePlayerRef = useRef(onSavePlayer);
+  onSavePlayerRef.current = onSavePlayer;
+
+  const [isDarkTheme, setIsDarkTheme] = useState<boolean>(() =>
+    typeof document !== 'undefined'
+      ? document.documentElement.classList.contains('dark')
+      : false
+  );
+  const [loadedMap, setLoadedMap] = useState<Record<OfficialModelVariant, boolean>>({
+    woman: false,
+    man: false,
   });
 
+  // Live joystick input vector (zero React re-renders during drag)
+  const joystickRef = useRef<AnalogJoystickVector>({
+    x: 0,
+    y: 0,
+    magnitude: 0,
+    active: false,
+  });
+
+  const handleJoystickChange = useCallback((vec: AnalogJoystickVector) => {
+    joystickRef.current = vec;
+  }, []);
+
+  const worldRef = useRef<PlazaWorldHandle | null>(null);
+  const charsRef = useRef<Record<OfficialModelVariant, CharacterRuntimeState> | null>(
+    null
+  );
+
+  // Sync theme reactively if user toggles Light <-> Dark mode
   useEffect(() => {
-    setNameInput(player.name);
-  }, [player.name]);
+    if (typeof document === 'undefined') return;
+    const htmlEl = document.documentElement;
+    const sync = () => setIsDarkTheme(htmlEl.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(htmlEl, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
 
-  // Keep per-variant outfit memory updated
-  lastOutfitByVariantRef.current[activeVariant] = currentOutfit3D;
+  useEffect(() => {
+    worldRef.current?.setTheme(isDarkTheme);
+  }, [isDarkTheme]);
 
-  const isDarkTheme =
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
-
-  const commitUpdate = (patch: Partial<PlayerCharacter>, silent = true) => {
-    onSavePlayer(
-      {
-        ...player,
-        ...patch,
-        updatedAt: Date.now(),
-      },
-      silent
-    );
-  };
-
-  const handleSelectVariant = (nextVariant: OfficialModelVariant) => {
-    if (nextVariant === activeVariant) return;
-    const remembered = lastOutfitByVariantRef.current[nextVariant];
-    const nextOutfit3D = normalizeOutfit3DForVariant(remembered, nextVariant);
-    commitUpdate(
-      {
-        baseModel3D: nextVariant,
-        presentation: nextVariant === 'man' ? 'masculine' : 'feminine',
-        outfit3D: nextOutfit3D,
-      },
-      true
-    );
-  };
-
-  const handleUpdateOutfit3D = (next: Outfit3DSelection) => {
-    const normalized = normalizeOutfit3DForVariant(next, activeVariant);
-    lastOutfitByVariantRef.current[activeVariant] = normalized;
-    commitUpdate({ outfit3D: normalized }, true);
-  };
-
-  const handleSaveName = () => {
-    const trimmed = nameInput.trim();
-    if (trimmed && trimmed !== player.name) {
-      commitUpdate({ name: trimmed }, false);
-    } else {
-      setNameInput(player.name);
+  // Keep saved 3D outfit synced onto the selected character without rebuilding WebGL
+  useEffect(() => {
+    const chars = charsRef.current;
+    if (!chars) return;
+    const target = chars[activeVariant];
+    if (target?.loaded) {
+      applyOutfit3DToCharacter({
+        clothingGroup: target.loaded.clothingGroup,
+        modelRoot: target.loaded.modelRoot,
+        variant: activeVariant,
+        outfit: normalizeOutfit3DForVariant(player.outfit3D, activeVariant),
+      });
     }
-    setIsEditingName(false);
-  };
+    chars.woman.selectionRing.visible = activeVariant === 'woman';
+    chars.man.selectionRing.visible = activeVariant === 'man';
+  }, [activeVariant, player.outfit3D]);
 
-  const outfitsList = getOutfitsForVariant(activeVariant);
-  const topsList = getTopsForVariant(activeVariant);
-  const bottomsList = getBottomsForVariant(activeVariant);
-  const shoesList = getShoesForVariant(activeVariant);
+  // Initialize single immersive 3D world with both Man & Woman GLBs + camera follow
+  useEffect(() => {
+    const host = canvasHostRef.current;
+    if (!host) return;
+
+    let disposed = false;
+    let frameHandle = 0;
+    let timeoutHandle: number | null = null;
+
+    const width = Math.max(host.clientWidth, 240);
+    const height = Math.max(host.clientHeight, 260);
+    const isMobile =
+      typeof window !== 'undefined' &&
+      (/iPhone|iPad|Android/i.test(navigator.userAgent) || window.innerWidth < 768);
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isMobile,
+        powerPreference: isMobile ? 'default' : 'high-performance',
+      });
+    } catch {
+      return;
+    }
+
+    const isSoftwareGl = detectSoftwareWebGL(renderer);
+    const maxDpr = isSoftwareGl ? 1 : isMobile ? 1.5 : 2;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    renderer.setSize(width, height, false);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.touchAction = 'none';
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const handleContextLost = (ev: Event) => {
+      ev.preventDefault();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+
+    host.innerHTML = '';
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    pmrem.dispose();
+
+    const maxAnisotropy = isSoftwareGl
+      ? 1
+      : Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
+    const maxTextureSize = Math.min(
+      renderer.capabilities.maxTextureSize || 4096,
+      isSoftwareGl ? 1024 : 4096
+    );
+
+    const world = createPlazaWorld({
+      scene,
+      isDarkTheme:
+        typeof document !== 'undefined' &&
+        document.documentElement.classList.contains('dark'),
+      shadowsEnabled: renderer.shadowMap.enabled,
+      anisotropy: maxAnisotropy,
+    });
+    worldRef.current = world;
+
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
+
+    // Build shared floor elements (contact shadows + subtle blue active indicator ring)
+    const contactGeo = new THREE.PlaneGeometry(0.98, 0.76);
+    contactGeo.rotateX(-Math.PI / 2);
+    const contactMat = new THREE.MeshBasicMaterial({
+      map: getContactShadowTexture(),
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+    });
+
+    const ringGeo = new THREE.RingGeometry(0.36, 0.43, 36);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x0a84ff,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    const initialActive = activeVariantRef.current;
+    const initialCompanion: OfficialModelVariant =
+      initialActive === 'man' ? 'woman' : 'man';
+
+    const makeCharState = (
+      variant: OfficialModelVariant,
+      x: number,
+      z: number,
+      yaw: number
+    ): CharacterRuntimeState => {
+      const entityGroup = new THREE.Group();
+      entityGroup.name = `world_character_${variant}`;
+      entityGroup.userData.variant = variant;
+      entityGroup.position.set(x, 0, z);
+
+      const shadowMesh = new THREE.Mesh(contactGeo, contactMat);
+      shadowMesh.position.y = 0.006;
+      entityGroup.add(shadowMesh);
+
+      const selectionRing = new THREE.Mesh(ringGeo, ringMat);
+      selectionRing.position.y = 0.011;
+      selectionRing.visible = variant === initialActive;
+      entityGroup.add(selectionRing);
+
+      scene.add(entityGroup);
+
+      return {
+        variant,
+        entityGroup,
+        selectionRing,
+        loaded: null,
+        x,
+        z,
+        yaw,
+        vx: 0,
+        vz: 0,
+        stridePhase: 0,
+      };
+    };
+
+    // Place both Woman and Man cleanly inside even narrow 360px portrait viewports on load
+    const charStates: Record<OfficialModelVariant, CharacterRuntimeState> = {
+      [initialActive]: makeCharState(initialActive, -0.34, 0.5, Math.PI * 0.9),
+      [initialCompanion]: makeCharState(
+        initialCompanion,
+        0.38,
+        -1.55,
+        -0.28
+      ),
+    } as Record<OfficialModelVariant, CharacterRuntimeState>;
+    charsRef.current = charStates;
+
+    // Third-person camera follow state + multi-touch orbit drag
+    let camYaw = 0.12;
+    let camPitch = 0.21;
+    let camDistance = width / height < 0.85 ? 5.35 : 4.25;
+
+    const activeInit = charStates[initialActive];
+    const smoothLook = new THREE.Vector3(
+      activeInit.x,
+      OFFICIAL_3D_MODELS[initialActive].heightMeters * 0.56,
+      activeInit.z
+    );
+    camera.position.set(
+      smoothLook.x + Math.sin(camYaw) * Math.cos(camPitch) * camDistance,
+      smoothLook.y + Math.sin(camPitch) * camDistance,
+      smoothLook.z + Math.cos(camYaw) * Math.cos(camPitch) * camDistance
+    );
+    camera.lookAt(smoothLook);
+
+    // Pre-allocated scratch vectors for zero per-frame GC allocations
+    const raycaster = new THREE.Raycaster();
+    const ndcPointer = new THREE.Vector2();
+    const tapTargets = [charStates.woman.entityGroup, charStates.man.entityGroup];
+
+    // Touch/mouse orbit + tap-to-switch-character on canvas (never captures joystick touches)
+    let dragPointerId: number | null = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragLastX = 0;
+    let dragLastY = 0;
+    let dragMoved = 0;
+    let dragStartMs = 0;
+
+    const onCanvasPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (dragPointerId !== null) return;
+      dragPointerId = e.pointerId;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragLastX = e.clientX;
+      dragLastY = e.clientY;
+      dragMoved = 0;
+      dragStartMs = performance.now();
+      try {
+        renderer.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    };
+
+    const onCanvasPointerMove = (e: PointerEvent) => {
+      if (dragPointerId !== e.pointerId) return;
+      const dx = e.clientX - dragLastX;
+      const dy = e.clientY - dragLastY;
+      dragLastX = e.clientX;
+      dragLastY = e.clientY;
+      dragMoved += Math.hypot(dx, dy);
+
+      camYaw -= dx * 0.0065;
+      camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0045, 0.12, 0.72);
+    };
+
+    const onCanvasPointerUp = (e: PointerEvent) => {
+      if (dragPointerId !== e.pointerId) return;
+      dragPointerId = null;
+      try {
+        if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+          renderer.domElement.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+
+      const elapsedMs = performance.now() - dragStartMs;
+      if (dragMoved < 8 && elapsedMs < 380) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          ndcPointer.set(
+            ((e.clientX - rect.left) / rect.width) * 2 - 1,
+            -((e.clientY - rect.top) / rect.height) * 2 + 1
+          );
+          raycaster.setFromCamera(ndcPointer, camera);
+          const hits = raycaster.intersectObjects(tapTargets, true);
+          for (let i = 0; i < hits.length; i++) {
+            let cur: THREE.Object3D | null = hits[i].object;
+            while (cur && !cur.userData?.variant) {
+              cur = cur.parent;
+            }
+            const hitVariant = cur?.userData?.variant as
+              | OfficialModelVariant
+              | undefined;
+            if (hitVariant && hitVariant !== activeVariantRef.current) {
+              const latestPlayer = playerRef.current;
+              const nextOutfit = normalizeOutfit3DForVariant(
+                latestPlayer.outfit3D,
+                hitVariant
+              );
+              onSavePlayerRef.current(
+                {
+                  ...latestPlayer,
+                  baseModel3D: hitVariant,
+                  presentation: hitVariant === 'man' ? 'masculine' : 'feminine',
+                  outfit3D: nextOutfit,
+                  updatedAt: Date.now(),
+                },
+                true
+              );
+              break;
+            }
+          }
+        }
+      }
+      void dragStartX;
+      void dragStartY;
+    };
+
+    const onCanvasWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      camDistance = THREE.MathUtils.clamp(camDistance + e.deltaY * 0.0035, 2.5, 7.2);
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
+    renderer.domElement.addEventListener('pointermove', onCanvasPointerMove);
+    renderer.domElement.addEventListener('pointerup', onCanvasPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onCanvasPointerUp);
+    renderer.domElement.addEventListener('wheel', onCanvasWheel, { passive: false });
+
+    // Load BOTH official GLB characters into the shared 3D world
+    (['woman', 'man'] as OfficialModelVariant[]).forEach((variant) => {
+      loadOfficialGlbCharacter(variant, {
+        maxAnisotropy,
+        maxTextureSize,
+      })
+        .then((loaded) => {
+          if (disposed) {
+            loaded.dispose();
+            return;
+          }
+          const runtime = charStates[variant];
+          const isCurrentActive = variant === activeVariantRef.current;
+          const fittedOutfit = isCurrentActive
+            ? normalizeOutfit3DForVariant(playerRef.current.outfit3D, variant)
+            : getDefaultOutfit3D(variant);
+
+          applyOutfit3DToCharacter({
+            clothingGroup: loaded.clothingGroup,
+            modelRoot: loaded.modelRoot,
+            variant,
+            outfit: fittedOutfit,
+          });
+
+          loaded.root.rotation.order = 'YXZ';
+          loaded.root.rotation.y = runtime.yaw;
+          runtime.loaded = loaded;
+          runtime.entityGroup.add(loaded.root);
+
+          setLoadedMap((prev) => ({ ...prev, [variant]: true }));
+        })
+        .catch((err) => {
+          console.error(`Failed loading ${variant} GLB in 3D world:`, err);
+        });
+    });
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = Math.max(entry.contentRect.width, 1);
+        const h = Math.max(entry.contentRect.height, 1);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+    });
+    resizeObserver.observe(host);
+
+    const clock = new THREE.Clock();
+
+    const scheduleNext = (fn: () => void) => {
+      if (isSoftwareGl) {
+        frameHandle = requestAnimationFrame(() => {
+          if (disposed) return;
+          timeoutHandle = window.setTimeout(fn, 0);
+        });
+      } else {
+        frameHandle = requestAnimationFrame(fn);
+      }
+    };
+
+    const tick = () => {
+      if (disposed) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        scheduleNext(tick);
+        return;
+      }
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const curVariant = activeVariantRef.current;
+      const companionVariant: OfficialModelVariant =
+        curVariant === 'man' ? 'woman' : 'man';
+      const active = charStates[curVariant];
+      const companion = charStates[companionVariant];
+
+      // 1) Update controlled character velocity & yaw from analog joystick
+      const joy = joystickRef.current;
+      const hasInput = joy.magnitude > 0.01;
+      if (hasInput) {
+        const fwdX = -Math.sin(camYaw);
+        const fwdZ = -Math.cos(camYaw);
+        const rightX = Math.cos(camYaw);
+        const rightZ = -Math.sin(camYaw);
+
+        const moveX = fwdX * joy.y + rightX * joy.x;
+        const moveZ = fwdZ * joy.y + rightZ * joy.x;
+        const moveLen = Math.hypot(moveX, moveZ);
+
+        if (moveLen > 0.0001) {
+          const dirX = moveX / moveLen;
+          const dirZ = moveZ / moveLen;
+          const desiredVx = dirX * MAX_WALK_SPEED * joy.magnitude;
+          const desiredVz = dirZ * MAX_WALK_SPEED * joy.magnitude;
+          active.vx = THREE.MathUtils.damp(active.vx, desiredVx, 11, dt);
+          active.vz = THREE.MathUtils.damp(active.vz, desiredVz, 11, dt);
+
+          const targetYaw = Math.atan2(dirX, dirZ);
+          active.yaw = dampAngle(active.yaw, targetYaw, 10.5, dt);
+        }
+      } else {
+        active.vx = THREE.MathUtils.damp(active.vx, 0, 15, dt);
+        active.vz = THREE.MathUtils.damp(active.vz, 0, 15, dt);
+        if (Math.hypot(active.vx, active.vz) < 0.012) {
+          active.vx = 0;
+          active.vz = 0;
+        }
+      }
+
+      // Bring companion momentum smoothly to rest when inactive
+      companion.vx = THREE.MathUtils.damp(companion.vx, 0, 14, dt);
+      companion.vz = THREE.MathUtils.damp(companion.vz, 0, 14, dt);
+      if (Math.hypot(companion.vx, companion.vz) < 0.01) {
+        companion.vx = 0;
+        companion.vz = 0;
+      }
+
+      // 2) Integrate horizontal positions & resolve collisions
+      active.x += active.vx * dt;
+      active.z += active.vz * dt;
+      resolveCircleCollisions(active, companion, world.obstacles);
+      active.entityGroup.position.set(active.x, 0, active.z);
+
+      companion.x += companion.vx * dt;
+      companion.z += companion.vz * dt;
+      companion.entityGroup.position.set(companion.x, 0, companion.z);
+
+      // 3) Animate both characters smoothly (whole-body gait / skeletal clips if rigged)
+      const updateCharacterBody = (
+        st: CharacterRuntimeState,
+        isActiveChar: boolean
+      ) => {
+        if (!st.loaded) return;
+        const { loaded } = st;
+        if (loaded.mixer) loaded.mixer.update(dt);
+
+        const speed = Math.hypot(st.vx, st.vz);
+        const speedNorm = Math.min(1, speed / MAX_WALK_SPEED);
+        const root = loaded.root;
+
+        if (speedNorm > 0.04) {
+          st.stridePhase += dt * (5.2 + speedNorm * 5.4);
+          const hopY = Math.abs(Math.sin(st.stridePhase)) * 0.036 * speedNorm;
+          const swayRoll = Math.sin(st.stridePhase * 0.5) * 0.028 * speedNorm;
+          const hipYaw = Math.cos(st.stridePhase * 0.5) * 0.06 * speedNorm;
+          const pitch = 0.055 * speedNorm;
+
+          root.position.y = THREE.MathUtils.damp(root.position.y, hopY, 16, dt);
+          root.rotation.y = st.yaw + hipYaw;
+          root.rotation.x = THREE.MathUtils.damp(root.rotation.x, pitch, 12, dt);
+          root.rotation.z = THREE.MathUtils.damp(root.rotation.z, swayRoll, 12, dt);
+          root.scale.y = THREE.MathUtils.damp(root.scale.y, 1, 10, dt);
+        } else {
+          const breath = 1 + Math.sin(elapsed * 2.0 + (st.variant === 'man' ? 1.1 : 0)) * 0.004;
+          const idleSway = Math.sin(elapsed * 1.1) * 0.008;
+          root.position.y = THREE.MathUtils.damp(root.position.y, 0, 12, dt);
+          root.rotation.y = st.yaw;
+          root.rotation.x = THREE.MathUtils.damp(root.rotation.x, 0, 10, dt);
+          root.rotation.z = THREE.MathUtils.damp(root.rotation.z, idleSway, 8, dt);
+          root.scale.y = THREE.MathUtils.damp(root.scale.y, breath, 8, dt);
+        }
+
+        if (isActiveChar) {
+          st.selectionRing.scale.setScalar(1 + Math.sin(elapsed * 3.2) * 0.035);
+        }
+      };
+
+      updateCharacterBody(active, true);
+      updateCharacterBody(companion, false);
+
+      // 4) Smooth third-person camera follow keeping active character nicely framed
+      const activeH =
+        active.loaded?.dimensions.height ??
+        OFFICIAL_3D_MODELS[curVariant].heightMeters;
+      const targetLookX = active.x;
+      const targetLookY = activeH * 0.56;
+      const targetLookZ = active.z;
+
+      smoothLook.x = THREE.MathUtils.damp(smoothLook.x, targetLookX, 8.5, dt);
+      smoothLook.y = THREE.MathUtils.damp(smoothLook.y, targetLookY, 8.5, dt);
+      smoothLook.z = THREE.MathUtils.damp(smoothLook.z, targetLookZ, 8.5, dt);
+
+      const desiredCamX =
+        smoothLook.x + Math.sin(camYaw) * Math.cos(camPitch) * camDistance;
+      const desiredCamY = Math.max(
+        0.5,
+        smoothLook.y + Math.sin(camPitch) * camDistance
+      );
+      const desiredCamZ =
+        smoothLook.z + Math.cos(camYaw) * Math.cos(camPitch) * camDistance;
+
+      camera.position.x = THREE.MathUtils.damp(
+        camera.position.x,
+        desiredCamX,
+        10,
+        dt
+      );
+      camera.position.y = THREE.MathUtils.damp(
+        camera.position.y,
+        desiredCamY,
+        10,
+        dt
+      );
+      camera.position.z = THREE.MathUtils.damp(
+        camera.position.z,
+        desiredCamZ,
+        10,
+        dt
+      );
+      camera.lookAt(smoothLook);
+
+      // Keep shadow frustum sharp around player
+      world.updateShadowFocus(active.x, active.z);
+      world.update(elapsed);
+
+      renderer.render(scene, camera);
+
+      // Expose non-visual coordinates cleanly on root data attributes for verification
+      if (rootRef.current) {
+        const ds = rootRef.current.dataset;
+        ds.activeVariant = curVariant;
+        ds.playerX = active.x.toFixed(3);
+        ds.playerZ = active.z.toFixed(3);
+        ds.playerYaw = active.yaw.toFixed(3);
+        ds.camX = camera.position.x.toFixed(3);
+        ds.camZ = camera.position.z.toFixed(3);
+        ds.joyX = joy.x.toFixed(2);
+        ds.joyY = joy.y.toFixed(2);
+      }
+
+      scheduleNext(tick);
+    };
+
+    scheduleNext(tick);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frameHandle);
+      if (timeoutHandle !== null) clearTimeout(timeoutHandle);
+      resizeObserver.disconnect();
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onCanvasPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onCanvasPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onCanvasPointerUp);
+      renderer.domElement.removeEventListener('wheel', onCanvasWheel);
+
+      (['woman', 'man'] as OfficialModelVariant[]).forEach((v) => {
+        const st = charStates[v];
+        if (st.loaded) {
+          st.entityGroup.remove(st.loaded.root);
+          st.loaded.dispose();
+          st.loaded = null;
+        }
+        scene.remove(st.entityGroup);
+      });
+
+      charsRef.current = null;
+      contactGeo.dispose();
+      contactMat.dispose();
+      ringGeo.dispose();
+      ringMat.dispose();
+      world.dispose();
+      worldRef.current = null;
+      envTarget.dispose();
+      renderer.dispose();
+    };
+  }, []);
 
   return (
     <div
+      ref={rootRef}
       data-testid="character-customizer-root"
-      className="h-full w-full flex flex-col md:flex-row bg-[#F2F2F7] dark:bg-black text-black dark:text-white overflow-hidden select-none"
+      data-active-variant={activeVariant}
+      data-woman-loaded={loadedMap.woman ? 'true' : 'false'}
+      data-man-loaded={loadedMap.man ? 'true' : 'false'}
+      style={{ touchAction: 'none', overscrollBehavior: 'none' }}
+      className="relative w-full h-full overflow-hidden select-none bg-[#DCE8F5] dark:bg-[#0B0F1A]"
     >
-      {/* HERO 3D CHARACTER STAGE */}
-      <div className="relative flex-1 min-h-[260px] flex flex-col bg-[#F2F2F7] dark:bg-[#0A0A0C]">
-        {/* Top Overlay Controls Bar */}
-        <div className="relative z-20 flex items-center justify-between gap-2 px-4 pt-3 pb-1">
-          {/* Native iOS Woman / Man Segmented Switch */}
-          <div
-            role="tablist"
-            aria-label="Character model"
-            className="inline-flex p-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.12] backdrop-blur-md"
-          >
-            {(['woman', 'man'] as OfficialModelVariant[]).map((variantId) => {
-              const selected = activeVariant === variantId;
-              return (
-                <button
-                  key={variantId}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  data-testid={`select-3d-model-${variantId}`}
-                  onClick={() => handleSelectVariant(variantId)}
-                  className={`min-h-[34px] px-4 rounded-full text-[13px] font-semibold tracking-[-0.01em] transition-all cursor-pointer ${
-                    selected
-                      ? 'bg-white dark:bg-[#2C2C2E] text-black dark:text-white shadow-sm'
-                      : 'text-[#6E6E73] dark:text-[#98989D]'
-                  }`}
-                >
-                  {variantId === 'woman' ? 'Woman' : 'Man'}
-                </button>
-              );
-            })}
-          </div>
+      {/* Full-Bleed Immersive 3D World Canvas */}
+      <div
+        ref={canvasHostRef}
+        data-testid="world-3d-canvas-host"
+        style={{ touchAction: 'none' }}
+        className="w-full h-full"
+      />
 
-          {/* Right Controls: Camera Framing + Headwear Toggle + Name */}
-          <div className="flex items-center gap-1.5">
-            <div className="inline-flex p-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.12] backdrop-blur-md">
-              {(['full', 'portrait'] as const).map((preset) => {
-                const active = cameraPreset === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setCameraPreset(preset)}
-                    className={`min-h-[34px] px-3 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[#0A84FF] text-white shadow-sm'
-                        : 'text-[#6E6E73] dark:text-[#98989D]'
-                    }`}
-                  >
-                    {preset === 'full' ? 'Full' : 'Face'}
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowAccessories((prev) => !prev)}
-              aria-label="Toggle accessories"
-              className={`min-h-[36px] min-w-[36px] px-2.5 rounded-full text-[12px] font-semibold inline-flex items-center justify-center gap-1 backdrop-blur-md transition-colors cursor-pointer ${
-                showAccessories || (player.accessory && player.accessory !== 'none')
-                  ? 'bg-[#0A84FF] text-white'
-                  : 'bg-black/[0.06] dark:bg-white/[0.12] text-black dark:text-white'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Optional Floating Accessory Strip */}
-        {showAccessories && (
-          <div className="relative z-20 mx-4 mt-1.5 p-1.5 rounded-2xl bg-white/90 dark:bg-[#1C1C1E]/90 backdrop-blur-md border border-black/8 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {ACCESSORIES.map((acc) => {
-              const selected = (player.accessory || 'none') === acc.id;
-              return (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={() => commitUpdate({ accessory: acc.id }, true)}
-                  className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-                    selected
-                      ? 'bg-[#0A84FF] text-white'
-                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
-                  }`}
-                >
-                  {acc.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Full-Bleed Live 3D Official GLB Viewport */}
-        <div className="relative flex-1 min-h-0 w-full">
-          <GameCharacter3DStage
-            ref={stage3DRef}
-            variant={activeVariant}
-            mode="customizer"
-            outfit3D={currentOutfit3D}
-            cameraPreset={cameraPreset}
-            timeOfDay={timeOfDay}
-            accessory={player.accessory}
-            isDarkTheme={isDarkTheme}
-            allowOrbit
-          />
-
-          {/* Compact Floating Name Pill (Bottom-Left of Stage) */}
-          <div className="absolute bottom-3 left-4 z-10">
-            {isEditingName ? (
-              <div className="flex items-center gap-1 bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-md rounded-full pl-3 pr-1.5 py-1 border border-[#0A84FF] shadow-sm">
-                <input
-                  type="text"
-                  maxLength={24}
-                  value={nameInput}
-                  autoFocus
-                  onChange={(e) => setNameInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSaveName();
-                    if (e.key === 'Escape') {
-                      setNameInput(player.name);
-                      setIsEditingName(false);
-                    }
-                  }}
-                  aria-label="Character Name"
-                  className="w-28 bg-transparent text-[13px] font-semibold outline-none text-black dark:text-white"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveName}
-                  aria-label="Confirm name"
-                  className="w-7 h-7 rounded-full bg-[#0A84FF] text-white flex items-center justify-center cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNameInput(player.name);
-                    setIsEditingName(false);
-                  }}
-                  aria-label="Cancel rename"
-                  className="w-7 h-7 rounded-full text-[#8E8E93] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsEditingName(true)}
-                className="min-h-[34px] px-3 rounded-full bg-white/88 dark:bg-[#1C1C1E]/88 backdrop-blur-md border border-black/8 dark:border-white/12 shadow-sm inline-flex items-center gap-1.5 text-[13px] font-semibold cursor-pointer"
-              >
-                <span className="max-w-[140px] truncate">{player.name}</span>
-                <Pencil className="w-3 h-3 text-[#8E8E93]" />
-              </button>
-            )}
-          </div>
-        </div>
+      {/* Single Circular Analog Virtual Joystick (Bottom-Left) */}
+      <div className="absolute bottom-5 left-5 z-20">
+        <AnalogJoystick onChange={handleJoystickChange} />
       </div>
-
-      {/* CLEAN APPLE-INSPIRED 3D WARDROBE TRAY */}
-      <aside className="shrink-0 md:w-[360px] lg:w-[400px] bg-white dark:bg-[#1C1C1E] border-t md:border-t-0 md:border-l border-black/8 dark:border-white/10 rounded-t-[24px] md:rounded-none px-4 pt-3 pb-3 md:p-5 flex flex-col gap-3 md:h-full md:overflow-y-auto">
-        {/* Category Switcher */}
-        <div
-          role="tablist"
-          aria-label="Clothing categories"
-          className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]"
-        >
-          {(
-            [
-              { id: 'outfits', label: 'Outfits' },
-              { id: 'tops', label: 'Tops' },
-              { id: 'bottoms', label: 'Bottoms' },
-              { id: 'shoes', label: 'Shoes' },
-            ] as Array<{ id: WardrobeCategory; label: string }>
-          ).map((tab) => {
-            const active = category === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                data-testid={`customizer-tab-${tab.id}`}
-                onClick={() => setCategory(tab.id)}
-                className={`h-9 rounded-[10px] text-[13px] font-semibold tracking-[-0.01em] transition-all cursor-pointer ${
-                  active
-                    ? 'bg-white dark:bg-[#3A3A3C] text-black dark:text-white shadow-sm'
-                    : 'text-[#8E8E93] dark:text-[#AEAEB2]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Item Picker */}
-        <div className="flex md:grid md:grid-cols-2 gap-2.5 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0">
-          {category === 'outfits' &&
-            outfitsList.map((preset) => {
-              const selected =
-                currentOutfit3D.topId === preset.topId &&
-                currentOutfit3D.bottomId === preset.bottomId &&
-                currentOutfit3D.shoesId === preset.shoesId;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  data-testid={`garment-card-${preset.id}`}
-                  onClick={() =>
-                    handleUpdateOutfit3D({
-                      presetId: preset.id,
-                      topId: preset.topId,
-                      bottomId: preset.bottomId,
-                      shoesId: preset.shoesId,
-                    })
-                  }
-                  className={`shrink-0 w-[148px] md:w-auto min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    selected
-                      ? 'border-[#0A84FF] bg-[#0A84FF]/[0.08] dark:bg-[#0A84FF]/[0.18]'
-                      : 'border-transparent bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C]'
-                  }`}
-                >
-                  <span className="relative w-7 h-7 rounded-full shrink-0 overflow-hidden border border-black/15 dark:border-white/20">
-                    <span
-                      className="absolute inset-y-0 left-0 w-1/2"
-                      style={{ backgroundColor: preset.swatchPrimary }}
-                    />
-                    <span
-                      className="absolute inset-y-0 right-0 w-1/2"
-                      style={{ backgroundColor: preset.swatchSecondary }}
-                    />
-                  </span>
-                  <span className="text-[13px] font-semibold leading-tight line-clamp-2">
-                    {preset.name}
-                  </span>
-                </button>
-              );
-            })}
-
-          {category === 'tops' &&
-            topsList.map((item) => {
-              const selected = currentOutfit3D.topId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`garment-card-${item.id}`}
-                  onClick={() =>
-                    handleUpdateOutfit3D({
-                      ...currentOutfit3D,
-                      presetId: undefined,
-                      topId: item.id,
-                    })
-                  }
-                  className={`shrink-0 w-[132px] md:w-auto min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    selected
-                      ? 'border-[#0A84FF] bg-[#0A84FF]/[0.08] dark:bg-[#0A84FF]/[0.18]'
-                      : 'border-transparent bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C]'
-                  }`}
-                >
-                  <span
-                    className="w-6 h-6 rounded-full shrink-0 border border-black/15 dark:border-white/20"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span className="text-[13px] font-semibold leading-tight line-clamp-2">
-                    {item.name}
-                  </span>
-                </button>
-              );
-            })}
-
-          {category === 'bottoms' &&
-            bottomsList.map((item) => {
-              const selected = currentOutfit3D.bottomId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`garment-card-${item.id}`}
-                  onClick={() =>
-                    handleUpdateOutfit3D({
-                      ...currentOutfit3D,
-                      presetId: undefined,
-                      bottomId: item.id,
-                    })
-                  }
-                  className={`shrink-0 w-[132px] md:w-auto min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    selected
-                      ? 'border-[#0A84FF] bg-[#0A84FF]/[0.08] dark:bg-[#0A84FF]/[0.18]'
-                      : 'border-transparent bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C]'
-                  }`}
-                >
-                  <span
-                    className="w-6 h-6 rounded-full shrink-0 border border-black/15 dark:border-white/20"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span className="text-[13px] font-semibold leading-tight line-clamp-2">
-                    {item.name}
-                  </span>
-                </button>
-              );
-            })}
-
-          {category === 'shoes' &&
-            shoesList.map((item) => {
-              const selected = currentOutfit3D.shoesId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`garment-card-${item.id}`}
-                  onClick={() =>
-                    handleUpdateOutfit3D({
-                      ...currentOutfit3D,
-                      presetId: undefined,
-                      shoesId: item.id,
-                    })
-                  }
-                  className={`shrink-0 w-[132px] md:w-auto min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    selected
-                      ? 'border-[#0A84FF] bg-[#0A84FF]/[0.08] dark:bg-[#0A84FF]/[0.18]'
-                      : 'border-transparent bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C]'
-                  }`}
-                >
-                  <span className="relative w-6 h-6 rounded-full shrink-0 overflow-hidden border border-black/15 dark:border-white/20">
-                    <span
-                      className="absolute inset-x-0 top-0 h-[62%]"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    <span
-                      className="absolute inset-x-0 bottom-0 h-[38%]"
-                      style={{ backgroundColor: item.soleColor }}
-                    />
-                  </span>
-                  <span className="text-[13px] font-semibold leading-tight line-clamp-2">
-                    {item.name}
-                  </span>
-                </button>
-              );
-            })}
-        </div>
-
-        {/* Clean Single Action Button */}
-        {onBackToCity && (
-          <button
-            type="button"
-            onClick={onBackToCity}
-            className="w-full h-11 rounded-2xl bg-[#0A84FF] text-white text-[15px] font-semibold tracking-[-0.01em] cursor-pointer active:opacity-90 transition-opacity md:mt-auto"
-          >
-            Done
-          </button>
-        )}
-      </aside>
     </div>
   );
 };

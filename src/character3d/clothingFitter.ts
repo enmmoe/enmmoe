@@ -772,10 +772,12 @@ function buildTopGarmentMeshGroup(
     const stations = armRings.slice(0, maxStationIdx + 1);
     const sleeveLoft: LoftRingPoint[] = stations.map((ar, idx) => {
       const pts = new Float32Array(ARM_SECTORS * 3);
+      const tArm = idx / Math.max(1, stations.length - 1);
+      const elbowEase = Math.sin(tArm * Math.PI) * 0.01;
       const flare = idx === stations.length - 1 ? 0.004 : idx === 0 ? 0.006 : 0.002;
       for (let s = 0; s < ARM_SECTORS; s++) {
         const ang = ARM_ANGLES[s];
-        const r = Math.min(isMan ? 0.072 : 0.058, ar.radii[s]) + sleeveEase + flare;
+        const r = Math.min(isMan ? 0.074 : 0.06, ar.radii[s]) + sleeveEase + flare + elbowEase;
         const px =
           ar.center.x +
           ar.uAxis.x * Math.cos(ang) * r +

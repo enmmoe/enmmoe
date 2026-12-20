@@ -293,29 +293,43 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
       ? Sun
       : Moon;
 
+  const isWorld3DCustomize = activeTab === 'customize';
+
   return (
     <div
       id="webtoon-life-game-modal"
-      className="fixed inset-0 z-[70] bg-[#FFFDFB] dark:bg-[#121216] text-[#2F242D] dark:text-white flex flex-col overflow-hidden select-none"
+      className={`fixed inset-0 z-[70] ${
+        isWorld3DCustomize
+          ? 'bg-[#DCE8F5] dark:bg-[#0B0F1A] text-black dark:text-white'
+          : 'bg-[#FFFDFB] dark:bg-[#121216] text-[#2F242D] dark:text-white'
+      } flex flex-col overflow-hidden select-none`}
     >
-      {/* Top Game HUD */}
-      <header className="shrink-0 pt-safe bg-white/95 dark:bg-[#16151D]/95 border-b border-black/8 dark:border-white/10 px-4 py-1.5 flex items-center justify-between gap-2">
-        <BackButton id="game-modal-back-btn" onClick={onClose} />
-
-        {/* Day & Time Status */}
-        <div className="inline-flex items-center gap-1.5 text-[12px] font-bold">
-          <TimeIcon className="w-3.5 h-3.5 text-[#F0688E]" />
-          <span>Day {saveState.day}</span>
-          <span className="text-[#8A7D85]">·</span>
-          <span>{formatTimeLabel(saveState.timeOfDay)}</span>
+      {/* Top Game HUD (omitted on full-bleed 3D World Avatar tab) */}
+      {isWorld3DCustomize ? (
+        <div className="pointer-events-none fixed top-0 left-0 right-0 z-30 pt-safe px-4 py-1 flex items-center justify-start">
+          <div className="pointer-events-auto">
+            <BackButton tone="overlay" id="game-modal-back-btn" onClick={onClose} />
+          </div>
         </div>
+      ) : (
+        <header className="shrink-0 pt-safe bg-white/95 dark:bg-[#16151D]/95 border-b border-black/8 dark:border-white/10 px-4 py-1.5 flex items-center justify-between gap-2">
+          <BackButton id="game-modal-back-btn" onClick={onClose} />
 
-        {/* KRW Currency Wallet */}
-        <div className="px-3 py-1.5 rounded-full bg-[#FFF4F8] dark:bg-[#262030] border border-[#F39CB2]/50 inline-flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
-          <Wallet className="w-3.5 h-3.5 text-[#F0688E]" />
-          <span>₩{saveState.money.toLocaleString()}</span>
-        </div>
-      </header>
+          {/* Day & Time Status */}
+          <div className="inline-flex items-center gap-1.5 text-[12px] font-bold">
+            <TimeIcon className="w-3.5 h-3.5 text-[#F0688E]" />
+            <span>Day {saveState.day}</span>
+            <span className="text-[#8A7D85]">·</span>
+            <span>{formatTimeLabel(saveState.timeOfDay)}</span>
+          </div>
+
+          {/* KRW Currency Wallet */}
+          <div className="px-3 py-1.5 rounded-full bg-[#FFF4F8] dark:bg-[#262030] border border-[#F39CB2]/50 inline-flex items-center gap-1.5 text-[13px] font-bold tabular-nums">
+            <Wallet className="w-3.5 h-3.5 text-[#F0688E]" />
+            <span>₩{saveState.money.toLocaleString()}</span>
+          </div>
+        </header>
+      )}
 
       {/* Active Viewport Screen */}
       <main className="flex-1 min-h-0 relative overflow-hidden">
