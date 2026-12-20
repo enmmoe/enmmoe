@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import {
   Bookmark,
-  Camera,
   ExternalLink,
   Gamepad2,
   Heart,
@@ -9,15 +8,9 @@ import {
   MessageCircle,
   Plus,
   Repeat2,
-  Share2,
-  Sliders,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { ReactionType, SocialPost, Story, User } from '../types';
-import { getAssetFromCache } from '../game/assetCache';
-import { LOCATION_META, loadGameSaveSync } from '../game/saveSystem';
-import { GameSaveState } from '../game/types';
 import { ALL_WEBTOONS } from '../data/webtoonData';
 import { useLanguage } from '../utils/i18n';
 import { triggerHaptic } from '../utils/telegram';
@@ -88,18 +81,10 @@ export const PulseView: React.FC<PulseViewProps> = ({
   // X-style inline post composer state
   const [composerText, setComposerText] = useState('');
   const [composerMediaUrl, setComposerMediaUrl] = useState('');
-  const [showMediaTray, setShowMediaTray] = useState<'none' | 'artwork' | 'studio'>('none');
+  const [showMediaTray, setShowMediaTray] = useState<'none' | 'artwork'>('none');
 
-  // 2D Webtoon Game modal state
-  const [studioOpen, setStudioOpen] = useState(false);
-  const [studioInitialMode, setStudioInitialMode] = useState<'creator' | 'explore' | 'studio'>('explore');
-
-  const [gameSave, setGameSave] = useState<GameSaveState>(
-    () => loadGameSaveSync(currentUser.name).state
-  );
-  const [recentPhotos, setRecentPhotos] = useState<
-    Array<{ id: string; title: string; locationName: string; imageDataUrl: string }>
-  >([]);
+  // Dedicated Game modal state
+  const [gameOpen, setGameOpen] = useState(false);
   const [heartPopPostId, setHeartPopPostId] = useState<string | null>(null);
   const lastPostTapRef = useRef<{ postId: string; ts: number; x: number; y: number } | null>(null);
   const heartPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -133,49 +118,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
     }
   };
 
-  const refreshStudioData = () => {
-    const loaded = loadGameSaveSync(currentUser.name).state;
-    setGameSave(loaded);
-    const items = loaded.studioGallery.slice(0, 12);
-    Promise.all(
-      items.map(async (item) => {
-        const rec = await getAssetFromCache(item.assetId);
-        return {
-          id: item.id,
-          title: item.title,
-          locationName: LOCATION_META[item.backgroundId]?.name || 'Seoul',
-          imageDataUrl: rec?.dataUrl || '',
-        };
-      })
-    ).then((rows) => {
-      setRecentPhotos(rows.filter((r) => Boolean(r.imageDataUrl)));
-    });
-  };
-
-  useEffect(() => {
-    refreshStudioData();
-  }, [currentUser.avatar, posts.length]);
-
-  const handleLaunchStudio = (mode: 'creator' | 'explore' | 'studio') => {
-    setStudioInitialMode(mode);
-    setStudioOpen(true);
-  };
-
-  const handleEquipPhotoAsAvatar = (photo: { imageDataUrl: string }) => {
-    onUpdateUser({ avatar: photo.imageDataUrl });
-    showToast('Profile picture updated from Studio', { type: 'success' });
-  };
-
-  const handleShareStudioPhoto = (photo: { title: string; locationName: string; imageDataUrl: string }) => {
-    if (!onPublishPost) return;
-    onPublishPost({
-      content: `${photo.title} in ${photo.locationName}`,
-      mediaType: 'photo',
-      mediaUrls: [photo.imageDataUrl],
-      location: photo.locationName,
-      tags: ['enmmoe', 'webtoonlife', 'seoul'],
-    });
-    showToast('Shared game photo to enmmoe+', { type: 'success' });
+  const handleOpenGame = () => {
+    setGameOpen(true);
   };
 
   const handlePublishInlinePost = (e: React.FormEvent) => {
@@ -232,9 +176,9 @@ export const PulseView: React.FC<PulseViewProps> = ({
             <button
               id="enmmoe-plus-game-btn"
               type="button"
-              onClick={() => handleLaunchStudio('explore')}
-              aria-label="Open 3D World & Game"
-              title="Seoul 3D World & Game"
+              onClick={handleOpenGame}
+              aria-label="Open Game"
+              title="Webtoon Life Game"
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
               <Gamepad2 className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
@@ -340,53 +284,6 @@ export const PulseView: React.FC<PulseViewProps> = ({
                 </div>
               )}
 
-              {showMediaTray === 'studio' && (
-                <div className="py-2">
-                  {recentPhotos.length === 0 ? (
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-[13px] text-[#8E8E93]">
-                        No game captures saved yet.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleLaunchStudio('studio')}
-                        className="text-[13px] font-semibold text-[#0A84FF] cursor-pointer"
-                      >
-                        Open Photo Studio
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
-                      className="flex items-center gap-2 overflow-x-auto no-scrollbar"
-                    >
-                      {recentPhotos.map((photo) => (
-                        <button
-                          key={photo.id}
-                          type="button"
-                          onClick={() => {
-                            setComposerMediaUrl(photo.imageDataUrl);
-                            if (!composerText.trim()) {
-                              setComposerText(`${photo.title} in ${photo.locationName}`);
-                            }
-                            setShowMediaTray('none');
-                          }}
-                          className="w-14 h-14 rounded-xl overflow-hidden shrink-0 cursor-pointer ios-press"
-                        >
-                          <img
-                            src={photo.imageDataUrl}
-                            alt={photo.title}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-full h-full object-cover"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
               <div className="flex items-center justify-between pt-2">
                 <div className="flex items-center gap-1 -ml-2">
                   <button
@@ -402,22 +299,6 @@ export const PulseView: React.FC<PulseViewProps> = ({
                     }`}
                   >
                     <ImageIcon className="w-[19px] h-[19px] stroke-[1.85]" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowMediaTray((prev) => (prev === 'studio' ? 'none' : 'studio'))
-                    }
-                    aria-label="Attach game capture"
-                    title="Attach 3D Game Photo"
-                    className={`min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
-                      showMediaTray === 'studio'
-                        ? 'text-[#0A84FF]'
-                        : 'text-[#8E8E93] hover:text-[#0A84FF]'
-                    }`}
-                  >
-                    <Camera className="w-[19px] h-[19px] stroke-[1.85]" />
                   </button>
 
                   {onOpenCreate && (
@@ -447,100 +328,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
           </div>
         </form>
 
-        {/* 3. Shared Photos / Game Captures & Pulse Quick Launch */}
-        <section
-          aria-label="Game & Shared Studio Media"
-          className="px-4 py-3.5 border-b border-black/[0.06] dark:border-white/[0.08] space-y-3"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <button
-              id="pulse-enter-world-btn"
-              type="button"
-              onClick={() => handleLaunchStudio('explore')}
-              className="inline-flex items-center gap-2 text-[15px] font-semibold text-black dark:text-white cursor-pointer ios-press"
-            >
-              <Gamepad2 className="w-[18px] h-[18px] text-[#0A84FF] stroke-[1.9]" />
-              <span>Seoul Webtoon Life</span>
-              <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
-                · ₩{gameSave.money.toLocaleString()}
-              </span>
-            </button>
-
-            <div className="flex items-center gap-4 text-[14px] font-medium">
-              <button
-                id="pulse-open-creator-btn"
-                type="button"
-                onClick={() => handleLaunchStudio('creator')}
-                className="min-h-[40px] px-1 inline-flex items-center gap-1 text-[#0A84FF] cursor-pointer ios-press"
-              >
-                <Sliders className="w-3.5 h-3.5" />
-                <span>Character</span>
-              </button>
-              <button
-                id="pulse-open-studio-btn"
-                type="button"
-                onClick={() => handleLaunchStudio('studio')}
-                className="min-h-[40px] px-1 inline-flex items-center gap-1 text-[#0A84FF] cursor-pointer ios-press"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                <span>Studio</span>
-              </button>
-            </div>
-          </div>
-
-          {recentPhotos.length > 0 && (
-            <div
-              style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
-              className="flex items-start gap-3 overflow-x-auto no-scrollbar pt-0.5"
-            >
-              {recentPhotos.map((photo) => {
-                const isSelected = currentUser.avatar === photo.imageDataUrl;
-                return (
-                  <div
-                    key={photo.id}
-                    className="w-[116px] shrink-0 flex flex-col gap-1.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleEquipPhotoAsAvatar(photo)}
-                      className="relative w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E] cursor-pointer ios-press"
-                    >
-                      <img
-                        src={photo.imageDataUrl}
-                        alt={photo.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover"
-                      />
-                      {isSelected && (
-                        <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-[#0A84FF] text-white flex items-center justify-center shadow-sm">
-                          <UserCheck className="w-3.5 h-3.5" />
-                        </span>
-                      )}
-                    </button>
-
-                    <div className="flex items-center justify-between px-0.5">
-                      <span className="text-[12px] text-[#8E8E93] truncate">
-                        {photo.locationName}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleShareStudioPhoto(photo)}
-                        aria-label="Share game photo to enmmoe+"
-                        className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0A84FF] shrink-0 cursor-pointer"
-                      >
-                        <Share2 className="w-3 h-3" />
-                        <span>Share</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* 4 & 5. Unified Clean Vertical Feed with X/TikTok-style For You / Following Switcher */}
+        {/* 3. Unified Clean Vertical Feed with X/TikTok-style For You / Following Switcher */}
         <div
           role="tablist"
           aria-label="Feed view"
@@ -820,32 +608,28 @@ export const PulseView: React.FC<PulseViewProps> = ({
         </section>
       </div>
 
-      {/* Lazy-Loaded 2D Korean Webtoon Life Sim Game */}
-      {studioOpen && (
+      {/* Dedicated Webtoon Life Game Section */}
+      {gameOpen && (
         <Suspense
           fallback={
             <div className="fixed inset-0 z-[70] bg-white dark:bg-black flex items-center justify-center">
-              <EnmmoeInlineLoader label="Opening world..." />
+              <EnmmoeInlineLoader label="Opening game..." />
             </div>
           }
         >
           <WebtoonGameModal
-            isOpen={studioOpen}
-            initialMode={studioInitialMode}
+            isOpen={gameOpen}
+            initialMode="explore"
             playerDefaultName={currentUser.name}
-            onClose={() => {
-              setStudioOpen(false);
-              refreshStudioData();
-            }}
+            onClose={() => setGameOpen(false)}
             onSelectAvatar={(avatarUrl) => {
               onUpdateUser({ avatar: avatarUrl });
-              refreshStudioData();
             }}
             onPublishStory={
               onPublishStory
                 ? (storyData) => {
                     onPublishStory(storyData);
-                    setStudioOpen(false);
+                    setGameOpen(false);
                   }
                 : undefined
             }
@@ -853,7 +637,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
               onPublishPost
                 ? (postData) => {
                     onPublishPost(postData);
-                    setStudioOpen(false);
+                    setGameOpen(false);
                   }
                 : undefined
             }

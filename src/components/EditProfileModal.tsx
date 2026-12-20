@@ -127,7 +127,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                       {selectedAvatarOption
                         ? selectedAvatarOption.label
                         : isCustomStudioAvatar
-                        ? 'Pulse 3D Avatar'
+                        ? 'Custom Photo'
                         : 'Choose an icon below'}
                     </p>
                   </div>

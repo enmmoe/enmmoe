@@ -4,7 +4,6 @@ import {
   BellOff,
   Bookmark,
   BookOpen,
-  Box,
   CheckCircle2,
   ChevronRight,
   Eye,
@@ -27,7 +26,6 @@ import {
 } from 'lucide-react';
 import { BackButton } from './BackButton';
 import { EnmmoeLogo } from './EnmmoeLogo';
-const CharacterStudioModal = React.lazy(() => import('../character3d/CharacterStudioModal'));
 import { useBackLayer } from '../navigation/NavigationContext';
 import { LanguageScreen } from './LanguageScreen';
 import { ProfilePrivacyModal } from './ProfilePrivacyModal';
@@ -85,8 +83,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [activeSubScreen, setActiveSubScreen] = useState<'language' | null>(null);
   useBackLayer(activeSubScreen === 'language', () => setActiveSubScreen(null), 'settings-language');
-  const [show3DStudio, setShow3DStudio] = useState(false);
-  useBackLayer(show3DStudio, () => setShow3DStudio(false), 'settings-3d-studio');
   const [activeSubModal, setActiveSubModal] = useState<
     | null
     | 'blocked'
@@ -606,25 +602,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <span className="text-[15px] text-[#8E8E93] capitalize">
                   {readerPrefs.bgMode === 'theme' ? 'Auto' : readerPrefs.bgMode}
                 </span>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
-              </div>
-            </button>
-
-            <button
-              id="settings-item-3d-studio"
-              data-testid="open-3d-studio-btn"
-              type="button"
-              onClick={() => setShow3DStudio(true)}
-              className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#0A84FF]/12 dark:bg-[#0A84FF]/18 text-[#0A84FF] flex items-center justify-center shrink-0">
-                  <Box className="w-[17px] h-[17px] stroke-[1.9]" />
-                </div>
-                <span className="text-[17px]">3D Character Studio</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[15px] text-[#8E8E93]">Preview</span>
                 <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
               </div>
             </button>
@@ -1462,18 +1439,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           }
         }}
       />
-
-      {show3DStudio && (
-        <React.Suspense fallback={null}>
-          <CharacterStudioModal
-            isOpen={show3DStudio}
-            onClose={() => setShow3DStudio(false)}
-            isDarkTheme={isDark}
-            onToggleTheme={() => onUpdateUser({ theme: isDark ? 'light' : 'dark' })}
-            reduceMotion={Boolean(quietPrefs.reduceMotion)}
-          />
-        </React.Suspense>
-      )}
     </div>
   );
 };
