@@ -542,8 +542,8 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
             className="shrink-0 flex items-center select-none pointer-events-none"
           >
             <EnmmoeLogo
-              height={26}
-              className="h-[24px] sm:h-[27px] w-auto"
+              height={29}
+              className="h-[27px] sm:h-[30px] w-auto"
               ariaLabel="enmmoe"
             />
           </h1>

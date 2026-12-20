@@ -17,6 +17,7 @@ import {
 import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
 import { WebtoonReaderModal } from './WebtoonReaderModal';
 import { BackButton } from './BackButton';
+import { EnmmoeLogo } from './EnmmoeLogo';
 import { useBackLayer } from '../navigation/NavigationContext';
 import { safeStorage } from '../utils/storage';
 import { isWebtoonLiked, isWebtoonSubscribed } from '../utils/webtoonInteractions';
@@ -256,6 +257,25 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       id="ios-search-screen"
       className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-8 select-none"
     >
+      {/* Brand Header Bar (Root Search View — matches Messages / Home / enmmoe+ scale) */}
+      {!isInSearchSubpage && (
+        <div
+          id="search-top-bar"
+          className="px-4 pt-safe pt-2.5 pb-0.5 flex items-center justify-between gap-3 bg-white dark:bg-black"
+        >
+          <h1
+            aria-label="enmmoe"
+            className="shrink-0 min-h-[44px] flex items-center select-none pointer-events-none"
+          >
+            <EnmmoeLogo
+              height={29}
+              className="h-[27px] sm:h-[30px] w-auto"
+              ariaLabel="enmmoe"
+            />
+          </h1>
+        </div>
+      )}
+
       {/* Compact Sticky Top Navigation (keeps mobile sticky height <= 15%) */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
         {isInSearchSubpage && (
@@ -276,7 +296,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </div>
         )}
 
-        <div className={`px-4 ${isInSearchSubpage ? 'pt-0.5' : 'pt-1.5'} pb-2`}>
+        <div className={`px-4 ${isInSearchSubpage ? 'pt-0.5' : 'pt-0'} pb-2`}>
           <SearchBar
             ref={searchInputRef}
             value={searchQuery}
@@ -307,9 +327,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         {/* Scrollable Large Title & Category Control (iOS App Store / Books rhythm) */}
         <div className="space-y-3">
           {!isInSearchSubpage && !isSearchFocused && !searchQuery && (
-            <h1 className="text-[34px] font-bold tracking-tight leading-none text-black dark:text-white pt-1">
+            <h2 className="text-[34px] font-bold tracking-tight leading-none text-black dark:text-white pt-1">
               {t('search', 'Search')}
-            </h1>
+            </h2>
           )}
 
           {/* iOS Segmented Category Control */}
