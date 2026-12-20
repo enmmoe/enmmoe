@@ -67,14 +67,23 @@ export type StudioFrameId =
   | 'floral_diary'
   | 'minimal_white';
 
+export interface Outfit3DSelection {
+  presetId?: string;
+  topId: string;
+  bottomId: string;
+  shoesId: string;
+}
+
 export type CharacterAppearance = {
   presentation: GenderPresentation;
+  baseModel3D?: 'woman' | 'man';
   faceShape: FaceShape;
   hairStyle: HairStyleId;
   hairColor: string;
   skinTone: string;
   eyeColor: string;
   equippedOutfitId: string;
+  outfit3D?: Outfit3DSelection;
   accessory?: 'none' | 'glasses' | 'earrings' | 'beret' | 'headphones';
 };
 

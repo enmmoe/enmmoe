@@ -427,11 +427,12 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
         {activeTab === 'customize' && (
           <CharacterCustomizerView
             player={saveState.player}
-            ownedOutfitIds={saveState.ownedOutfitIds}
-            customOutfits={saveState.customOutfits}
-            onSavePlayer={(updated: PlayerCharacter) => {
+            timeOfDay={saveState.timeOfDay}
+            onSavePlayer={(updated: PlayerCharacter, silent = false) => {
               commitSave((prev) => ({ ...prev, player: updated }));
-              showToast('Character appearance & reference portrait saved!', { type: 'success' });
+              if (!silent) {
+                showToast('Character look saved!', { type: 'success' });
+              }
             }}
             onBackToCity={() => {
               commitSave((prev) => ({ ...prev, currentLocation: 'street' }));

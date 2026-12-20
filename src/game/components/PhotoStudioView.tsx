@@ -16,7 +16,7 @@ import {
 } from '../artworkGenerator';
 import { MAIN_CHARACTERS } from '../characterData';
 import { renderStudioCompositionToPng } from '../photoStudioExport';
-import { getAllCatalogOutfits, getOutfitById } from '../saveSystem';
+import { getAllCatalogOutfits, getOutfitById, resolvePlayer3DModelId } from '../saveSystem';
 import {
   ArtworkGenerationState,
   ExpressionId,
@@ -30,6 +30,10 @@ import {
   TimeOfDay,
 } from '../types';
 import { LocationIllustrationBackdrop, WebtoonPortrait } from '../webtoonArt';
+import {
+  GameCharacter3DStage,
+  GameCharacter3DStageHandle,
+} from './GameCharacter3DStage';
 
 const EXPRESSIONS: Array<{ id: ExpressionId; label: string }> = [
   { id: 'smiling', label: 'Smiling' },
@@ -105,6 +109,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
 
   const primarySvgRef = useRef<SVGSVGElement | null>(null);
   const partnerSvgRef = useRef<SVGSVGElement | null>(null);
+  const stage3DRef = useRef<GameCharacter3DStageHandle | null>(null);
 
   useEffect(() => {
     setOutfitId(player.equippedOutfitId);
@@ -153,6 +158,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
     try {
       const id = `studio_${Date.now()}`;
       const assetId = `photo:${id}`;
+      const snap3d = mode !== 'character' ? stage3DRef.current?.capturePngDataUrl() : null;
       const { pngDataUrl, compressedDataUrl } = await renderStudioCompositionToPng({
         assetId,
         mode,
@@ -161,6 +167,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
         frame,
         stickers: selectedStickers,
         caption,
+        primaryDataUrl: snap3d,
         primarySvg: primarySvgRef.current,
         partnerSvg: mode === 'couple' ? partnerSvgRef.current : null,
       });
@@ -276,20 +283,22 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
               </div>
             )}
 
-            {/* Character(s) Preview */}
+            {/* Character(s) Preview: Real 3D Official GLB Player + Partner Portrait */}
             {mode === 'couple' ? (
-              <div className="relative z-10 w-full flex items-end justify-center px-1">
-                <div className="w-[54%] aspect-[240/290] -mr-4">
-                  <WebtoonPortrait
-                    svgRef={primarySvgRef}
-                    appearance={player}
-                    outfit={chosenOutfit}
-                    expression={expression}
-                    pose={pose}
-                    className="w-full h-full"
+              <div className="relative z-10 w-full h-full flex items-end justify-center px-1">
+                <div className="w-[56%] h-[88%] -mr-3">
+                  <GameCharacter3DStage
+                    ref={stage3DRef}
+                    variant={resolvePlayer3DModelId(player)}
+                    mode="photo"
+                    outfit3D={player.outfit3D}
+                    studioPose={pose}
+                    timeOfDay={timeOfDay}
+                    accessory={player.accessory}
+                    allowOrbit
                   />
                 </div>
-                <div className="w-[54%] aspect-[240/290] -ml-4">
+                <div className="w-[52%] aspect-[240/290] -ml-4 pointer-events-none">
                   <WebtoonPortrait
                     svgRef={partnerSvgRef}
                     appearance={partner.appearance}
@@ -300,7 +309,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                   />
                 </div>
               </div>
-            ) : (
+            ) : mode === 'character' ? (
               <div className="relative z-10 w-[82%] aspect-[240/290]">
                 <WebtoonPortrait
                   svgRef={primarySvgRef}
@@ -309,6 +318,19 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                   expression={expression}
                   pose={pose}
                   className="w-full h-full"
+                />
+              </div>
+            ) : (
+              <div className="relative z-10 w-full h-[92%]">
+                <GameCharacter3DStage
+                  ref={stage3DRef}
+                  variant={resolvePlayer3DModelId(player)}
+                  mode="photo"
+                  outfit3D={player.outfit3D}
+                  studioPose={pose}
+                  timeOfDay={timeOfDay}
+                  accessory={player.accessory}
+                  allowOrbit
                 />
               </div>
             )}

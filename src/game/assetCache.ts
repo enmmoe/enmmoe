@@ -1,9 +1,10 @@
 import { AssetRecord, GameSaveState } from './types';
 
 const DB_NAME = 'enmmoe_webtoon_life_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_ASSETS = 'assets';
 const STORE_SAVES = 'saves';
+const STORE_GLB = 'glb_models';
 
 function openGameDatabase(): Promise<IDBDatabase | null> {
   if (typeof window === 'undefined' || !('indexedDB' in window)) {
@@ -20,11 +21,74 @@ function openGameDatabase(): Promise<IDBDatabase | null> {
         if (!db.objectStoreNames.contains(STORE_SAVES)) {
           db.createObjectStore(STORE_SAVES, { keyPath: 'slotId' });
         }
+        if (!db.objectStoreNames.contains(STORE_GLB)) {
+          db.createObjectStore(STORE_GLB, { keyPath: 'key' });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);
+    }
+  });
+}
+
+export interface CachedGlbRecord {
+  key: string;
+  url: string;
+  sizeBytes: number;
+  cachedAt: number;
+  buffer: ArrayBuffer;
+}
+
+export async function getGlbBufferFromCache(key: string): Promise<ArrayBuffer | null> {
+  const db = await openGameDatabase();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      if (!db.objectStoreNames.contains(STORE_GLB)) {
+        resolve(null);
+        return;
+      }
+      const tx = db.transaction(STORE_GLB, 'readonly');
+      const req = tx.objectStore(STORE_GLB).get(key);
+      req.onsuccess = () => {
+        const row = req.result as CachedGlbRecord | undefined;
+        resolve(row?.buffer instanceof ArrayBuffer ? row.buffer : null);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function saveGlbBufferToCache(
+  key: string,
+  url: string,
+  buffer: ArrayBuffer
+): Promise<boolean> {
+  const db = await openGameDatabase();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      if (!db.objectStoreNames.contains(STORE_GLB)) {
+        resolve(false);
+        return;
+      }
+      const tx = db.transaction(STORE_GLB, 'readwrite');
+      const row: CachedGlbRecord = {
+        key,
+        url,
+        sizeBytes: buffer.byteLength,
+        cachedAt: Date.now(),
+        buffer,
+      };
+      tx.objectStore(STORE_GLB).put(row);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
     }
   });
 }

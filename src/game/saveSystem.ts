@@ -1,6 +1,7 @@
 import { loadGameMirrorFromIDB, saveGameMirrorToIDB } from './assetCache';
 import { MAIN_CHARACTERS } from './characterData';
 import { BOUTIQUE_OUTFITS } from './wardrobeCatalog';
+import { getDefaultOutfit3D, normalizeOutfit3DForVariant } from '../character3d/clothingCatalog3D';
 import {
   GameSaveState,
   LocationId,
@@ -84,18 +85,29 @@ export const LOCATION_META: Record<
   },
 };
 
+export function resolvePlayer3DModelId(
+  appearance: Pick<PlayerCharacter, 'presentation' | 'baseModel3D'>
+): 'woman' | 'man' {
+  if (appearance.baseModel3D === 'man' || appearance.baseModel3D === 'woman') {
+    return appearance.baseModel3D;
+  }
+  return appearance.presentation === 'masculine' ? 'man' : 'woman';
+}
+
 export function createInitialPlayerCharacter(customName = 'Seo-yeon'): PlayerCharacter {
   const now = Date.now();
   return {
     id: 'player_main',
     name: customName,
     presentation: 'feminine',
+    baseModel3D: 'woman',
     faceShape: 'oval',
     hairStyle: 'silky_waves',
     hairColor: '#2B2228',
     skinTone: '#FCE3D4',
     eyeColor: '#4A3642',
     equippedOutfitId: 'casual_mint_cardigan',
+    outfit3D: getDefaultOutfit3D('woman'),
     accessory: 'none',
     masterReferenceAssetId: 'ref:player:player_main',
     createdAt: now,
@@ -169,11 +181,20 @@ function normalizeSaveState(raw: Partial<GameSaveState> | null | undefined): Gam
     }
   }
 
+  const resolvedVariant =
+    raw.player?.baseModel3D === 'man' || raw.player?.baseModel3D === 'woman'
+      ? raw.player.baseModel3D
+      : raw.player?.presentation === 'masculine'
+      ? 'man'
+      : 'woman';
+
   return {
     version: 1,
     player: {
       ...fresh.player,
       ...(raw.player || {}),
+      baseModel3D: resolvedVariant,
+      outfit3D: normalizeOutfit3DForVariant(raw.player?.outfit3D, resolvedVariant),
     },
     money: typeof raw.money === 'number' && Number.isFinite(raw.money) ? Math.max(0, raw.money) : STARTING_MONEY,
     day: typeof raw.day === 'number' && raw.day >= 1 ? raw.day : 1,

@@ -30,6 +30,15 @@ function svgNodeToImage(svg: SVGSVGElement): Promise<HTMLImageElement> {
   });
 }
 
+function loadDataUrlImage(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Snapshot image load failed'));
+    img.src = dataUrl;
+  });
+}
+
 function getBackgroundColors(location: LocationId, timeOfDay: TimeOfDay): [string, string, string] {
   const isEvening = timeOfDay === 'evening';
   switch (location) {
@@ -59,6 +68,7 @@ export async function renderStudioCompositionToPng(params: {
   frame: StudioFrameId;
   stickers: string[];
   caption: string;
+  primaryDataUrl?: string | null;
   primarySvg: SVGSVGElement | null;
   partnerSvg?: SVGSVGElement | null;
 }): Promise<{ pngDataUrl: string; compressedDataUrl: string }> {
@@ -70,6 +80,7 @@ export async function renderStudioCompositionToPng(params: {
     frame,
     stickers,
     caption,
+    primaryDataUrl,
     primarySvg,
     partnerSvg,
   } = params;
@@ -124,24 +135,42 @@ export async function renderStudioCompositionToPng(params: {
   ctx.arc(margin + innerW * 0.16, margin + innerH * 0.25, 48, 0, Math.PI * 2);
   ctx.fill();
 
-  // Render Characters
-  if (mode === 'couple' && primarySvg && partnerSvg) {
-    const [imgA, imgB] = await Promise.all([
-      svgNodeToImage(primarySvg),
-      svgNodeToImage(partnerSvg),
-    ]);
+  // Render Characters (Real 3D Snapshot or SVG Portrait)
+  const primaryImg = primaryDataUrl
+    ? await loadDataUrlImage(primaryDataUrl)
+    : primarySvg
+    ? await svgNodeToImage(primarySvg)
+    : null;
+
+  if (mode === 'couple' && primaryImg && partnerSvg) {
+    const imgB = await svgNodeToImage(partnerSvg);
     const charW = innerW * 0.58;
-    const charH = (charW * 290) / 240;
-    const charY = margin + innerH - charH + 14;
-    ctx.drawImage(imgA, margin + innerW * 0.02, charY, charW, charH);
-    ctx.drawImage(imgB, margin + innerW * 0.4, charY, charW, charH);
-  } else if (primarySvg) {
-    const img = await svgNodeToImage(primarySvg);
-    const charW = mode === 'outfit' ? innerW * 0.72 : innerW * 0.78;
-    const charH = (charW * 290) / 240;
-    const charX = margin + (innerW - charW) / 2;
-    const charY = margin + innerH - charH + 16;
-    ctx.drawImage(img, charX, charY, charW, charH);
+    const drawPrimaryH =
+      primaryImg.naturalWidth > 0
+        ? (charW * primaryImg.naturalHeight) / primaryImg.naturalWidth
+        : (charW * 290) / 240;
+    const drawPrimaryY = margin + innerH - Math.min(innerH * 0.96, drawPrimaryH) + 8;
+    ctx.drawImage(
+      primaryImg,
+      margin + innerW * 0.01,
+      drawPrimaryY,
+      charW,
+      Math.min(innerH * 0.96, drawPrimaryH)
+    );
+
+    const charBH = (charW * 290) / 240;
+    const charBY = margin + innerH - charBH + 14;
+    ctx.drawImage(imgB, margin + innerW * 0.4, charBY, charW, charBH);
+  } else if (primaryImg) {
+    const ratio =
+      primaryImg.naturalWidth > 0 && primaryImg.naturalHeight > 0
+        ? primaryImg.naturalWidth / primaryImg.naturalHeight
+        : 240 / 290;
+    const targetH = Math.min(innerH * 0.94, innerW / ratio);
+    const targetW = targetH * ratio;
+    const charX = margin + (innerW - targetW) / 2;
+    const charY = margin + innerH - targetH + 6;
+    ctx.drawImage(primaryImg, charX, charY, targetW, targetH);
   }
 
   // Stickers inside frame

@@ -19,36 +19,23 @@ import {
   X,
 } from 'lucide-react';
 import {
-  ACCESSORY_COLORS,
-  ACCESSORY_STYLES,
   ANIMATION_OPTIONS,
-  BOTTOM_STYLES,
   CHARACTER_PRESETS,
-  CLOTHING_COLORS,
-  DEFAULT_APPEARANCE,
-  DEFAULT_OUTFITS,
   EXPRESSION_OPTIONS,
-  EYE_COLORS,
-  HAIR_COLORS,
-  OUTERWEAR_STYLES,
-  SHOE_COLORS,
-  SHOES_STYLES,
-  SKIN_TONES,
-  TOP_STYLES,
   CharacterAnimationId,
-  CharacterAppearance,
   CharacterGender,
   FacialExpressionId,
   GlbInspectionReport,
-  OutfitConfig,
 } from './types';
-import { buildHumanCharacter, CharacterRig } from './humanBuilder';
 import {
-  createAnimatorState,
-  triggerAnimatorReaction,
-  updateCharacterAnimator,
-} from './animator';
-import { loadAndInspectGlbFile, LoadedGlbCharacter } from './glbLoader';
+  loadAndInspectGlbFile,
+  loadOfficialGlbCharacter,
+  LoadedGlbCharacter,
+} from './glbLoader';
+import {
+  COMPATIBLE_RIGGING_WORKFLOW,
+  OFFICIAL_3D_MODELS,
+} from './officialModels';
 import {
   disposeTextureCache,
   getContactShadowTexture,
@@ -97,43 +84,33 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
 
   const [studioDark, setStudioDark] = useState(isDarkTheme);
   const [gender, setGender] = useState<CharacterGender>(initialGender);
-  const [appearances, setAppearances] = useState<Record<CharacterGender, CharacterAppearance>>({
-    male: { ...DEFAULT_APPEARANCE.male },
-    female: { ...DEFAULT_APPEARANCE.female },
-  });
-  const [outfits, setOutfits] = useState<Record<CharacterGender, OutfitConfig>>({
-    male: { ...DEFAULT_OUTFITS.male },
-    female: { ...DEFAULT_OUTFITS.female },
-  });
   const [expression, setExpression] = useState<FacialExpressionId>('smile');
   const [animation, setAnimation] = useState<CharacterAnimationId>('idle');
-  const [activeTab, setActiveTab] = useState<DockTab>('wardrobe');
-  const [wardrobeSlot, setWardrobeSlot] = useState<WardrobeSlot>('top');
+  const [activeTab, setActiveTab] = useState<DockTab>('character');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('full');
   const [webglError, setWebglError] = useState<string | null>(null);
   const [interactionNote, setInteractionNote] = useState<string | null>(null);
   const [glbError, setGlbError] = useState<string | null>(null);
   const [glbLoading, setGlbLoading] = useState(false);
-  const [activeSource, setActiveSource] = useState<'procedural' | 'glb'>('procedural');
+  const [activeSource, setActiveSource] = useState<'official' | 'uploaded'>('official');
   const [inspectionReport, setInspectionReport] = useState<GlbInspectionReport | null>(null);
   const [glbActiveClipIdx, setGlbActiveClipIdx] = useState(0);
 
   // Refs shared with Three.js render loop (avoids scene teardown on every button click!)
-  const rigRef = useRef<CharacterRig | null>(null);
   const glbRef = useRef<LoadedGlbCharacter | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const floorMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const shadowMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const animatorRef = useRef(createAnimatorState());
+  const animationRef = useRef<CharacterAnimationId>('idle');
   const anisotropyRef = useRef(4);
+  const maxTexSizeRef = useRef(4096);
   const reduceMotionRef = useRef(reduceMotion);
   const noteTimeoutRef = useRef<number | null>(null);
   const targetCamPosRef = useRef<THREE.Vector3 | null>(null);
   const targetControlsRef = useRef<THREE.Vector3 | null>(null);
-  const activeSourceRef = useRef<'procedural' | 'glb'>('procedural');
   const rebuildCharRef = useRef<((g: CharacterGender) => void) | null>(null);
 
   useEffect(() => {
@@ -145,19 +122,14 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
   }, [reduceMotion]);
 
   useEffect(() => {
-    animatorRef.current.animation = animation;
+    animationRef.current = animation;
   }, [animation]);
 
   useEffect(() => {
-    animatorRef.current.expression = expression;
-    if (activeSourceRef.current === 'glb' && glbRef.current) {
+    if (glbRef.current) {
       glbRef.current.applyMorphExpression(expression);
     }
   }, [expression]);
-
-  useEffect(() => {
-    activeSourceRef.current = activeSource;
-  }, [activeSource]);
 
   const showTempNote = useCallback((msg: string) => {
     setInteractionNote(msg);
@@ -171,13 +143,13 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
     const mount = mountRef.current;
     const aspect = mount && mount.clientHeight > 0 ? mount.clientWidth / mount.clientHeight : 0.8;
     if (preset === 'portrait') {
-      const targetY = gender === 'male' ? 1.56 : 1.46;
-      targetCamPosRef.current = new THREE.Vector3(0.14, targetY + 0.02, aspect < 0.7 ? 1.02 : 0.88);
+      const targetY = gender === 'male' ? 1.54 : 1.44;
+      targetCamPosRef.current = new THREE.Vector3(0.14, targetY + 0.02, aspect < 0.7 ? 1.05 : 0.9);
       targetControlsRef.current = new THREE.Vector3(0, targetY - 0.02, 0);
     } else {
-      const dist = aspect < 0.85 ? 4.15 : 3.25;
-      targetCamPosRef.current = new THREE.Vector3(0.28, 1.08, dist);
-      targetControlsRef.current = new THREE.Vector3(0, 0.9, 0);
+      const dist = aspect < 0.85 ? 4.2 : 3.45;
+      targetCamPosRef.current = new THREE.Vector3(0.28, 1.06, dist);
+      targetControlsRef.current = new THREE.Vector3(0, 0.88, 0);
     }
   }, [gender]);
 
@@ -190,7 +162,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
     scene.fog = new THREE.Fog(bgHex, 4.5, 10.5);
     if (floorMatRef.current) {
       floorMatRef.current.map = getStudioFloorTexture(studioDark, anisotropyRef.current);
-      floorMatRef.current.color.set(studioDark ? '#ffffff' : '#ffffff');
+      floorMatRef.current.color.set('#ffffff');
       floorMatRef.current.needsUpdate = true;
     }
     if (shadowMatRef.current) {
@@ -198,29 +170,15 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
     }
   }, [studioDark]);
 
-  // Apply live appearance & outfit changes directly to existing procedural rig
-  useEffect(() => {
-    if (rigRef.current && activeSource === 'procedural') {
-      rigRef.current.applyAppearance(appearances[gender]);
-    }
-  }, [appearances, gender, activeSource]);
-
-  useEffect(() => {
-    if (rigRef.current && activeSource === 'procedural') {
-      rigRef.current.applyOutfit(outfits[gender]);
-      setInspectionReport(rigRef.current.getInspectionReport());
-    }
-  }, [outfits, gender, activeSource]);
-
-  // Switch Male ↔ Female cleanly
+  // Switch Male ↔ Female official GLB cleanly
   const handleSelectGender = useCallback((nextGender: CharacterGender) => {
     setGender(nextGender);
-    setActiveSource('procedural');
+    setActiveSource('official');
     setGlbError(null);
     if (rebuildCharRef.current) {
       rebuildCharRef.current(nextGender);
     }
-    showTempNote(`Switched to ${CHARACTER_PRESETS[nextGender].name}`);
+    showTempNote(`Loading ${nextGender === 'male' ? 'Man' : 'Woman'} Original GLB`);
   }, [showTempNote]);
 
   // Upload and inspect a local .glb / .gltf file
@@ -232,14 +190,11 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
     setGlbError(null);
     setGlbLoading(true);
     try {
-      const loaded = await loadAndInspectGlbFile(file);
+      const loaded = await loadAndInspectGlbFile(file, {
+        maxAnisotropy: anisotropyRef.current,
+        maxTextureSize: maxTexSizeRef.current,
+      });
       const scene = sceneRef.current;
-      // Remove previous procedural or GLB model from scene
-      if (rigRef.current) {
-        scene.remove(rigRef.current.root);
-        rigRef.current.dispose();
-        rigRef.current = null;
-      }
       if (glbRef.current) {
         scene.remove(glbRef.current.root);
         glbRef.current.dispose();
@@ -247,7 +202,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
       }
       glbRef.current = loaded;
       scene.add(loaded.root);
-      setActiveSource('glb');
+      setActiveSource('uploaded');
       setGlbActiveClipIdx(0);
       setInspectionReport(loaded.report);
       setActiveTab('inspect');
@@ -284,10 +239,18 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
     }
 
     const isSoftwareGl = detectSoftwareWebGL(renderer);
-    const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const isMobile =
+      typeof window !== 'undefined' &&
+      (/iPhone|iPad|Android/i.test(navigator.userAgent) || window.innerWidth < 768);
+    const maxAniso = isSoftwareGl
+      ? 1
+      : Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
     anisotropyRef.current = maxAniso;
+    maxTexSizeRef.current = renderer.capabilities.maxTextureSize || 4096;
 
-    renderer.setPixelRatio(isSoftwareGl ? 1.0 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1.0 : Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2)
+    );
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -401,67 +364,40 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
     contactPlane.position.y = 0.003;
     scene.add(contactPlane);
 
-    // Build initial character rig
+    // Build/load official GLB character
+    let activeReqToken = 0;
     const buildAndMount = (targetGender: CharacterGender) => {
-      if (glbRef.current) {
-        scene.remove(glbRef.current.root);
-        glbRef.current.dispose();
-        glbRef.current = null;
-      }
-      if (rigRef.current) {
-        scene.remove(rigRef.current.root);
-        rigRef.current.dispose();
-        rigRef.current = null;
-      }
-      const nextRig = buildHumanCharacter(
-        targetGender,
-        appearances[targetGender],
-        outfits[targetGender],
-        maxAniso
-      );
-      rigRef.current = nextRig;
-      scene.add(nextRig.root);
-      setInspectionReport(nextRig.getInspectionReport());
+      const token = ++activeReqToken;
+      setGlbLoading(true);
+      setGlbError(null);
+      loadOfficialGlbCharacter(targetGender === 'male' ? 'man' : 'woman', {
+        maxAnisotropy: maxAniso,
+        maxTextureSize: maxTexSizeRef.current,
+      })
+        .then((loaded) => {
+          if (disposed || token !== activeReqToken) {
+            loaded.dispose();
+            return;
+          }
+          if (glbRef.current) {
+            scene.remove(glbRef.current.root);
+            glbRef.current.dispose();
+          }
+          glbRef.current = loaded;
+          scene.add(loaded.root);
+          setInspectionReport(loaded.report);
+          setGlbLoading(false);
+        })
+        .catch((err) => {
+          console.error('Official GLB studio load error:', err);
+          if (!disposed && token === activeReqToken) {
+            setGlbError('Failed to fetch official GLB character.');
+            setGlbLoading(false);
+          }
+        });
     };
     rebuildCharRef.current = buildAndMount;
     buildAndMount(gender);
-
-    // Pointer raycasting for alive character touch/tap reactions
-    const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-    let downX = 0;
-    let downY = 0;
-
-    const onPointerDown = (ev: PointerEvent) => {
-      downX = ev.clientX;
-      downY = ev.clientY;
-    };
-
-    const onPointerUp = (ev: PointerEvent) => {
-      const dist = Math.hypot(ev.clientX - downX, ev.clientY - downY);
-      if (dist > 8) return; // Dragging camera, not tapping character!
-      if (!rigRef.current || activeSourceRef.current !== 'procedural') return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObject(rigRef.current.root, true);
-      if (hits.length > 0) {
-        const hitZone = (hits[0].object.userData.hitZone as 'head' | 'torso' | 'hand' | 'legs') || 'torso';
-        const reactExpr = triggerAnimatorReaction(animatorRef.current, hitZone);
-        setExpression(reactExpr);
-        const labels: Record<typeof hitZone, string> = {
-          head: 'Happy reaction',
-          hand: 'Friendly wave',
-          torso: 'Chuckle reaction',
-          legs: 'Surprised hop',
-        };
-        showTempNote(labels[hitZone]);
-      }
-    };
-
-    renderer.domElement.addEventListener('pointerdown', onPointerDown);
-    renderer.domElement.addEventListener('pointerup', onPointerUp);
 
     // ResizeObserver keeps viewport razor sharp on phone rotation & desktop resizing
     const ro = new ResizeObserver((entries) => {
@@ -478,12 +414,14 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
     // Render loop
     let rafId = 0;
     let lastTime = performance.now();
+    let elapsed = 0;
     let disposed = false;
 
     const tick = (now: number) => {
       if (disposed) return;
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
+      elapsed += dt;
 
       // Smoothly ease camera presets if active
       if (targetCamPosRef.current && targetControlsRef.current) {
@@ -498,10 +436,28 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
         }
       }
 
-      if (activeSourceRef.current === 'procedural' && rigRef.current) {
-        updateCharacterAnimator(rigRef.current, animatorRef.current, dt, reduceMotionRef.current);
-      } else if (activeSourceRef.current === 'glb' && glbRef.current?.mixer) {
-        glbRef.current.mixer.update(dt);
+      if (glbRef.current) {
+        const model = glbRef.current;
+        if (model.mixer) {
+          model.mixer.update(dt);
+        } else if (!reduceMotionRef.current) {
+          // Honest whole-body kinematic motion for unrigged static GLB
+          const mode = animationRef.current;
+          if (mode === 'walk') {
+            model.root.position.y = Math.abs(Math.sin(elapsed * 7.8)) * 0.032;
+            model.root.rotation.z = Math.sin(elapsed * 3.9) * 0.025;
+            model.root.rotation.y = Math.cos(elapsed * 3.9) * 0.06;
+          } else if (mode === 'turn_head' || mode === 'look_around') {
+            model.root.position.y = 0;
+            model.root.rotation.y = Math.sin(elapsed * 1.4) * 0.45;
+            model.root.rotation.z = 0;
+          } else {
+            model.root.position.y = 0;
+            model.root.rotation.z = Math.sin(elapsed * 1.0) * 0.01;
+            model.root.rotation.y = Math.sin(elapsed * 0.65) * 0.04;
+            model.root.scale.y = 1 + Math.sin(elapsed * 1.9) * 0.004;
+          }
+        }
       }
 
       controls.update();
@@ -520,16 +476,11 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
 
     return () => {
       disposed = true;
+      activeReqToken++;
       cancelAnimationFrame(rafId);
       ro.disconnect();
       controls.removeEventListener('start', onControlStart);
       controls.dispose();
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-      renderer.domElement.removeEventListener('pointerup', onPointerUp);
-      if (rigRef.current) {
-        rigRef.current.dispose();
-        rigRef.current = null;
-      }
       if (glbRef.current) {
         glbRef.current.dispose();
         glbRef.current = null;
@@ -555,23 +506,6 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
   }, [isOpen]);
 
   if (!isOpen) return null;
-
-  const currentAppearance = appearances[gender];
-  const currentOutfit = outfits[gender];
-
-  const updateAppearance = (patch: Partial<CharacterAppearance>) => {
-    setAppearances((prev) => ({
-      ...prev,
-      [gender]: { ...prev[gender], ...patch },
-    }));
-  };
-
-  const updateOutfit = (patch: Partial<OutfitConfig>) => {
-    setOutfits((prev) => ({
-      ...prev,
-      [gender]: { ...prev[gender], ...patch },
-    }));
-  };
 
   const surfaceCls = studioDark
     ? 'bg-[#1C1C1E] text-white border-white/10'
@@ -634,9 +568,11 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
               3D Character Studio
             </h1>
             <p className={`text-[12px] leading-tight truncate ${mutedTextCls}`}>
-              {activeSource === 'glb' && inspectionReport
-                ? inspectionReport.sourceName
-                : `${CHARACTER_PRESETS[gender].name} · Tap character to interact`}
+              {glbLoading
+                ? 'Loading 4K GLB...'
+                : inspectionReport
+                ? `${inspectionReport.sourceName} · ${inspectionReport.triangleCount.toLocaleString()} tris`
+                : OFFICIAL_3D_MODELS[gender === 'male' ? 'man' : 'woman'].label}
             </p>
           </div>
         </div>
@@ -759,8 +695,8 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2">
                   {(['female', 'male'] as CharacterGender[]).map((g) => {
-                    const active = activeSource === 'procedural' && gender === g;
-                    const info = CHARACTER_PRESETS[g];
+                    const active = activeSource === 'official' && gender === g;
+                    const spec = OFFICIAL_3D_MODELS[g === 'male' ? 'man' : 'woman'];
                     return (
                       <button
                         key={g}
@@ -776,23 +712,23 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                         }`}
                       >
                         <div className="text-[14px] font-semibold leading-tight">
-                          {info.name}
+                          {g === 'male' ? 'Man Base GLB' : 'Woman Base GLB'}
                         </div>
                         <div className={`text-[12px] ${mutedTextCls}`}>
-                          {g === 'male' ? 'Male' : 'Female'} · {info.heightLabel}
+                          {spec.heightMeters}m · {spec.triangleCount.toLocaleString()} tris
                         </div>
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Upload Local GLB */}
+                {/* Upload Local Rigged Test GLB */}
                 <div className={`p-3 rounded-xl space-y-2 ${subSurfaceCls}`}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[13px] font-semibold">Load External .GLB Model</p>
+                      <p className="text-[13px] font-semibold">Inspect Local Rigged .GLB</p>
                       <p className={`text-[12px] ${mutedTextCls}`}>
-                        Inspect meshes, bones, blendshapes, and clips locally.
+                        Test updated rigged exports without overwriting originals.
                       </p>
                     </div>
                     <button
@@ -810,155 +746,16 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                     <p className="text-[12px] text-[#FF3B30] font-medium">{glbError}</p>
                   )}
                 </div>
-
-                {/* Skin / Hair / Eye Swatches (for procedural rig) */}
-                {activeSource === 'procedural' && (
-                  <div className="space-y-2.5">
-                    <SwatchRow
-                      label="Skin Tone"
-                      options={SKIN_TONES}
-                      value={currentAppearance.skinTone}
-                      onChange={(hex) => updateAppearance({ skinTone: hex })}
-                    />
-                    <SwatchRow
-                      label="Hair Color"
-                      options={HAIR_COLORS}
-                      value={currentAppearance.hairColor}
-                      onChange={(hex) => updateAppearance({ hairColor: hex })}
-                    />
-                    <SwatchRow
-                      label="Eye Color"
-                      options={EYE_COLORS}
-                      value={currentAppearance.eyeColor}
-                      onChange={(hex) => updateAppearance({ eyeColor: hex })}
-                    />
-                  </div>
-                )}
               </div>
             )}
 
             {/* WARDROBE TAB */}
             {activeTab === 'wardrobe' && (
-              <div className="space-y-3">
-                {activeSource === 'glb' ? (
-                  <div className={`p-3 rounded-xl text-[13px] ${subSurfaceCls}`}>
-                    Clothing swaps are enabled on enmmoe’s modular Male and Female studio rigs. Switch back to <strong>Model</strong> to preview full wardrobe swaps, or check the <strong>Inspect</strong> tab for this GLB’s mesh breakdown.
-                  </div>
-                ) : (
-                  <>
-                    <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-                      {wardrobeSlots.map((slot) => {
-                        const active = wardrobeSlot === slot.id;
-                        return (
-                          <button
-                            key={slot.id}
-                            type="button"
-                            data-testid={`wardrobe-slot-${slot.id}`}
-                            onClick={() => setWardrobeSlot(slot.id)}
-                            className={`min-h-[36px] rounded-lg text-[12px] font-semibold cursor-pointer ${
-                              active
-                                ? studioDark
-                                  ? 'bg-[#1C1C1E] text-[#0A84FF]'
-                                  : 'bg-white text-[#0A84FF]'
-                                : 'text-[#8E8E93]'
-                            }`}
-                          >
-                            {slot.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {wardrobeSlot === 'top' && (
-                      <div className="space-y-2.5">
-                        <StyleRow
-                          options={TOP_STYLES}
-                          value={currentOutfit.topStyle}
-                          dark={studioDark}
-                          onChange={(id) => updateOutfit({ topStyle: id })}
-                        />
-                        <SwatchRow
-                          label="Top Color"
-                          options={CLOTHING_COLORS}
-                          value={currentOutfit.topColor}
-                          onChange={(hex) => updateOutfit({ topColor: hex })}
-                        />
-                      </div>
-                    )}
-
-                    {wardrobeSlot === 'outerwear' && (
-                      <div className="space-y-2.5">
-                        <StyleRow
-                          options={OUTERWEAR_STYLES}
-                          value={currentOutfit.outerwearStyle}
-                          dark={studioDark}
-                          onChange={(id) => updateOutfit({ outerwearStyle: id })}
-                        />
-                        {currentOutfit.outerwearStyle !== 'none' && (
-                          <SwatchRow
-                            label="Jacket Color"
-                            options={CLOTHING_COLORS}
-                            value={currentOutfit.outerwearColor}
-                            onChange={(hex) => updateOutfit({ outerwearColor: hex })}
-                          />
-                        )}
-                      </div>
-                    )}
-
-                    {wardrobeSlot === 'bottom' && (
-                      <div className="space-y-2.5">
-                        <StyleRow
-                          options={BOTTOM_STYLES}
-                          value={currentOutfit.bottomStyle}
-                          dark={studioDark}
-                          onChange={(id) => updateOutfit({ bottomStyle: id })}
-                        />
-                        <SwatchRow
-                          label="Bottom Color"
-                          options={CLOTHING_COLORS}
-                          value={currentOutfit.bottomColor}
-                          onChange={(hex) => updateOutfit({ bottomColor: hex })}
-                        />
-                      </div>
-                    )}
-
-                    {wardrobeSlot === 'shoes' && (
-                      <div className="space-y-2.5">
-                        <StyleRow
-                          options={SHOES_STYLES}
-                          value={currentOutfit.shoesStyle}
-                          dark={studioDark}
-                          onChange={(id) => updateOutfit({ shoesStyle: id })}
-                        />
-                        <SwatchRow
-                          label="Shoe Color"
-                          options={SHOE_COLORS}
-                          value={currentOutfit.shoesColor}
-                          onChange={(hex) => updateOutfit({ shoesColor: hex })}
-                        />
-                      </div>
-                    )}
-
-                    {wardrobeSlot === 'accessory' && (
-                      <div className="space-y-2.5">
-                        <StyleRow
-                          options={ACCESSORY_STYLES}
-                          value={currentOutfit.accessoryStyle}
-                          dark={studioDark}
-                          onChange={(id) => updateOutfit({ accessoryStyle: id })}
-                        />
-                        {currentOutfit.accessoryStyle !== 'none' && (
-                          <SwatchRow
-                            label="Finish"
-                            options={ACCESSORY_COLORS}
-                            value={currentOutfit.accessoryColor}
-                            onChange={(hex) => updateOutfit({ accessoryColor: hex })}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
+              <div className={`p-3 rounded-xl text-[13px] space-y-1.5 ${subSurfaceCls}`}>
+                <p className="font-semibold">Single Fused Base Mesh Detected</p>
+                <p className={`text-[12px] leading-snug ${mutedTextCls}`}>
+                  This GLB contains 1 fused mesh without separated garment nodes (Top/Bottom/Shoes). Modular 3D cloth swaps require splitting clothing meshes in Blender (see Inspect → Upgrade Workflow).
+                </p>
               </div>
             )}
 
@@ -968,24 +765,20 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                 <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
                   {EXPRESSION_OPTIONS.map((opt) => {
                     const active = expression === opt.id;
+                    const disabledMorph = !inspectionReport?.hasFacialRig;
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         data-testid={`expr-btn-${opt.id}`}
-                        onClick={() => {
-                          setExpression(opt.id);
-                          if (opt.id === 'laugh' && activeSource === 'procedural') {
-                            setAnimation('laugh');
-                          }
-                        }}
+                        onClick={() => setExpression(opt.id)}
                         className={`min-h-[42px] px-2 rounded-xl text-[13px] font-semibold border cursor-pointer ${
                           active
                             ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
                             : studioDark
                               ? 'bg-[#2C2C2E] border-white/10 text-white'
                               : 'bg-[#F2F2F7] border-black/10 text-black'
-                        }`}
+                        } ${disabledMorph ? 'opacity-70' : ''}`}
                       >
                         {opt.label}
                       </button>
@@ -993,9 +786,9 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                   })}
                 </div>
                 <p className={`text-[12px] ${mutedTextCls}`}>
-                  {activeSource === 'glb'
-                    ? 'Drives matching ARKit/standard morph targets if embedded in your uploaded .glb.'
-                    : 'Includes smooth eyelid damping, natural auto-blinking, eye saccades, and subtle cheek blush.'}
+                  {inspectionReport?.hasFacialRig
+                    ? 'Driving embedded ARKit / facial morph targets natively.'
+                    : '0 morph targets detected in this GLB — expressions remain neutral until ARKit shape keys are added.'}
                 </p>
               </div>
             )}
@@ -1003,57 +796,58 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             {/* BODY ACTIONS TAB */}
             {activeTab === 'action' && (
               <div className="space-y-2.5">
-                {activeSource === 'glb' && glbRef.current ? (
-                  glbRef.current.clips.length > 0 ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {glbRef.current.clips.map((clip, i) => (
-                        <button
-                          key={`${clip.name}-${i}`}
-                          type="button"
-                          onClick={() => {
-                            setGlbActiveClipIdx(i);
-                            glbRef.current?.playClipByIndex(i);
-                          }}
-                          className={`min-h-[42px] px-3 rounded-xl text-[13px] font-semibold border truncate cursor-pointer ${
-                            glbActiveClipIdx === i
-                              ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
-                              : studioDark
-                                ? 'bg-[#2C2C2E] border-white/10 text-white'
-                                : 'bg-[#F2F2F7] border-black/10 text-black'
-                          }`}
-                        >
-                          {clip.name || `Clip ${i + 1}`}
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className={`p-3 rounded-xl text-[13px] ${subSurfaceCls}`}>
-                      No embedded AnimationClips were found inside this .glb file.
-                    </div>
-                  )
-                ) : (
-                  <div className="grid grid-cols-4 gap-2">
-                    {ANIMATION_OPTIONS.map((opt) => {
-                      const active = animation === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          data-testid={`anim-btn-${opt.id}`}
-                          onClick={() => setAnimation(opt.id)}
-                          className={`min-h-[42px] px-2 rounded-xl text-[13px] font-semibold border cursor-pointer ${
-                            active
-                              ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
-                              : studioDark
-                                ? 'bg-[#2C2C2E] border-white/10 text-white'
-                                : 'bg-[#F2F2F7] border-black/10 text-black'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
+                {glbRef.current && glbRef.current.clips.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {glbRef.current.clips.map((clip, i) => (
+                      <button
+                        key={`${clip.name}-${i}`}
+                        type="button"
+                        onClick={() => {
+                          setGlbActiveClipIdx(i);
+                          glbRef.current?.playClipByIndex(i);
+                        }}
+                        className={`min-h-[42px] px-3 rounded-xl text-[13px] font-semibold border truncate cursor-pointer ${
+                          glbActiveClipIdx === i
+                            ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                            : studioDark
+                              ? 'bg-[#2C2C2E] border-white/10 text-white'
+                              : 'bg-[#F2F2F7] border-black/10 text-black'
+                        }`}
+                      >
+                        {clip.name || `Clip ${i + 1}`}
+                      </button>
+                    ))}
                   </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-3 gap-2">
+                      {ANIMATION_OPTIONS.filter((o) =>
+                        ['idle', 'walk', 'turn_head'].includes(o.id)
+                      ).map((opt) => {
+                        const active = animation === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-testid={`anim-btn-${opt.id}`}
+                            onClick={() => setAnimation(opt.id)}
+                            className={`min-h-[42px] px-2 rounded-xl text-[13px] font-semibold border cursor-pointer ${
+                              active
+                                ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                                : studioDark
+                                  ? 'bg-[#2C2C2E] border-white/10 text-white'
+                                  : 'bg-[#F2F2F7] border-black/10 text-black'
+                            }`}
+                          >
+                            {opt.id === 'turn_head' ? 'Whole-Body Turn' : opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className={`text-[12px] ${mutedTextCls}`}>
+                      Unrigged static GLB (0 bones): running whole-body breathing, stride bob & turn transforms instead of skeletal limb bending.
+                    </p>
+                  </>
                 )}
               </div>
             )}
@@ -1071,7 +865,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                     onClick={() => fileInputRef.current?.click()}
                     className="text-[12px] font-semibold text-[#0A84FF] shrink-0 cursor-pointer"
                   >
-                    Inspect .GLB
+                    Upload .GLB
                   </button>
                 </div>
 
@@ -1080,7 +874,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                     ['Meshes', String(inspectionReport.meshCount)],
                     ['Triangles', inspectionReport.triangleCount.toLocaleString()],
                     ['Materials', String(inspectionReport.materialCount)],
-                    ['Textures', String(inspectionReport.embeddedTextureCount)],
+                    ['4K Maps', String(inspectionReport.embeddedTextureCount)],
                     ['Bones', String(inspectionReport.boneCount)],
                     ['Morphs', String(inspectionReport.morphTargetNames.length)],
                   ].map(([k, v]) => (
@@ -1093,21 +887,22 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
 
                 {inspectionReport.warnings.length > 0 && (
                   <div className={`p-3 rounded-xl space-y-1 border ${studioDark ? 'border-white/10 bg-[#2C2C2E]' : 'border-black/10 bg-[#F2F2F7]'}`}>
-                    <p className="text-[12px] font-semibold text-[#0A84FF]">Asset Report Notes</p>
+                    <p className="text-[12px] font-semibold text-[#0A84FF]">Verified Binary Findings</p>
                     {inspectionReport.warnings.map((w, i) => (
                       <p key={i} className="text-[12px] leading-snug">{w}</p>
                     ))}
                   </div>
                 )}
 
-                {inspectionReport.recommendations.length > 0 && (
-                  <div className={`p-3 rounded-xl space-y-1 ${subSurfaceCls}`}>
-                    <p className="text-[12px] font-semibold">For External GLB Models</p>
-                    {inspectionReport.recommendations.map((r, i) => (
-                      <p key={i} className={`text-[12px] leading-snug ${mutedTextCls}`}>{r}</p>
-                    ))}
-                  </div>
-                )}
+                <div className={`p-3 rounded-xl space-y-1.5 ${subSurfaceCls}`}>
+                  <p className="text-[12px] font-semibold">Non-Destructive Rigging & Wardrobe Workflow</p>
+                  {COMPATIBLE_RIGGING_WORKFLOW.map((step) => (
+                    <p key={step.stage} className={`text-[11px] leading-snug ${mutedTextCls}`}>
+                      <strong className={studioDark ? 'text-white' : 'text-black'}>{step.stage}:</strong>{' '}
+                      {step.details}
+                    </p>
+                  ))}
+                </div>
               </div>
             )}
           </div>

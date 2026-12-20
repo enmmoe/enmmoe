@@ -1,528 +1,472 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Check, RefreshCw, Sparkles } from 'lucide-react';
-const CharacterStudioModal = React.lazy(() => import('../../character3d/CharacterStudioModal'));
+import { Check, Pencil, Sparkles, X } from 'lucide-react';
 import {
-  buildCharacterMasterPrompt,
-  cacheSvgElementAsAsset,
-  getPlayerRefAssetId,
-  requestArtworkGeneration,
-} from '../artworkGenerator';
-import { getAssetFromCache } from '../assetCache';
-import { getAllCatalogOutfits, getOutfitById } from '../saveSystem';
+  getBottomsForVariant,
+  getOutfitsForVariant,
+  getShoesForVariant,
+  getTopsForVariant,
+  normalizeOutfit3DForVariant,
+} from '../../character3d/clothingCatalog3D';
+import { OfficialModelVariant } from '../../character3d/officialModels';
+import { resolvePlayer3DModelId } from '../saveSystem';
+import { Outfit3DSelection, PlayerCharacter, TimeOfDay } from '../types';
 import {
-  ArtworkGenerationState,
-  FaceShape,
-  GenderPresentation,
-  HairStyleId,
-  OutfitItem,
-  PlayerCharacter,
-} from '../types';
-import { WebtoonPortrait } from '../webtoonArt';
+  GameCharacter3DStage,
+  GameCharacter3DStageHandle,
+} from './GameCharacter3DStage';
 
-const PRESENTATION_OPTIONS: Array<{ id: GenderPresentation; label: string }> = [
-  { id: 'feminine', label: 'Feminine' },
-  { id: 'masculine', label: 'Masculine' },
-  { id: 'neutral', label: 'Neutral' },
-];
+type WardrobeCategory = 'outfits' | 'tops' | 'bottoms' | 'shoes';
 
-const FACE_SHAPES: Array<{ id: FaceShape; label: string }> = [
-  { id: 'oval', label: 'Oval' },
-  { id: 'heart', label: 'Heart' },
-  { id: 'round', label: 'Soft Round' },
-  { id: 'sculpted', label: 'Sculpted' },
-  { id: 'defined', label: 'Defined' },
-];
-
-const HAIRSTYLES: Array<{ id: HairStyleId; label: string }> = [
-  { id: 'silky_waves', label: 'Silky Waves' },
-  { id: 'airy_bob', label: 'Airy Bob' },
-  { id: 'wispy_long', label: 'Long Wispy' },
-  { id: 'side_ponytail', label: 'Side Ponytail' },
-  { id: 'hime_cut', label: 'Hime Cut' },
-  { id: 'comma_hair', label: 'Comma Hair' },
-  { id: 'two_block', label: 'Two-Block' },
-  { id: 'wolf_layers', label: 'Wolf Layers' },
-  { id: 'soft_curls', label: 'Soft Curls' },
-  { id: 'sleek_part', label: 'Sleek Part' },
-];
-
-const HAIR_COLORS = [
-  { label: 'Espresso', value: '#2B2228' },
-  { label: 'Chestnut', value: '#5E3D31' },
-  { label: 'Honey', value: '#B8895C' },
-  { label: 'Wisteria', value: '#725C9C' },
-  { label: 'Sakura', value: '#D689A2' },
-  { label: 'Silver Mist', value: '#A5B2C6' },
-];
-
-const SKIN_TONES = [
-  { label: 'Porcelain', value: '#FFF0E6' },
-  { label: 'Peach', value: '#FCE3D4' },
-  { label: 'Warm Apricot', value: '#F5CFB9' },
-  { label: 'Honey', value: '#E4B597' },
-  { label: 'Caramel', value: '#C78E6B' },
-  { label: 'Deep Espresso', value: '#9C6B4E' },
-];
-
-const EYE_COLORS = [
-  { label: 'Ink Brown', value: '#4A3642' },
-  { label: 'Amber', value: '#8E6239' },
-  { label: 'Slate Blue', value: '#4D6D9A' },
-  { label: 'Violet', value: '#6E559E' },
-  { label: 'Sage Green', value: '#4E7D67' },
-];
-
-const ACCESSORIES: Array<{ id: PlayerCharacter['accessory']; label: string }> = [
+const ACCESSORIES: Array<{ id: NonNullable<PlayerCharacter['accessory']>; label: string }> = [
   { id: 'none', label: 'None' },
   { id: 'glasses', label: 'Glasses' },
-  { id: 'earrings', label: 'Earrings' },
-  { id: 'beret', label: 'Beret' },
   { id: 'headphones', label: 'Headphones' },
+  { id: 'beret', label: 'Beret' },
 ];
 
 export interface CharacterCustomizerViewProps {
   player: PlayerCharacter;
-  ownedOutfitIds: string[];
-  customOutfits: OutfitItem[];
-  onSavePlayer: (updated: PlayerCharacter) => void;
+  timeOfDay?: TimeOfDay;
+  onSavePlayer: (updated: PlayerCharacter, silent?: boolean) => void;
   onBackToCity?: () => void;
 }
 
 export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = ({
   player,
-  ownedOutfitIds,
-  customOutfits,
+  timeOfDay = 'afternoon',
   onSavePlayer,
   onBackToCity,
 }) => {
-  const [draft, setDraft] = useState<PlayerCharacter>(player);
-  const [activeTab, setActiveTab] = useState<'face' | 'hair' | 'palette' | 'outfit'>('face');
-  const [savedNotice, setSavedNotice] = useState(false);
-  const [geminiRefState, setGeminiRefState] = useState<ArtworkGenerationState>({ status: 'idle' });
-  const [show3DStudio, setShow3DStudio] = useState(false);
-  const portraitSvgRef = useRef<SVGSVGElement | null>(null);
+  const activeVariant: OfficialModelVariant = resolvePlayer3DModelId(player);
+  const currentOutfit3D = normalizeOutfit3DForVariant(player.outfit3D, activeVariant);
+
+  const [category, setCategory] = useState<WardrobeCategory>('outfits');
+  const [cameraPreset, setCameraPreset] = useState<'full' | 'portrait'>('full');
+  const [showAccessories, setShowAccessories] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [nameInput, setNameInput] = useState(player.name);
+
+  const stage3DRef = useRef<GameCharacter3DStageHandle | null>(null);
+  const lastOutfitByVariantRef = useRef<Partial<Record<OfficialModelVariant, Outfit3DSelection>>>({
+    [activeVariant]: currentOutfit3D,
+  });
 
   useEffect(() => {
-    setDraft(player);
-  }, [player]);
+    setNameInput(player.name);
+  }, [player.name]);
 
-  // Check if a Gemini reference image already exists in IndexedDB
-  useEffect(() => {
-    let active = true;
-    getAssetFromCache(`gemini:ref:${player.id}`).then((asset) => {
-      if (active && asset?.dataUrl) {
-        setGeminiRefState({
-          status: 'cached',
-          dataUrl: asset.dataUrl,
-          source: asset.source,
-          message: 'Saved Gemini reference loaded from IndexedDB.',
-        });
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [player.id]);
+  // Keep per-variant outfit memory updated
+  lastOutfitByVariantRef.current[activeVariant] = currentOutfit3D;
 
-  const allOutfits = getAllCatalogOutfits(customOutfits);
-  const ownedOutfits = allOutfits.filter((o) => ownedOutfitIds.includes(o.id));
-  const currentOutfit = getOutfitById(draft.equippedOutfitId, customOutfits);
+  const isDarkTheme =
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 
-  const handleSaveCharacter = async () => {
-    const updated: PlayerCharacter = {
-      ...draft,
-      name: draft.name.trim() || 'Seo-yeon',
-      masterReferenceAssetId: getPlayerRefAssetId(draft),
-      updatedAt: Date.now(),
-    };
-
-    if (portraitSvgRef.current) {
-      await cacheSvgElementAsAsset({
-        assetId: updated.masterReferenceAssetId!,
-        kind: 'character_reference',
-        characterId: updated.id,
-        svgElement: portraitSvgRef.current,
-      });
-    }
-
-    onSavePlayer(updated);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 1800);
+  const commitUpdate = (patch: Partial<PlayerCharacter>, silent = true) => {
+    onSavePlayer(
+      {
+        ...player,
+        ...patch,
+        updatedAt: Date.now(),
+      },
+      silent
+    );
   };
 
-  const handleRequestGeminiMaster = async (force = false) => {
-    const refId = getPlayerRefAssetId(draft);
-    if (portraitSvgRef.current) {
-      await cacheSvgElementAsAsset({
-        assetId: refId,
-        kind: 'character_reference',
-        characterId: draft.id,
-        svgElement: portraitSvgRef.current,
-      });
-    }
-
-    setGeminiRefState({ status: 'loading', message: 'Requesting master portrait...' });
-    const res = await requestArtworkGeneration({
-      assetId: `gemini:ref:${draft.id}`,
-      kind: 'character_reference',
-      characterId: draft.id,
-      prompt: buildCharacterMasterPrompt(draft.name || 'Seo-yeon', draft, currentOutfit),
-      aspectRatio: '3:4',
-      referenceAssetId: refId,
-      forceRegenerate: force,
-    });
-    setGeminiRefState(res);
+  const handleSelectVariant = (nextVariant: OfficialModelVariant) => {
+    if (nextVariant === activeVariant) return;
+    const remembered = lastOutfitByVariantRef.current[nextVariant];
+    const nextOutfit3D = normalizeOutfit3DForVariant(remembered, nextVariant);
+    commitUpdate(
+      {
+        baseModel3D: nextVariant,
+        presentation: nextVariant === 'man' ? 'masculine' : 'feminine',
+        outfit3D: nextOutfit3D,
+      },
+      true
+    );
   };
+
+  const handleUpdateOutfit3D = (next: Outfit3DSelection) => {
+    const normalized = normalizeOutfit3DForVariant(next, activeVariant);
+    lastOutfitByVariantRef.current[activeVariant] = normalized;
+    commitUpdate({ outfit3D: normalized }, true);
+  };
+
+  const handleSaveName = () => {
+    const trimmed = nameInput.trim();
+    if (trimmed && trimmed !== player.name) {
+      commitUpdate({ name: trimmed }, false);
+    } else {
+      setNameInput(player.name);
+    }
+    setIsEditingName(false);
+  };
+
+  const outfitsList = getOutfitsForVariant(activeVariant);
+  const topsList = getTopsForVariant(activeVariant);
+  const bottomsList = getBottomsForVariant(activeVariant);
+  const shoesList = getShoesForVariant(activeVariant);
 
   return (
-    <div className="flex flex-col h-full bg-[#FFFDFB] dark:bg-[#121216] text-[#2F242D] dark:text-white overflow-y-auto pb-20">
-      {/* Compact Header */}
-      <div className="px-4 pt-3 pb-2 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[20px] font-bold tracking-tight">Character Studio</h2>
-          <p className="text-[12px] text-[#8A7D85] dark:text-[#A89CA5]">
-            Master portrait saves directly to IndexedDB for scene consistency
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            data-testid="game-open-3d-studio-btn"
-            onClick={() => setShow3DStudio(true)}
-            className="min-h-[40px] px-3 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
+    <div
+      data-testid="character-customizer-root"
+      className="h-full w-full flex flex-col md:flex-row bg-[#F2F2F7] dark:bg-black text-black dark:text-white overflow-hidden select-none"
+    >
+      {/* HERO 3D CHARACTER STAGE */}
+      <div className="relative flex-1 min-h-[260px] flex flex-col bg-[#F2F2F7] dark:bg-[#0A0A0C]">
+        {/* Top Overlay Controls Bar */}
+        <div className="relative z-20 flex items-center justify-between gap-2 px-4 pt-3 pb-1">
+          {/* Native iOS Woman / Man Segmented Switch */}
+          <div
+            role="tablist"
+            aria-label="Character model"
+            className="inline-flex p-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.12] backdrop-blur-md"
           >
-            <Box className="w-4 h-4 text-[#0A84FF]" />
-            <span>3D View</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleSaveCharacter}
-            className="min-h-[40px] px-4 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
-          >
-            {savedNotice ? <Check className="w-4 h-4" /> : null}
-            <span>{savedNotice ? 'Saved' : 'Save Look'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Live Webtoon Portrait Preview Card */}
-      <div className="px-4 py-2 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-4 items-center">
-        <div className="mx-auto w-[184px] sm:w-[200px] aspect-[240/290] rounded-3xl overflow-hidden bg-[#FFF6FA] dark:bg-[#1D1B24] border border-black/10 dark:border-white/10 shadow-sm">
-          {geminiRefState.status === 'cached' && geminiRefState.dataUrl ? (
-            <img
-              src={geminiRefState.dataUrl}
-              alt={draft.name}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <WebtoonPortrait
-              svgRef={portraitSvgRef}
-              appearance={draft}
-              outfit={currentOutfit}
-              expression="smiling"
-              showBackdrop
-              className="w-full h-full"
-            />
-          )}
-        </div>
-
-        <div className="space-y-3">
-          {/* Name Input */}
-          <div>
-            <label className="block text-[12px] font-semibold text-[#8A7D85] mb-1">
-              Character Name
-            </label>
-            <input
-              type="text"
-              maxLength={24}
-              value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              placeholder="Enter character name"
-              className="w-full h-10 px-3.5 rounded-xl bg-[#F5F2F6] dark:bg-[#1E1C26] text-[15px] font-medium border border-black/8 dark:border-white/10"
-            />
-          </div>
-
-          {/* Honest Optional Gemini Master Portrait Box */}
-          <div className="p-3 rounded-2xl bg-[#F9F5FA] dark:bg-[#1A1822] border border-black/6 dark:border-white/10 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-semibold inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#F0688E]" />
-                Gemini Master Portrait (Optional)
-              </span>
-              {geminiRefState.status === 'loading' ? (
-                <span className="text-[11px] text-[#0A84FF] font-medium">Generating...</span>
-              ) : (
+            {(['woman', 'man'] as OfficialModelVariant[]).map((variantId) => {
+              const selected = activeVariant === variantId;
+              return (
                 <button
+                  key={variantId}
                   type="button"
-                  onClick={() => handleRequestGeminiMaster(geminiRefState.status === 'cached')}
-                  className="text-[12px] font-semibold text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>
-                    {geminiRefState.status === 'error' || geminiRefState.status === 'unavailable'
-                      ? 'Retry'
-                      : geminiRefState.status === 'cached'
-                      ? 'Regenerate'
-                      : 'Generate'}
-                  </span>
-                </button>
-              )}
-            </div>
-            <p className="text-[12px] leading-snug text-[#6F646B] dark:text-[#A89CA5]">
-              {geminiRefState.message ||
-                'Local 2D Korean webtoon reference portrait is active & cached. Connect a paid image key in Settings > Secrets if you want AI generation.'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Category Switcher Tabs */}
-      <div className="px-4 pt-3">
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F3EFF5] dark:bg-[#1E1C26]">
-          {[
-            { id: 'face', label: 'Face' },
-            { id: 'hair', label: 'Hair' },
-            { id: 'palette', label: 'Colors' },
-            { id: 'outfit', label: 'Outfits' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as typeof activeTab)}
-              className={`h-9 rounded-xl text-[13px] font-semibold cursor-pointer transition-colors ${
-                activeTab === tab.id
-                  ? 'bg-white dark:bg-[#2C2938] text-[#2F242D] dark:text-white shadow-sm'
-                  : 'text-[#8A7D85]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Option Pickers */}
-      <div className="px-4 py-4 space-y-5">
-        {activeTab === 'face' && (
-          <>
-            <div className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-[#8A7D85]">Gender Presentation</h3>
-              <div className="grid grid-cols-3 gap-2">
-                {PRESENTATION_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setDraft({ ...draft, presentation: opt.id })}
-                    className={`min-h-[44px] rounded-2xl text-[14px] font-medium border cursor-pointer ${
-                      draft.presentation === opt.id
-                        ? 'bg-[#FFF0F5] dark:bg-[#0A84FF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
-                        : 'bg-white dark:bg-[#1C1A24] border-black/8 dark:border-white/10'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-[#8A7D85]">Face Shape</h3>
-              <div className="grid grid-cols-3 gap-2">
-                {FACE_SHAPES.map((fs) => (
-                  <button
-                    key={fs.id}
-                    type="button"
-                    onClick={() => setDraft({ ...draft, faceShape: fs.id })}
-                    className={`min-h-[44px] rounded-2xl text-[13px] font-medium border cursor-pointer ${
-                      draft.faceShape === fs.id
-                        ? 'bg-[#FFF0F5] dark:bg-[#0A84FF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
-                        : 'bg-white dark:bg-[#1C1A24] border-black/8 dark:border-white/10'
-                    }`}
-                  >
-                    {fs.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-[#8A7D85]">Accessory</h3>
-              <div className="flex flex-wrap gap-2">
-                {ACCESSORIES.map((acc) => (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    onClick={() => setDraft({ ...draft, accessory: acc.id })}
-                    className={`px-3.5 min-h-[40px] rounded-2xl text-[13px] font-medium border cursor-pointer ${
-                      (draft.accessory || 'none') === acc.id
-                        ? 'bg-[#FFF0F5] dark:bg-[#0A84FF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
-                        : 'bg-white dark:bg-[#1C1A24] border-black/8 dark:border-white/10'
-                    }`}
-                  >
-                    {acc.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-
-        {activeTab === 'hair' && (
-          <div className="space-y-2">
-            <h3 className="text-[13px] font-semibold text-[#8A7D85]">Hairstyle</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {HAIRSTYLES.map((hs) => (
-                <button
-                  key={hs.id}
-                  type="button"
-                  onClick={() => setDraft({ ...draft, hairStyle: hs.id })}
-                  className={`min-h-[44px] px-3 rounded-2xl text-[14px] font-medium border text-left cursor-pointer ${
-                    draft.hairStyle === hs.id
-                      ? 'bg-[#FFF0F5] dark:bg-[#0A84FF]/20 border-[#F0688E] text-[#D84A76] dark:text-white'
-                      : 'bg-white dark:bg-[#1C1A24] border-black/8 dark:border-white/10'
+                  role="tab"
+                  aria-selected={selected}
+                  data-testid={`select-3d-model-${variantId}`}
+                  onClick={() => handleSelectVariant(variantId)}
+                  className={`min-h-[34px] px-4 rounded-full text-[13px] font-semibold tracking-[-0.01em] transition-all cursor-pointer ${
+                    selected
+                      ? 'bg-white dark:bg-[#2C2C2E] text-black dark:text-white shadow-sm'
+                      : 'text-[#6E6E73] dark:text-[#98989D]'
                   }`}
                 >
-                  {hs.label}
+                  {variantId === 'woman' ? 'Woman' : 'Man'}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
-        )}
 
-        {activeTab === 'palette' && (
-          <>
-            <div className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-[#8A7D85]">Hair Color</h3>
-              <div className="grid grid-cols-3 gap-2">
-                {HAIR_COLORS.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    onClick={() => setDraft({ ...draft, hairColor: c.value })}
-                    className={`min-h-[44px] px-3 rounded-2xl border flex items-center gap-2 text-[13px] font-medium cursor-pointer ${
-                      draft.hairColor === c.value
-                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
-                        : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1C1A24]'
-                    }`}
-                  >
-                    <span
-                      className="w-5 h-5 rounded-full border border-black/20 shrink-0"
-                      style={{ backgroundColor: c.value }}
-                    />
-                    <span className="truncate">{c.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-[#8A7D85]">Skin Tone</h3>
-              <div className="grid grid-cols-3 gap-2">
-                {SKIN_TONES.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    onClick={() => setDraft({ ...draft, skinTone: c.value })}
-                    className={`min-h-[44px] px-3 rounded-2xl border flex items-center gap-2 text-[13px] font-medium cursor-pointer ${
-                      draft.skinTone === c.value
-                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
-                        : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1C1A24]'
-                    }`}
-                  >
-                    <span
-                      className="w-5 h-5 rounded-full border border-black/20 shrink-0"
-                      style={{ backgroundColor: c.value }}
-                    />
-                    <span className="truncate">{c.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-[#8A7D85]">Eye Color</h3>
-              <div className="grid grid-cols-3 gap-2">
-                {EYE_COLORS.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    onClick={() => setDraft({ ...draft, eyeColor: c.value })}
-                    className={`min-h-[44px] px-3 rounded-2xl border flex items-center gap-2 text-[13px] font-medium cursor-pointer ${
-                      draft.eyeColor === c.value
-                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
-                        : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1C1A24]'
-                    }`}
-                  >
-                    <span
-                      className="w-5 h-5 rounded-full border border-black/20 shrink-0"
-                      style={{ backgroundColor: c.value }}
-                    />
-                    <span className="truncate">{c.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-
-        {activeTab === 'outfit' && (
-          <div className="space-y-2">
-            <h3 className="text-[13px] font-semibold text-[#8A7D85]">
-              Owned Wardrobe ({ownedOutfits.length})
-            </h3>
-            <div className="grid grid-cols-2 gap-2.5">
-              {ownedOutfits.map((outfit) => {
-                const isEquipped = draft.equippedOutfitId === outfit.id;
+          {/* Right Controls: Camera Framing + Headwear Toggle + Name */}
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex p-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.12] backdrop-blur-md">
+              {(['full', 'portrait'] as const).map((preset) => {
+                const active = cameraPreset === preset;
                 return (
                   <button
-                    key={outfit.id}
+                    key={preset}
                     type="button"
-                    onClick={() => setDraft({ ...draft, equippedOutfitId: outfit.id })}
-                    className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
-                      isEquipped
-                        ? 'border-[#0A84FF] bg-[#0A84FF]/10'
-                        : 'border-black/8 dark:border-white/10 bg-white dark:bg-[#1C1A24]'
+                    onClick={() => setCameraPreset(preset)}
+                    className={`min-h-[34px] px-3 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#0A84FF] text-white shadow-sm'
+                        : 'text-[#6E6E73] dark:text-[#98989D]'
                     }`}
                   >
-                    <div className="flex items-center gap-2 mb-1">
-                      <span
-                        className="w-4 h-4 rounded-full border border-black/15"
-                        style={{ backgroundColor: outfit.palette.primary }}
-                      />
-                      <span className="text-[13px] font-semibold truncate">{outfit.name}</span>
-                    </div>
-                    <p className="text-[11px] text-[#8A7D85] capitalize">{outfit.category}</p>
+                    {preset === 'full' ? 'Full' : 'Face'}
                   </button>
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAccessories((prev) => !prev)}
+              aria-label="Toggle accessories"
+              className={`min-h-[36px] min-w-[36px] px-2.5 rounded-full text-[12px] font-semibold inline-flex items-center justify-center gap-1 backdrop-blur-md transition-colors cursor-pointer ${
+                showAccessories || (player.accessory && player.accessory !== 'none')
+                  ? 'bg-[#0A84FF] text-white'
+                  : 'bg-black/[0.06] dark:bg-white/[0.12] text-black dark:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Optional Floating Accessory Strip */}
+        {showAccessories && (
+          <div className="relative z-20 mx-4 mt-1.5 p-1.5 rounded-2xl bg-white/90 dark:bg-[#1C1C1E]/90 backdrop-blur-md border border-black/8 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {ACCESSORIES.map((acc) => {
+              const selected = (player.accessory || 'none') === acc.id;
+              return (
+                <button
+                  key={acc.id}
+                  type="button"
+                  onClick={() => commitUpdate({ accessory: acc.id }, true)}
+                  className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                    selected
+                      ? 'bg-[#0A84FF] text-white'
+                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
+                  }`}
+                >
+                  {acc.label}
+                </button>
+              );
+            })}
           </div>
         )}
 
+        {/* Full-Bleed Live 3D Official GLB Viewport */}
+        <div className="relative flex-1 min-h-0 w-full">
+          <GameCharacter3DStage
+            ref={stage3DRef}
+            variant={activeVariant}
+            mode="customizer"
+            outfit3D={currentOutfit3D}
+            cameraPreset={cameraPreset}
+            timeOfDay={timeOfDay}
+            accessory={player.accessory}
+            isDarkTheme={isDarkTheme}
+            allowOrbit
+          />
+
+          {/* Compact Floating Name Pill (Bottom-Left of Stage) */}
+          <div className="absolute bottom-3 left-4 z-10">
+            {isEditingName ? (
+              <div className="flex items-center gap-1 bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-md rounded-full pl-3 pr-1.5 py-1 border border-[#0A84FF] shadow-sm">
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={nameInput}
+                  autoFocus
+                  onChange={(e) => setNameInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveName();
+                    if (e.key === 'Escape') {
+                      setNameInput(player.name);
+                      setIsEditingName(false);
+                    }
+                  }}
+                  aria-label="Character Name"
+                  className="w-28 bg-transparent text-[13px] font-semibold outline-none text-black dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveName}
+                  aria-label="Confirm name"
+                  className="w-7 h-7 rounded-full bg-[#0A84FF] text-white flex items-center justify-center cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameInput(player.name);
+                    setIsEditingName(false);
+                  }}
+                  aria-label="Cancel rename"
+                  className="w-7 h-7 rounded-full text-[#8E8E93] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsEditingName(true)}
+                className="min-h-[34px] px-3 rounded-full bg-white/88 dark:bg-[#1C1C1E]/88 backdrop-blur-md border border-black/8 dark:border-white/12 shadow-sm inline-flex items-center gap-1.5 text-[13px] font-semibold cursor-pointer"
+              >
+                <span className="max-w-[140px] truncate">{player.name}</span>
+                <Pencil className="w-3 h-3 text-[#8E8E93]" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* CLEAN APPLE-INSPIRED 3D WARDROBE TRAY */}
+      <aside className="shrink-0 md:w-[360px] lg:w-[400px] bg-white dark:bg-[#1C1C1E] border-t md:border-t-0 md:border-l border-black/8 dark:border-white/10 rounded-t-[24px] md:rounded-none px-4 pt-3 pb-3 md:p-5 flex flex-col gap-3 md:h-full md:overflow-y-auto">
+        {/* Category Switcher */}
+        <div
+          role="tablist"
+          aria-label="Clothing categories"
+          className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]"
+        >
+          {(
+            [
+              { id: 'outfits', label: 'Outfits' },
+              { id: 'tops', label: 'Tops' },
+              { id: 'bottoms', label: 'Bottoms' },
+              { id: 'shoes', label: 'Shoes' },
+            ] as Array<{ id: WardrobeCategory; label: string }>
+          ).map((tab) => {
+            const active = category === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`customizer-tab-${tab.id}`}
+                onClick={() => setCategory(tab.id)}
+                className={`h-9 rounded-[10px] text-[13px] font-semibold tracking-[-0.01em] transition-all cursor-pointer ${
+                  active
+                    ? 'bg-white dark:bg-[#3A3A3C] text-black dark:text-white shadow-sm'
+                    : 'text-[#8E8E93] dark:text-[#AEAEB2]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Item Picker */}
+        <div className="flex md:grid md:grid-cols-2 gap-2.5 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0">
+          {category === 'outfits' &&
+            outfitsList.map((preset) => {
+              const selected =
+                currentOutfit3D.topId === preset.topId &&
+                currentOutfit3D.bottomId === preset.bottomId &&
+                currentOutfit3D.shoesId === preset.shoesId;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`garment-card-${preset.id}`}
+                  onClick={() =>
+                    handleUpdateOutfit3D({
+                      presetId: preset.id,
+                      topId: preset.topId,
+                      bottomId: preset.bottomId,
+                      shoesId: preset.shoesId,
+                    })
+                  }
+                  className={`shrink-0 w-[148px] md:w-auto min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                    selected
+                      ? 'border-[#0A84FF] bg-[#0A84FF]/[0.08] dark:bg-[#0A84FF]/[0.18]'
+                      : 'border-transparent bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C]'
+                  }`}
+                >
+                  <span className="relative w-7 h-7 rounded-full shrink-0 overflow-hidden border border-black/15 dark:border-white/20">
+                    <span
+                      className="absolute inset-y-0 left-0 w-1/2"
+                      style={{ backgroundColor: preset.swatchPrimary }}
+                    />
+                    <span
+                      className="absolute inset-y-0 right-0 w-1/2"
+                      style={{ backgroundColor: preset.swatchSecondary }}
+                    />
+                  </span>
+                  <span className="text-[13px] font-semibold leading-tight line-clamp-2">
+                    {preset.name}
+                  </span>
+                </button>
+              );
+            })}
+
+          {category === 'tops' &&
+            topsList.map((item) => {
+              const selected = currentOutfit3D.topId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`garment-card-${item.id}`}
+                  onClick={() =>
+                    handleUpdateOutfit3D({
+                      ...currentOutfit3D,
+                      presetId: undefined,
+                      topId: item.id,
+                    })
+                  }
+                  className={`shrink-0 w-[132px] md:w-auto min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                    selected
+                      ? 'border-[#0A84FF] bg-[#0A84FF]/[0.08] dark:bg-[#0A84FF]/[0.18]'
+                      : 'border-transparent bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C]'
+                  }`}
+                >
+                  <span
+                    className="w-6 h-6 rounded-full shrink-0 border border-black/15 dark:border-white/20"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span className="text-[13px] font-semibold leading-tight line-clamp-2">
+                    {item.name}
+                  </span>
+                </button>
+              );
+            })}
+
+          {category === 'bottoms' &&
+            bottomsList.map((item) => {
+              const selected = currentOutfit3D.bottomId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`garment-card-${item.id}`}
+                  onClick={() =>
+                    handleUpdateOutfit3D({
+                      ...currentOutfit3D,
+                      presetId: undefined,
+                      bottomId: item.id,
+                    })
+                  }
+                  className={`shrink-0 w-[132px] md:w-auto min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                    selected
+                      ? 'border-[#0A84FF] bg-[#0A84FF]/[0.08] dark:bg-[#0A84FF]/[0.18]'
+                      : 'border-transparent bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C]'
+                  }`}
+                >
+                  <span
+                    className="w-6 h-6 rounded-full shrink-0 border border-black/15 dark:border-white/20"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span className="text-[13px] font-semibold leading-tight line-clamp-2">
+                    {item.name}
+                  </span>
+                </button>
+              );
+            })}
+
+          {category === 'shoes' &&
+            shoesList.map((item) => {
+              const selected = currentOutfit3D.shoesId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`garment-card-${item.id}`}
+                  onClick={() =>
+                    handleUpdateOutfit3D({
+                      ...currentOutfit3D,
+                      presetId: undefined,
+                      shoesId: item.id,
+                    })
+                  }
+                  className={`shrink-0 w-[132px] md:w-auto min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                    selected
+                      ? 'border-[#0A84FF] bg-[#0A84FF]/[0.08] dark:bg-[#0A84FF]/[0.18]'
+                      : 'border-transparent bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C]'
+                  }`}
+                >
+                  <span className="relative w-6 h-6 rounded-full shrink-0 overflow-hidden border border-black/15 dark:border-white/20">
+                    <span
+                      className="absolute inset-x-0 top-0 h-[62%]"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span
+                      className="absolute inset-x-0 bottom-0 h-[38%]"
+                      style={{ backgroundColor: item.soleColor }}
+                    />
+                  </span>
+                  <span className="text-[13px] font-semibold leading-tight line-clamp-2">
+                    {item.name}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+
+        {/* Clean Single Action Button */}
         {onBackToCity && (
           <button
             type="button"
-            onClick={async () => {
-              await handleSaveCharacter();
-              onBackToCity();
-            }}
-            className="w-full h-12 rounded-2xl bg-[#F4A6B8] text-[#2F242D] font-semibold text-[15px] cursor-pointer ios-press"
+            onClick={onBackToCity}
+            className="w-full h-11 rounded-2xl bg-[#0A84FF] text-white text-[15px] font-semibold tracking-[-0.01em] cursor-pointer active:opacity-90 transition-opacity md:mt-auto"
           >
-            Save & Step Out into Seoul
+            Done
           </button>
         )}
-      </div>
-
-      {show3DStudio && (
-        <React.Suspense fallback={null}>
-          <CharacterStudioModal
-            isOpen={show3DStudio}
-            onClose={() => setShow3DStudio(false)}
-            isDarkTheme={document.documentElement.classList.contains('dark')}
-            initialGender={draft.presentation === 'masculine' ? 'male' : 'female'}
-          />
-        </React.Suspense>
-      )}
+      </aside>
     </div>
   );
 };

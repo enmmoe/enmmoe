@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, DoorOpen, Heart, MessageCircle } from 'lucide-react';
 import { getCharactersAtLocation } from '../characterData';
-import { getOutfitById } from '../saveSystem';
+import { getOutfitById, resolvePlayer3DModelId } from '../saveSystem';
 import {
   LocationId,
   MainCharacterProfile,
@@ -15,6 +15,7 @@ import {
   STREET_ENTRANCES,
   WebtoonWalkingSprite,
 } from '../webtoonArt';
+import { GameCharacter3DStage } from './GameCharacter3DStage';
 
 export interface WorldWalkerViewProps {
   player: PlayerCharacter;
@@ -47,7 +48,7 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
   const posRef = useRef(playerX);
   posRef.current = playerX;
 
-  const playerOutfit = getOutfitById(player.equippedOutfitId, customOutfits);
+  const active3DVariant = resolvePlayer3DModelId(player);
 
   // Smooth rAF walk loop when Left / Right control is held
   useEffect(() => {
@@ -79,6 +80,47 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [isWalking, onMove]);
+
+  // Desktop keyboard arrow / WASD movement support
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        walkDirRef.current = 'left';
+        setIsWalking(true);
+        onMove(posRef.current, 'left');
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        walkDirRef.current = 'right';
+        setIsWalking(true);
+        onMove(posRef.current, 'right');
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'a' ||
+        e.key === 'A' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'd' ||
+        e.key === 'D'
+      ) {
+        walkDirRef.current = null;
+        setIsWalking(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [onMove]);
 
   const startWalk = (dir: 'left' | 'right') => {
     walkDirRef.current = dir;
@@ -113,7 +155,7 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-[#FFFDFB] dark:bg-[#121216] select-none overflow-hidden">
-      {/* Main 2D Side-Scrolling Street Canvas */}
+      {/* Main Street Stage with Real 3D GLB Player Character */}
       <div
         className="relative flex-1 min-h-[290px] w-full overflow-hidden touch-pan-y"
         onPointerDown={(e) => {
@@ -182,18 +224,26 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
           );
         })}
 
-        {/* Player Character Centered on Avenue Floor */}
+        {/* Real 3D Official GLB Player Character Centered on Avenue Floor */}
         <div
-          className="absolute bottom-[46px] left-1/2 -translate-x-1/2 z-20 pointer-events-none"
+          data-testid="world-walker-3d-player"
+          className="absolute bottom-[30px] left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center"
         >
-          <WebtoonWalkingSprite
-            appearance={player}
-            outfit={playerOutfit}
-            isWalking={isWalking}
-            facing={facing}
-            size={96}
-            label={player.name}
-          />
+          <div className="w-[172px] h-[220px] sm:w-[196px] sm:h-[250px]">
+            <GameCharacter3DStage
+              variant={active3DVariant}
+              mode="walker"
+              outfit3D={player.outfit3D}
+              facing={facing}
+              isWalking={isWalking}
+              timeOfDay={timeOfDay}
+              accessory={player.accessory}
+              allowOrbit={false}
+            />
+          </div>
+          <span className="-mt-3 px-2.5 py-0.5 rounded-full bg-white/92 dark:bg-[#1C1C1E]/92 text-[11px] font-bold text-[#2F242D] dark:text-white shadow-sm border border-black/8 dark:border-white/15">
+            {player.name}
+          </span>
         </div>
 
         {/* Floating Enter Location Banner when near a Shop / Station */}
