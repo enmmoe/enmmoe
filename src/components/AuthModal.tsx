@@ -16,6 +16,7 @@ import {
 import { User, Gender } from '../types';
 import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
 import { Avatar, BottomSheet, Button, TextField, useToast } from './ui';
+import { EnmmoeLogo } from './EnmmoeLogo';
 import { authApi } from '../utils/socialSync';
 
 interface AuthModalProps {
@@ -361,11 +362,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     >
       <div className="px-4 py-3 pb-6 space-y-4">
         {/* Welcome Header */}
-        <div className="text-center pt-1 pb-1">
-          <div className="enmmoe-wordmark text-[26px] text-black dark:text-white tracking-tight lowercase">
-            enmmoe
-          </div>
-          <p className="text-[14px] text-[#8E8E93] mt-1">
+        <div className="text-center pt-1 pb-1 flex flex-col items-center">
+          <EnmmoeLogo height={32} ariaLabel="enmmoe" />
+          <p className="text-[14px] text-[#8E8E93] mt-2">
             {authMode === 'signup'
               ? 'Read stories, follow creators, and stay connected.'
               : 'Welcome back. Sign in to continue reading.'}

@@ -1,68 +1,95 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { EnmmoeLogo } from './EnmmoeLogo';
 
 interface EnmmoeIntroProps {
   onFinished?: () => void;
+  isDark?: boolean;
+  reduceMotion?: boolean;
 }
 
-export const EnmmoeIntro: React.FC<EnmmoeIntroProps> = ({ onFinished }) => {
-  const prefersReducedMotion = useReducedMotion();
+export const EnmmoeIntro: React.FC<EnmmoeIntroProps> = ({
+  onFinished,
+  isDark = false,
+  reduceMotion: propReduceMotion = false,
+}) => {
+  const [systemReducedMotion, setSystemReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      document.documentElement.classList.contains('reduce-motion')
+    );
+  });
 
+  const reducedMotion = propReduceMotion || systemReducedMotion;
   const [visible, setVisible] = useState(true);
   const [fadingOut, setFadingOut] = useState(false);
 
   useEffect(() => {
-    const holdMs = prefersReducedMotion ? 260 : 820;
-    const unmountMs = prefersReducedMotion ? 460 : 1140;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => {
+      setSystemReducedMotion(
+        mq.matches || document.documentElement.classList.contains('reduce-motion')
+      );
+    };
+    mq.addEventListener('change', syncMotion);
+    return () => mq.removeEventListener('change', syncMotion);
+  }, []);
 
-    const fadeTimer = setTimeout(() => {
+  useEffect(() => {
+    const holdMs = reducedMotion ? 260 : 1520;
+    const unmountMs = reducedMotion ? 440 : 1860;
+
+    const fadeTimer = window.setTimeout(() => {
       setFadingOut(true);
     }, holdMs);
 
-    const doneTimer = setTimeout(() => {
+    const doneTimer = window.setTimeout(() => {
       setVisible(false);
       onFinished?.();
     }, unmountMs);
 
     return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(doneTimer);
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(doneTimer);
     };
-  }, [prefersReducedMotion, onFinished]);
+  }, [reducedMotion, onFinished]);
+
+  if (!visible) return null;
 
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          id="enmmoe-intro-overlay"
-          initial={{ opacity: 1 }}
-          animate={{ opacity: fadingOut ? 0 : 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.18 : 0.32, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-white dark:bg-black select-none pointer-events-none"
-          aria-hidden="true"
-        >
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-            animate={
-              fadingOut
-                ? prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, scale: 1.03 }
-                : { opacity: 1, scale: 1 }
-            }
-            transition={{
-              duration: prefersReducedMotion ? 0.16 : 0.42,
-              ease: [0.16, 1, 0.3, 1],
-            }}
-            className="flex items-center"
-          >
-            <span className="text-[36px] sm:text-[42px] font-bold tracking-[-0.045em] lowercase text-black dark:text-white leading-none">
-              enm<span className="text-[#0A84FF]">moe</span>
-            </span>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div
+      id="enmmoe-intro-overlay"
+      data-testid="enmmoe-intro-overlay"
+      data-theme-mode={isDark ? 'dark' : 'light'}
+      data-reduced-motion={reducedMotion ? 'true' : 'false'}
+      className={`fixed inset-0 z-[100] flex items-center justify-center select-none pointer-events-none ${
+        isDark ? 'bg-[#000000]' : 'bg-[#FFFFFF]'
+      }`}
+      style={{
+        opacity: fadingOut ? 0 : 1,
+        transition: reducedMotion
+          ? 'opacity 180ms ease-out'
+          : 'opacity 340ms cubic-bezier(0.16, 1, 0.3, 1)',
+      }}
+      aria-hidden="true"
+    >
+      <div
+        className="flex items-center justify-center px-6"
+        style={{
+          transform: fadingOut && !reducedMotion ? 'scale(1.02)' : 'scale(1)',
+          transition: reducedMotion
+            ? 'none'
+            : 'transform 340ms cubic-bezier(0.16, 1, 0.3, 1)',
+        }}
+      >
+        <EnmmoeLogo
+          theme={isDark ? 'dark' : 'light'}
+          animated={!reducedMotion}
+          height={54}
+          className="w-[172px] sm:w-[210px] h-auto"
+          decorative
+        />
+      </div>
+    </div>
   );
 };

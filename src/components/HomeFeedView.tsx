@@ -6,6 +6,7 @@ import {
   Star,
 } from 'lucide-react';
 import { Story, User } from '../types';
+import { EnmmoeLogo } from './EnmmoeLogo';
 import { StoryAuthorGroup } from '../utils/storyMedia';
 import {
   CONTINUE_READING_ITEMS,
@@ -529,32 +530,36 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
       id="enmmoe-home-view"
       className="w-full bg-white dark:bg-black text-black dark:text-white pb-10 select-none"
     >
-      {/* Minimal Borderless Header (Balanced Spacer — Centered enmmoe Wordmark — Heart) */}
+      {/* Minimal Borderless Header (Left enmmoe Logo — Right Activity Heart) */}
       <header
         id="home-top-bar"
         className="sticky top-0 z-30 bg-white dark:bg-black pt-safe"
       >
-        <div className="h-[48px] px-4 grid grid-cols-[1fr_auto_1fr] items-center">
-          <div className="justify-self-start w-11 h-11" aria-hidden="true" />
-
-          {/* Centered Modern Wordmark */}
+        <div className="h-[48px] px-4 flex items-center justify-between gap-3">
+          {/* Far Left: Official Logo */}
           <h1
             aria-label="enmmoe"
-            className="enmmoe-wordmark justify-self-center text-[25px] sm:text-[27px] font-bold leading-none lowercase text-[#000000] dark:text-[#FFFFFF] select-none pointer-events-none"
+            className="shrink-0 flex items-center select-none pointer-events-none"
           >
-            enmmoe
+            <EnmmoeLogo
+              height={26}
+              className="h-[24px] sm:h-[27px] w-auto"
+              ariaLabel="enmmoe"
+            />
           </h1>
 
           {/* Far Right: Clean Outline Heart */}
-          <button
-            id="home-activity-btn"
-            type="button"
-            onClick={onOpenNotifications}
-            aria-label={t('notifications_title', 'Activity & Notifications')}
-            className="justify-self-end min-w-[44px] min-h-[44px] -mr-2.5 flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
-          >
-            <Heart className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
-          </button>
+          <div className="flex items-center justify-end gap-1 shrink-0 -mr-2.5">
+            <button
+              id="home-activity-btn"
+              type="button"
+              onClick={onOpenNotifications}
+              aria-label={t('notifications_title', 'Activity & Notifications')}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+            >
+              <Heart className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </header>
 

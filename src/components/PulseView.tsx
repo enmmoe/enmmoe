@@ -22,6 +22,7 @@ import { ALL_WEBTOONS } from '../data/webtoonData';
 import { useLanguage } from '../utils/i18n';
 import { triggerHaptic } from '../utils/telegram';
 import { EmojiText } from './AppleEmoji';
+import { EnmmoeLogo, EnmmoeInlineLoader } from './EnmmoeLogo';
 import { Avatar, SmartImage, VerifiedBadge, useToast } from './ui';
 import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
@@ -208,42 +209,47 @@ export const PulseView: React.FC<PulseViewProps> = ({
       id="enmmoe-pulse-view"
       className="w-full bg-white dark:bg-black text-black dark:text-white pb-12 select-none"
     >
-      {/* Shared Borderless App Header (Game Entry — Centered enmmoe Wordmark — Notifications) */}
+      {/* Shared Borderless App Header (Left enmmoe Logo — Right Game & Notifications) */}
       <header
         id="enmmoe-plus-top-bar"
         className="sticky top-0 z-30 bg-white dark:bg-black pt-safe"
       >
-        <div className="h-[48px] px-4 grid grid-cols-[1fr_auto_1fr] items-center">
-          {/* Far Left: iPhone-style Game Icon for Pulse 3D World / Character Experience */}
-          <button
-            id="enmmoe-plus-game-btn"
-            type="button"
-            onClick={() => handleLaunchStudio('explore')}
-            aria-label="Open 3D World & Game"
-            title="Seoul 3D World & Game"
-            className="justify-self-start min-w-[44px] min-h-[44px] -ml-2.5 flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
-          >
-            <Gamepad2 className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
-          </button>
-
-          {/* Centered Clean Wordmark (Identical to Home) */}
+        <div className="h-[48px] px-4 flex items-center justify-between gap-3">
+          {/* Far Left: Official Logo (Identical to Home / enmmoe+) */}
           <h1
             aria-label="enmmoe"
-            className="enmmoe-wordmark justify-self-center text-[25px] sm:text-[27px] font-bold leading-none lowercase text-[#000000] dark:text-[#FFFFFF] select-none pointer-events-none"
+            className="shrink-0 flex items-center select-none pointer-events-none"
           >
-            enmmoe
+            <EnmmoeLogo
+              height={26}
+              className="h-[24px] sm:h-[27px] w-auto"
+              ariaLabel="enmmoe"
+            />
           </h1>
 
-          {/* Far Right: Clean Outline Heart (Identical to Home) */}
-          <button
-            id="enmmoe-plus-activity-btn"
-            type="button"
-            onClick={onOpenNotifications}
-            aria-label={t('notifications_title', 'Activity & Notifications')}
-            className="justify-self-end min-w-[44px] min-h-[44px] -mr-2.5 flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
-          >
-            <Heart className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
-          </button>
+          {/* Far Right: Game Entry & Clean Outline Heart */}
+          <div className="flex items-center justify-end gap-1 shrink-0 -mr-2.5">
+            <button
+              id="enmmoe-plus-game-btn"
+              type="button"
+              onClick={() => handleLaunchStudio('explore')}
+              aria-label="Open 3D World & Game"
+              title="Seoul 3D World & Game"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+            >
+              <Gamepad2 className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
+            </button>
+
+            <button
+              id="enmmoe-plus-activity-btn"
+              type="button"
+              onClick={onOpenNotifications}
+              aria-label={t('notifications_title', 'Activity & Notifications')}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+            >
+              <Heart className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -818,11 +824,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
       {studioOpen && (
         <Suspense
           fallback={
-            <div className="fixed inset-0 z-[70] bg-[#FFFDFB] dark:bg-[#121216] flex flex-col items-center justify-center gap-3 text-black dark:text-white">
-              <div className="w-8 h-8 rounded-full border-[3px] border-[#F0688E] border-t-transparent animate-spin" />
-              <p className="text-[15px] font-medium text-[#8E8E93]">
-                Loading enmmoe Webtoon Life...
-              </p>
+            <div className="fixed inset-0 z-[70] bg-white dark:bg-black flex items-center justify-center">
+              <EnmmoeInlineLoader label="Opening world..." />
             </div>
           }
         >

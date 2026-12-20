@@ -2505,7 +2505,7 @@ function AppContent() {
 
   return (
     <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
-      <EnmmoeIntro />
+      <EnmmoeIntro isDark={user.theme === 'dark'} reduceMotion={Boolean(user.reduceMotion)} />
 
       <div
         id="enmmoe-app-root"

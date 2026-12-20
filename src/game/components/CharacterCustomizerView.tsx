@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, RefreshCw, Sparkles } from 'lucide-react';
+import { Box, Check, RefreshCw, Sparkles } from 'lucide-react';
+const CharacterStudioModal = React.lazy(() => import('../../character3d/CharacterStudioModal'));
 import {
   buildCharacterMasterPrompt,
   cacheSvgElementAsAsset,
@@ -98,6 +99,7 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
   const [activeTab, setActiveTab] = useState<'face' | 'hair' | 'palette' | 'outfit'>('face');
   const [savedNotice, setSavedNotice] = useState(false);
   const [geminiRefState, setGeminiRefState] = useState<ArtworkGenerationState>({ status: 'idle' });
+  const [show3DStudio, setShow3DStudio] = useState(false);
   const portraitSvgRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
@@ -182,14 +184,25 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
             Master portrait saves directly to IndexedDB for scene consistency
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleSaveCharacter}
-          className="min-h-[40px] px-4 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
-        >
-          {savedNotice ? <Check className="w-4 h-4" /> : null}
-          <span>{savedNotice ? 'Saved' : 'Save Look'}</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="game-open-3d-studio-btn"
+            onClick={() => setShow3DStudio(true)}
+            className="min-h-[40px] px-3 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
+          >
+            <Box className="w-4 h-4 text-[#0A84FF]" />
+            <span>3D View</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveCharacter}
+            className="min-h-[40px] px-4 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
+          >
+            {savedNotice ? <Check className="w-4 h-4" /> : null}
+            <span>{savedNotice ? 'Saved' : 'Save Look'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Live Webtoon Portrait Preview Card */}
@@ -499,6 +512,17 @@ export const CharacterCustomizerView: React.FC<CharacterCustomizerViewProps> = (
           </button>
         )}
       </div>
+
+      {show3DStudio && (
+        <React.Suspense fallback={null}>
+          <CharacterStudioModal
+            isOpen={show3DStudio}
+            onClose={() => setShow3DStudio(false)}
+            isDarkTheme={document.documentElement.classList.contains('dark')}
+            initialGender={draft.presentation === 'masculine' ? 'male' : 'female'}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 };

@@ -78,6 +78,7 @@ import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
 import { BackButton } from './BackButton';
 import { HamburgerButton } from './HamburgerButton';
+import { EnmmoeLogo } from './EnmmoeLogo';
 import { useBackLayer } from '../navigation/NavigationContext';
 
 interface MessagesHubViewProps {
@@ -1608,13 +1609,23 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
       {/* ==================== VIEW 1B: MAIN INBOX CONVERSATION LIST ==================== */}
       {!activeConversation && inboxTab !== 'requests' && (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          {/* Header: Clean Inbox Title + Compose Action */}
-          <header className="px-4 pt-safe pt-2.5 pb-1.5 flex items-center justify-between bg-white/95 dark:bg-black/95 backdrop-blur-2xl shrink-0">
-            <h1 className="text-[28px] font-bold tracking-tight leading-tight">
-              {t('messages_title', 'Messages')}
+          {/* Header: Official Left Logo + Right Compose Action */}
+          <header
+            id="messages-top-bar"
+            className="px-4 pt-safe pt-2.5 pb-1.5 flex items-center justify-between gap-3 bg-white/95 dark:bg-black/95 backdrop-blur-2xl shrink-0"
+          >
+            <h1
+              aria-label="enmmoe"
+              className="shrink-0 flex items-center select-none pointer-events-none"
+            >
+              <EnmmoeLogo
+                height={29}
+                className="h-[27px] sm:h-[30px] w-auto"
+                ariaLabel="enmmoe"
+              />
             </h1>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center justify-end gap-1 shrink-0">
               <button
                 id="messages-compose-btn"
                 type="button"

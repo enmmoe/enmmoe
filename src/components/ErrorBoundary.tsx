@@ -1,4 +1,5 @@
 import React, { Component, type ReactNode, type ErrorInfo } from 'react';
+import { EnmmoeLogo } from './EnmmoeLogo';
 
 interface Props {
   children: ReactNode;
@@ -32,7 +33,9 @@ export class ErrorBoundary extends Component<Props, State> {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
-          <h2 className="text-[22px] font-bold lowercase mb-2">enmmoe</h2>
+          <div className="mb-3">
+            <EnmmoeLogo height={28} ariaLabel="enmmoe" />
+          </div>
           <p className="text-[15px] text-[#8E8E93] max-w-sm mb-6">
             Something unexpected happened. Reload to restore your session.
           </p>
