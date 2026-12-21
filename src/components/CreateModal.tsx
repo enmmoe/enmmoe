@@ -188,13 +188,13 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         {contentType === 'poll' && (
           <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2.5">
             <TextField
-              label="Poll Question"
+              label={t('poll_question', 'Poll Question')}
               value={pollQuestion}
               onChange={(e) => setPollQuestion(e.target.value)}
-              placeholder="Ask a question..."
+              placeholder={t('ask_a_question_placeholder', 'Ask a question...')}
             />
 
-            <p className="text-[13px] font-medium text-[#8E8E93]">Options</p>
+            <p className="text-[13px] font-medium text-[#8E8E93]">{t('options_label', 'Options')}</p>
             {pollOptions.map((opt, i) => (
               <div key={i} className="flex items-center gap-2">
                 <input
@@ -227,7 +227,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 className="text-[14px] font-medium text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer pt-1"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add Option</span>
+                <span>{t('add_option_plain', 'Add Option')}</span>
               </button>
             )}
           </div>
@@ -246,14 +246,14 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               label="Link Title"
               value={linkTitle}
               onChange={(e) => setLinkTitle(e.target.value)}
-              placeholder="Custom title preview"
+              placeholder={t('custom_title_preview', 'Custom title preview')}
             />
           </div>
         )}
 
         {/* Attach Artwork */}
         <div>
-          <p className="text-[13px] font-medium text-[#8E8E93] mb-2">Attach Artwork</p>
+          <p className="text-[13px] font-medium text-[#8E8E93] mb-2">{t('attach_artwork', 'Attach Artwork')}</p>
           <div className="grid grid-cols-4 gap-2">
             {sampleImages.map((imgUrl, i) => {
               const selected = mediaUrl === imgUrl;
@@ -287,7 +287,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="Add location"
+              placeholder={t('add_location', 'Add Location')}
               className="flex-1 bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none"
             />
           </div>
@@ -298,7 +298,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               type="text"
               value={tags}
               onChange={(e) => setTags(e.target.value)}
-              placeholder="Add tags separated by spaces"
+              placeholder={t('add_tags_spaces', 'Add tags separated by spaces')}
               className="flex-1 bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none"
             />
           </div>

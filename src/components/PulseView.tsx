@@ -177,8 +177,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
               id="enmmoe-plus-game-btn"
               type="button"
               onClick={handleOpenGame}
-              aria-label="Open Game"
-              title="Webtoon Life Game"
+              aria-label={t('open_game', 'Open Game')}
+              title={t('webtoon_life_game', 'Webtoon Life Game')}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
               <Gamepad2 className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
@@ -255,7 +255,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setComposerMediaUrl('')}
-                    aria-label="Remove image"
+                    aria-label={t('remove_image', 'Remove image')}
                     className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -291,7 +291,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                     onClick={() =>
                       setShowMediaTray((prev) => (prev === 'artwork' ? 'none' : 'artwork'))
                     }
-                    aria-label="Attach photo"
+                    aria-label={t('attach_photo', 'Attach photo')}
                     className={`min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
                       showMediaTray === 'artwork'
                         ? 'text-[#0A84FF]'
@@ -306,8 +306,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       id="pulse-create-btn"
                       type="button"
                       onClick={onOpenCreate}
-                      aria-label="More post options"
-                      title="Poll, Link or Story"
+                      aria-label={t('more_post_options', 'More post options')}
+                      title={t('poll_link_or_story', 'Poll, Link or Story')}
                       className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer"
                     >
                       <Plus className="w-[19px] h-[19px] stroke-[1.85]" />
@@ -331,7 +331,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
         {/* 3. Unified Clean Vertical Feed with X/TikTok-style For You / Following Switcher */}
         <div
           role="tablist"
-          aria-label="Feed view"
+          aria-label={t('feed_view', 'Feed view')}
           className="grid grid-cols-2 border-b border-black/[0.06] dark:border-white/[0.08]"
         >
           {(
@@ -367,7 +367,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
           })}
         </div>
 
-        <section aria-label="enmmoe+ Feed" className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+        <section aria-label={t('enmmoe_plus_feed', 'enmmoe+ Feed')} className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
           {(() => {
             const followingSet = new Set(currentUser.followingIds || []);
             const visiblePosts =
@@ -552,6 +552,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onReactPost?.(post.id, 'love')}
+                        aria-label={t('like_post', 'Like post')}
                         className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium cursor-pointer ios-press ${
                           isLiked ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                         }`}
@@ -567,6 +568,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenComments?.(post.id)}
+                        aria-label={t('comments', 'Comments')}
                         className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer ios-press"
                       >
                         <MessageCircle className="w-[18px] h-[18px] stroke-[1.85]" />
@@ -576,6 +578,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleRepost?.(post.id)}
+                        aria-label={post.isReposted ? t('remove_repost', 'Remove repost') : t('repost', 'Repost')}
                         className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium cursor-pointer ios-press ${
                           post.isReposted ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                         }`}
@@ -588,7 +591,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onToggleSave?.(post.id)}
-                      aria-label={post.isSaved ? 'Remove bookmark' : 'Save post'}
+                      aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
                       className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
                         post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                       }`}

@@ -1,6 +1,6 @@
 import { LanguageCode } from './languages';
 
-export const EXTENDED_TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
+export const EXTENDED_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, string>>> = {
   en: {
     main_navigation: 'Main Navigation',
     pulse: 'Pulse',

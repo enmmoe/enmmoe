@@ -509,7 +509,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           {mediaStatus === 'error' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-white/75 gap-2">
               <AlertCircle className="w-8 h-8 text-[#8E8E93]" />
-              <p className="text-[14px]">Could not load this story media</p>
+              <p className="text-[14px]">{t('could_not_load_story_media', 'Could not load this story media')}</p>
             </div>
           )}
 
@@ -707,12 +707,12 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         <div
           className="absolute top-20 bottom-28 left-0 w-1/3 z-15 cursor-pointer"
           onClick={handlePrev}
-          aria-label="Previous story"
+          aria-label={t('previous_story', 'Previous story')}
         />
         <div
           className="absolute top-20 bottom-28 right-0 w-2/3 z-15 cursor-pointer"
           onClick={handleNext}
-          aria-label="Next story"
+          aria-label={t('next_story', 'Next story')}
         />
 
         {/* Desktop Subtle Group Switcher Chevrons */}
@@ -726,7 +726,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               setSlideIndex(Math.max(0, prevGrp.stories.length - 1));
               setProgress(0);
             }}
-            aria-label="Previous author story"
+            aria-label={t('previous_author_story', 'Previous author story')}
             className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/50 text-white items-center justify-center cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -741,7 +741,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               setSlideIndex(0);
               setProgress(0);
             }}
-            aria-label="Next author story"
+            aria-label={t('next_author_story', 'Next author story')}
             className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/50 text-white items-center justify-center cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" />
@@ -1003,7 +1003,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   type="button"
                   id="story-like-btn"
                   onClick={() => onLikeStory?.(currentStory.id)}
-                  aria-label={isLiked ? 'Unlike story' : 'Like story'}
+                  aria-label={isLiked ? t('unlike_story', 'Unlike story') : t('like_story', 'Like story')}
                   className="min-w-[44px] h-11 px-3 rounded-full bg-white/15 text-white flex items-center justify-center gap-1.5 cursor-pointer ios-press shrink-0"
                 >
                   <Heart
@@ -1020,7 +1020,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onShareStory(currentStory)}
-                    aria-label="Share story to chat"
+                    aria-label={t('share_story_to_chat', 'Share story to chat')}
                     className="w-11 h-11 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer ios-press shrink-0"
                   >
                     <Share2 className="w-[18px] h-[18px]" />
@@ -1232,7 +1232,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             rows={2}
             value={editCaption}
             onChange={(e) => setEditCaption(e.target.value)}
-            placeholder="Story caption..."
+            placeholder={t('story_caption_placeholder', 'Story caption...')}
             className="w-full p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white outline-none resize-none"
           />
 
@@ -1240,7 +1240,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             type="text"
             value={editLocation}
             onChange={(e) => setEditLocation(e.target.value)}
-            placeholder="Location (optional)"
+            placeholder={t('location_optional', 'Location (optional)')}
             className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white outline-none"
           />
 

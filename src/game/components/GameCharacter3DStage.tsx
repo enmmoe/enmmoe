@@ -18,6 +18,7 @@ import {
   OfficialModelVariant,
 } from '../../character3d/officialModels';
 import { applyOutfit3DToCharacter } from '../../character3d/clothingFitter';
+import { useLanguage } from '../../utils/i18n';
 import { getDefaultOutfit3D } from '../../character3d/clothingCatalog3D';
 import { getContactShadowTexture } from '../../character3d/textures';
 import { Outfit3DSelection, StudioPoseId, TimeOfDay } from '../types';
@@ -230,6 +231,7 @@ export const GameCharacter3DStage = forwardRef<
   },
   ref
 ) {
+  const { t } = useLanguage();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -770,7 +772,7 @@ export const GameCharacter3DStage = forwardRef<
             targetCamPosRef.current = next.camPos;
             targetLookAtRef.current = next.lookAt;
           }}
-          aria-label="Reset 3D camera"
+          aria-label={t('reset_3d_camera', 'Reset 3D camera')}
           className="w-9 h-9 rounded-full bg-white/90 dark:bg-[#1C1C1E]/90 backdrop-blur-md border border-black/10 dark:border-white/15 shadow-sm flex items-center justify-center text-[#1C1C1E] dark:text-white cursor-pointer hover:scale-105 transition-transform absolute bottom-3 right-3"
         >
           <RotateCcw className="w-4 h-4" />

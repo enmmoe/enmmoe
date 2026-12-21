@@ -136,7 +136,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 <div
                   id="enmmoe-avatar-grid"
                   role="radiogroup"
-                  aria-label="enmmoe profile icons"
+                  aria-label={t('enmmoe_profile_icons', 'enmmoe profile icons')}
                   className="grid grid-cols-4 gap-3 pt-1"
                 >
                   {ENMMOE_AVATARS.map((item, idx) => {
@@ -187,7 +187,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     setName(e.target.value);
                     setError(null);
                   }}
-                  placeholder="Your name"
+                  placeholder={t('your_name_placeholder', 'Your name')}
                 />
 
                 <TextField
@@ -197,7 +197,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     setUsername(e.target.value);
                     setError(null);
                   }}
-                  placeholder="username"
+                  placeholder={t('username_placeholder', 'username')}
                 />
 
                 <div className="space-y-1.5">

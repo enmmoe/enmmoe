@@ -29,11 +29,11 @@ import {
   StudioPoseId,
   TimeOfDay,
 } from '../types';
-import { LocationIllustrationBackdrop, WebtoonPortrait } from '../webtoonArt';
 import {
   GameCharacter3DStage,
   GameCharacter3DStageHandle,
 } from './GameCharacter3DStage';
+import { useLanguage } from '../../utils/i18n';
 
 const EXPRESSIONS: Array<{ id: ExpressionId; label: string }> = [
   { id: 'smiling', label: 'Smiling' },
@@ -93,6 +93,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
   onSharePhotoToFeed,
   onSetAvatar,
 }) => {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<StudioPhotoMode>('solo');
   const [backgroundId, setBackgroundId] = useState<LocationId>('photo_studio');
   const [partnerId, setPartnerId] = useState<string>(MAIN_CHARACTERS[0].id);
@@ -158,7 +159,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
     try {
       const id = `studio_${Date.now()}`;
       const assetId = `photo:${id}`;
-      const snap3d = mode !== 'character' ? stage3DRef.current?.capturePngDataUrl() : null;
+      const snap3d = stage3DRef.current?.capturePngDataUrl() ?? null;
       const { pngDataUrl, compressedDataUrl } = await renderStudioCompositionToPng({
         assetId,
         mode,
@@ -230,10 +231,10 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#FFFDFB] dark:bg-[#121216] text-[#2F242D] dark:text-white overflow-y-auto pb-20">
+    <div className="flex flex-col h-full bg-[#F8FAFC] dark:bg-[#0F1219] text-[#111827] dark:text-white overflow-y-auto pb-8">
       <div className="px-4 pt-3 pb-2 flex items-center justify-between">
         <div>
-          <h2 className="text-[20px] font-bold tracking-tight">Photo Studio</h2>
+          <h2 className="text-[20px] font-bold tracking-tight">{t('photo_studio', 'Photo Studio')}</h2>
           <p className="text-[12px] text-[#8A7D85]">
             Compose, save to IndexedDB, download PNG, or share to enmmoe+
           </p>
@@ -254,28 +255,22 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
         <div
           className={`mx-auto max-w-[300px] aspect-[4/5] rounded-3xl p-3 flex flex-col shadow-md border ${
             frame === 'webtoon_panel'
-              ? 'bg-white border-2 border-[#3A2C36] rounded-xl'
+              ? 'bg-white border-2 border-[#1E293B] rounded-xl'
               : frame === 'pastel_ribbon'
-              ? 'bg-[#FFF2F6] border-[#F39CB2]'
+              ? 'bg-[#EEF5FF] border-[#0A84FF]/40'
               : frame === 'floral_diary'
-              ? 'bg-[#F7F3FF] border-[#B59DF0]'
-              : 'bg-white border-black/10 dark:bg-[#1C1B24] dark:border-white/15'
+              ? 'bg-[#F1F5F9] border-[#64748B]/40'
+              : 'bg-white border-black/10 dark:bg-[#171C27] dark:border-white/15'
           }`}
         >
-          <div className="relative flex-1 rounded-2xl overflow-hidden flex items-end justify-center">
-            <LocationIllustrationBackdrop
-              location={backgroundId}
-              timeOfDay={timeOfDay}
-              className="absolute inset-0"
-            />
-
+          <div className="relative flex-1 rounded-2xl overflow-hidden flex items-end justify-center bg-gradient-to-b from-[#DCE8F5] via-[#EDF3FA] to-[#C8D4E2] dark:from-[#1B2538] dark:via-[#141C2B] dark:to-[#0E131D]">
             {/* Stickers Preview */}
             {selectedStickers.length > 0 && (
               <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap gap-1.5">
                 {selectedStickers.map((st) => (
                   <span
                     key={st}
-                    className="px-2.5 py-0.5 rounded-full bg-white/90 text-[#3A2C36] text-[11px] font-semibold shadow-sm"
+                    className="px-2.5 py-0.5 rounded-full bg-white/92 text-[#111827] text-[11px] font-semibold shadow-sm"
                   >
                     {st}
                   </span>
@@ -283,57 +278,23 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
               </div>
             )}
 
-            {/* Character(s) Preview: Real 3D Official GLB Player + Partner Portrait */}
-            {mode === 'couple' ? (
-              <div className="relative z-10 w-full h-full flex items-end justify-center px-1">
-                <div className="w-[56%] h-[88%] -mr-3">
-                  <GameCharacter3DStage
-                    ref={stage3DRef}
-                    variant={resolvePlayer3DModelId(player)}
-                    mode="photo"
-                    outfit3D={player.outfit3D}
-                    studioPose={pose}
-                    timeOfDay={timeOfDay}
-                    accessory={player.accessory}
-                    allowOrbit
-                  />
-                </div>
-                <div className="w-[52%] aspect-[240/290] -ml-4 pointer-events-none">
-                  <WebtoonPortrait
-                    svgRef={partnerSvgRef}
-                    appearance={partner.appearance}
-                    outfit={partnerOutfit}
-                    expression={expression === 'angry' ? 'surprised' : expression}
-                    pose={pose === 'heart' ? 'heart' : 'wave'}
-                    className="w-full h-full"
-                  />
-                </div>
-              </div>
-            ) : mode === 'character' ? (
-              <div className="relative z-10 w-[82%] aspect-[240/290]">
-                <WebtoonPortrait
-                  svgRef={primarySvgRef}
-                  appearance={primarySubjectAppearance}
-                  outfit={primarySubjectOutfit}
-                  expression={expression}
-                  pose={pose}
-                  className="w-full h-full"
-                />
-              </div>
-            ) : (
-              <div className="relative z-10 w-full h-[92%]">
-                <GameCharacter3DStage
-                  ref={stage3DRef}
-                  variant={resolvePlayer3DModelId(player)}
-                  mode="photo"
-                  outfit3D={player.outfit3D}
-                  studioPose={pose}
-                  timeOfDay={timeOfDay}
-                  accessory={player.accessory}
-                  allowOrbit
-                />
-              </div>
-            )}
+            {/* Real 3D Official GLB Character Stage */}
+            <div className="relative z-10 w-full h-[94%]">
+              <GameCharacter3DStage
+                ref={stage3DRef}
+                variant={
+                  mode === 'character'
+                    ? resolvePlayer3DModelId(partner.appearance)
+                    : resolvePlayer3DModelId(player)
+                }
+                mode="photo"
+                outfit3D={player.outfit3D}
+                studioPose={pose}
+                timeOfDay={timeOfDay}
+                accessory={player.accessory}
+                allowOrbit
+              />
+            </div>
           </div>
 
           <div className="pt-2 text-center min-h-[26px]">
@@ -358,7 +319,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
               className="h-8 px-3 rounded-full bg-white dark:bg-[#252D3F] text-[12px] font-semibold inline-flex items-center gap-1 shadow-sm cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download PNG</span>
+              <span>{t('download_png', 'Download PNG')}</span>
             </button>
             {onSharePhotoToFeed && (
               <button
@@ -367,17 +328,17 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                 className="h-8 px-3 rounded-full bg-[#0A84FF] text-white text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Share</span>
+                <span>{t('share', 'Share')}</span>
               </button>
             )}
             {onSetAvatar && (
               <button
                 type="button"
                 onClick={() => onSetAvatar(exportedPng)}
-                className="h-8 px-3 rounded-full bg-[#F4A6B8] text-[#2F242D] text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="h-8 px-3 rounded-full bg-[#0A84FF]/14 text-[#0A84FF] text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <UserCheck className="w-3.5 h-3.5" />
-                <span>Avatar</span>
+                <span>{t('avatar_label', 'Avatar')}</span>
               </button>
             )}
           </div>
@@ -418,7 +379,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                 onClick={() => setPartnerId(npc.id)}
                 className={`h-10 rounded-xl border text-[13px] font-semibold cursor-pointer ${
                   partnerId === npc.id
-                    ? 'border-[#F0688E] bg-[#FFF0F5] dark:bg-[#2B2232] text-[#D84A76] dark:text-white'
+                    ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
                     : 'border-black/8 dark:border-white/10'
                 }`}
               >
@@ -444,7 +405,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
 
         {/* Background & Frame */}
         <div className="space-y-1.5">
-          <p className="text-[12px] font-semibold text-[#8A7D85]">Background</p>
+          <p className="text-[12px] font-semibold text-[#8A7D85]">{t('background_setting', 'Background')}</p>
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
             {BACKGROUNDS.map((b) => (
               <button
@@ -465,7 +426,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <p className="text-[12px] font-semibold text-[#8A7D85] mb-1">Expression</p>
+            <p className="text-[12px] font-semibold text-[#8A7D85] mb-1">{t('expression_label', 'Expression')}</p>
             <select
               value={expression}
               onChange={(e) => setExpression(e.target.value as ExpressionId)}
@@ -479,7 +440,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
             </select>
           </div>
           <div>
-            <p className="text-[12px] font-semibold text-[#8A7D85] mb-1">Pose</p>
+            <p className="text-[12px] font-semibold text-[#8A7D85] mb-1">{t('pose_label', 'Pose')}</p>
             <select
               value={pose}
               onChange={(e) => setPose(e.target.value as StudioPoseId)}
@@ -495,7 +456,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
         </div>
 
         <div>
-          <p className="text-[12px] font-semibold text-[#8A7D85] mb-1.5">Frame & Stickers</p>
+          <p className="text-[12px] font-semibold text-[#8A7D85] mb-1.5">{t('frame_and_stickers', 'Frame & Stickers')}</p>
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar mb-2">
             {FRAMES.map((f) => (
               <button
@@ -520,8 +481,8 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                 onClick={() => toggleSticker(s)}
                 className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold cursor-pointer ${
                   selectedStickers.includes(s)
-                    ? 'bg-[#F4A6B8] text-[#2F242D]'
-                    : 'bg-[#F3EFF5] dark:bg-[#23212D]'
+                    ? 'bg-[#0A84FF] text-white'
+                    : 'bg-[#E9EEF5] dark:bg-[#1E2534]'
                 }`}
               >
                 {s}
@@ -535,7 +496,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
           maxLength={40}
           value={caption}
           onChange={(e) => setCaption(e.target.value)}
-          placeholder="Add handwritten caption (optional)..."
+          placeholder={t('photo_caption_placeholder', 'Add handwritten caption (optional)...')}
           className="w-full h-10 px-3.5 rounded-xl bg-[#F5F2F6] dark:bg-[#1E1C26] text-[14px] border border-black/8 dark:border-white/10"
         />
 
@@ -543,7 +504,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
         <div className="p-3 rounded-2xl bg-[#F9F5FA] dark:bg-[#1A1822] border border-black/6 dark:border-white/10 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[12px] font-semibold inline-flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-[#F0688E]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#0A84FF]" />
               Gemini Photo Scene
             </p>
             <p className="text-[11px] text-[#8A7D85] line-clamp-2">
@@ -593,7 +554,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onSharePhotoToFeed(url, item.caption || item.title)}
-                            aria-label="Share saved photo"
+                            aria-label={t('share_saved_photo', 'Share saved photo')}
                             className="p-1.5 text-[#0A84FF] cursor-pointer"
                           >
                             <Send className="w-3.5 h-3.5" />
@@ -605,7 +566,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
                             await deleteAssetFromCache(item.assetId);
                             onDeletePhoto(item.id, item.assetId);
                           }}
-                          aria-label="Delete saved photo"
+                          aria-label={t('delete_saved_photo', 'Delete saved photo')}
                           className="p-1.5 text-[#8A7D85] hover:text-red-500 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

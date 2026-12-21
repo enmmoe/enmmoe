@@ -323,7 +323,7 @@ function AppContent() {
     };
   }, []);
 
-  // Keep user's preferredLanguage silently synced with LanguageProvider (no notification on switch)
+  // Keep user's preferredLanguage silently synced with LanguageProvider and persist for signed-in users
   const restoredPrefLangRef = useRef(false);
   useEffect(() => {
     if (!restoredPrefLangRef.current) {
@@ -338,6 +338,25 @@ function AppContent() {
       prev.preferredLanguage === language ? prev : { ...prev, preferredLanguage: language }
     );
   }, [language]);
+
+  useEffect(() => {
+    const handleLanguageChanged = (evt: Event) => {
+      const nextLang = (evt as CustomEvent<{ language?: string }>).detail?.language;
+      if (!nextLang) return;
+      setUser((prev) =>
+        prev.preferredLanguage === nextLang ? prev : { ...prev, preferredLanguage: nextLang }
+      );
+      if (getAuthToken() && userRef.current?.id) {
+        socialApi
+          .updatePrivacy(userRef.current.id, { preferredLanguage: nextLang })
+          .catch(() => {
+            // Non-fatal: localStorage retains preference until next sync
+          });
+      }
+    };
+    window.addEventListener('enmmoe:language-changed', handleLanguageChanged);
+    return () => window.removeEventListener('enmmoe:language-changed', handleLanguageChanged);
+  }, []);
 
   const [creators, setCreators] = useState<User[]>(INITIAL_CREATORS);
   const [activeConversationId, setActiveConversationId] = useState<string>('');
@@ -532,9 +551,15 @@ function AppContent() {
                   data.privacy.reduceTransparency ?? prev.reduceTransparency,
                 showStreakBadges:
                   data.privacy.showStreakBadges ?? prev.showStreakBadges,
+                preferredLanguage:
+                  data.privacy.preferredLanguage ?? prev.preferredLanguage,
               }
             : {}),
         }));
+        const srvLang = data.privacy?.preferredLanguage;
+        if (srvLang && !safeStorage.getItem('enmmoe_language')) {
+          setLanguage(srvLang as any);
+        }
       }
     } catch {
       // Offline or cold start: keep cached storage state seamlessly
@@ -2776,9 +2801,11 @@ function AppContent() {
               >
                 <SettingsView
                   currentUser={user}
+                  creators={creators}
                   posts={posts}
                   onBack={goBack}
                   onUpdateUser={handleUpdateUserAndSync}
+                  onToggleBlockUser={handleToggleBlockUser}
                   onToggleSavePost={handleToggleSavePost}
                   onDeleteAccount={handleDeleteAccountLocal}
                   onOpenAuthModal={() => setShowAuthModal(true)}

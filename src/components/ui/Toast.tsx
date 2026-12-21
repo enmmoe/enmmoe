@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, AlertCircle, Info, WifiOff, X } from 'lucide-react';
+import { useLanguage } from '../../utils/i18n';
 
 export type ToastType = 'success' | 'error' | 'info' | 'offline';
 
@@ -33,6 +34,7 @@ const ToastContext = createContext<ToastContextValue>({
 export const useToast = () => useContext(ToastContext);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t: tr } = useLanguage();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const recentToastRef = useRef<{ message: string; type: ToastType; at: number } | null>(null);
@@ -145,7 +147,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                aria-label="Dismiss notification"
+                aria-label={tr('dismiss_notification', 'Dismiss notification')}
                 className="text-[#8E8E93] hover:text-black dark:hover:text-white p-0.5 rounded-full cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />

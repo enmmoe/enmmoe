@@ -45,7 +45,7 @@ export const BackButton: React.FC<BackButtonProps> = ({
       className={`min-h-[44px] -ml-[7px] inline-flex items-center justify-start pl-0 pr-1.5 py-1 bg-transparent border-0 shadow-none text-[#0A84FF] ${overlayClass} hover:opacity-70 transition-opacity cursor-pointer ios-press select-none shrink-0 focus-visible:outline-none ${className}`}
     >
       <ChevronLeft
-        className="w-[24px] h-[24px] shrink-0"
+        className="w-[24px] h-[24px] shrink-0 rtl:rotate-180"
         strokeWidth={2.2}
         aria-hidden="true"
       />

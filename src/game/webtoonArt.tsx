@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLanguage } from '../utils/i18n';
 import {
   CharacterAppearance,
   ExpressionId,
@@ -69,6 +70,7 @@ export const WebtoonPortrait: React.FC<WebtoonPortraitProps> = ({
   showBackdrop = false,
   svgRef,
 }) => {
+  const { t } = useLanguage();
   const skinBase = appearance.skinTone || '#FCE3D4';
   const skinShadow = darkenHex(skinBase, 0.1);
   const hairBase = appearance.hairColor || '#2F2630';
@@ -97,7 +99,7 @@ export const WebtoonPortrait: React.FC<WebtoonPortraitProps> = ({
       viewBox="0 0 240 290"
       className={`select-none ${className}`}
       role="img"
-      aria-label="Korean webtoon character portrait"
+      aria-label={t('webtoon_character_portrait', 'Korean webtoon character portrait')}
     >
       <defs>
         <linearGradient id={`bg_${uid}`} x1="0" y1="0" x2="0" y2="1">

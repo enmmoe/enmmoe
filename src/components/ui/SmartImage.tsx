@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ImageOff, RefreshCw } from 'lucide-react';
+import { useLanguage } from '../../utils/i18n';
 
 export interface SmartImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'placeholder'> {
   src: string;
@@ -24,6 +25,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
   decoding = 'async',
   ...rest
 }) => {
+  const { t } = useLanguage();
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(src ? 'loading' : 'error');
   const [retryCount, setRetryCount] = useState(0);
 
@@ -70,7 +72,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
               className="mt-1 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] text-[12px] font-medium text-[#0A84FF] active:scale-95 transition-transform cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
-              <span>Retry</span>
+              <span>{t('retry', 'Retry')}</span>
             </button>
           )}
         </div>

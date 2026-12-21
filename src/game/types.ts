@@ -252,6 +252,8 @@ export interface GameSaveState {
   currentLocation: LocationId;
   playerX: number; // 0 - 100 world coordinate percentage on street
   facing: 'left' | 'right';
+  worldPos?: { x: number; z: number; yaw: number };
+  clockMinutes?: number;
   ownedOutfitIds: string[];
   customOutfits: OutfitItem[];
   inventoryGifts: Record<string, number>;

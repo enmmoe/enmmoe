@@ -140,7 +140,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
                 e.stopPropagation();
                 onOpenCreateStory();
               }}
-              aria-label="Add Story"
+              aria-label={t('add_story', 'Your Story')}
               className="absolute bottom-0 right-0 w-[22px] h-[22px] aspect-square rounded-full bg-[#0A84FF] text-white flex items-center justify-center border-2 border-white dark:border-black cursor-pointer ios-press"
             >
               <Plus className="w-3 h-3 stroke-[3]" />

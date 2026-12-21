@@ -5,12 +5,24 @@ import {
   SupportedLanguage,
   SUPPORTED_LANGUAGES,
   POPULAR_LANGUAGE_CODES,
+  RTL_LANGUAGE_CODES,
 } from './languages';
 import { TRANSLATIONS } from './translations';
 import { EXTENDED_TRANSLATIONS } from './translationsExtended';
+import {
+  NEW_LANGUAGE_TRANSLATIONS,
+  SUPPLEMENTAL_CORE_KEYS,
+} from './translationsNewLangs';
+import { GAP_FILL_TRANSLATIONS } from './translationsGapFill';
+import { ACTION_AUDIT_TRANSLATIONS } from './translationsActions';
+import { MESSAGES_AUDIT_TRANSLATIONS } from './translationsMessages';
+import { COMPLETE_TRANSLATIONS_PART1 } from './translationsCompletePart1';
+import { COMPLETE_TRANSLATIONS_PART2 } from './translationsCompletePart2';
+import { COMPLETE_TRANSLATIONS_GAME } from './translationsCompleteGame';
+import { ADDITIONAL_COMPLETE_TRANSLATIONS } from './translationsAdditionalComplete';
 
 export type { LanguageCode, SupportedLanguage };
-export { SUPPORTED_LANGUAGES, POPULAR_LANGUAGE_CODES };
+export { SUPPORTED_LANGUAGES, POPULAR_LANGUAGE_CODES, RTL_LANGUAGE_CODES };
 
 const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, string>>> = {
   en: {
@@ -131,7 +143,7 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
     links: 'Links',
     add_links: 'Add links',
     settings_tips: 'Tips & Creator Rewards',
-    settings_language: 'Language & region',
+    settings_language: 'Language',
     settings_content_notifications: 'Content & notifications',
     settings_appearance: 'Appearance',
     settings_privacy_security: 'Privacy & security',
@@ -261,7 +273,7 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
     links: 'ሊንኮች',
     add_links: 'ሊንክ አክል',
     settings_tips: 'ስጦታዎች እና የፈጣሪ ሽልማቶች',
-    settings_language: 'ቋንቋ እና ክልል',
+    settings_language: 'ቋንቋ',
     settings_content_notifications: 'ይዘት እና ማሳወቂያዎች',
     settings_appearance: 'መልክ / ጭብጥ',
     settings_privacy_security: 'ግላዊነት እና ደህንነት',
@@ -389,7 +401,7 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
     links: 'الروابط',
     add_links: 'إضافة روابط',
     settings_tips: 'الإكراميات ومكافآت المبدعين',
-    settings_language: 'اللغة والمنطقة',
+    settings_language: 'اللغة',
     settings_content_notifications: 'المحتوى والإشعارات',
     settings_appearance: 'المظهر',
     settings_privacy_security: 'الخصوصية والأمان',
@@ -518,7 +530,7 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
     links: 'Liens',
     add_links: 'Ajouter des liens',
     settings_tips: 'Pourboires & Récompenses',
-    settings_language: 'Langue & région',
+    settings_language: 'Langue',
     settings_content_notifications: 'Contenu & notifications',
     settings_appearance: 'Apparence',
     settings_privacy_security: 'Confidentialité & sécurité',
@@ -646,7 +658,7 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
     links: 'Enlaces',
     add_links: 'Añadir enlaces',
     settings_tips: 'Propinas y Recompensas',
-    settings_language: 'Idioma y región',
+    settings_language: 'Idioma',
     settings_content_notifications: 'Contenido y notificaciones',
     settings_appearance: 'Apariencia',
     settings_privacy_security: 'Privacidad y seguridad',
@@ -774,7 +786,7 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
     links: 'Links',
     add_links: 'Adicionar links',
     settings_tips: 'Gorjetas & Recompensas',
-    settings_language: 'Idioma & região',
+    settings_language: 'Idioma',
     settings_content_notifications: 'Conteúdo & notificações',
     settings_appearance: 'Aparência',
     settings_privacy_security: 'Privacidade & segurança',
@@ -902,7 +914,7 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
     links: 'Links',
     add_links: 'Links hinzufügen',
     settings_tips: 'Trinkgelder & Creator-Prämien',
-    settings_language: 'Sprache & Region',
+    settings_language: 'Sprache',
     settings_content_notifications: 'Inhalte & Benachrichtigungen',
     settings_appearance: 'Erscheinungsbild',
     settings_privacy_security: 'Privatsphäre & Sicherheit',
@@ -1030,7 +1042,7 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
     links: 'Ссылки',
     add_links: 'Добавить ссылки',
     settings_tips: 'Чаевые и награды авторам',
-    settings_language: 'Язык и регион',
+    settings_language: 'Язык',
     settings_content_notifications: 'Контент и уведомления',
     settings_appearance: 'Внешний вид',
     settings_privacy_security: 'Конфиденциальность и безопасность',
@@ -1062,10 +1074,30 @@ const ADDITIONAL_UI_TRANSLATIONS: Partial<Record<LanguageCode, Record<string, st
 
 export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {} as any;
 
+const expandKeyFirstCatalog = (
+  catalog: Record<string, Record<LanguageCode, string>>,
+  code: LanguageCode
+): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [key, map] of Object.entries(catalog)) {
+    if (map && typeof map[code] === 'string') {
+      out[key] = map[code];
+    }
+  }
+  return out;
+};
+
 const baseEnglish: Record<string, string> = {
   ...(TRANSLATIONS.en || {}),
   ...(ADDITIONAL_UI_TRANSLATIONS.en || {}),
   ...(EXTENDED_TRANSLATIONS.en || {}),
+  ...(SUPPLEMENTAL_CORE_KEYS.en || {}),
+  ...expandKeyFirstCatalog(ACTION_AUDIT_TRANSLATIONS, 'en'),
+  ...expandKeyFirstCatalog(MESSAGES_AUDIT_TRANSLATIONS, 'en'),
+  ...expandKeyFirstCatalog(COMPLETE_TRANSLATIONS_PART1, 'en'),
+  ...expandKeyFirstCatalog(COMPLETE_TRANSLATIONS_PART2, 'en'),
+  ...expandKeyFirstCatalog(COMPLETE_TRANSLATIONS_GAME, 'en'),
+  ...expandKeyFirstCatalog(ADDITIONAL_COMPLETE_TRANSLATIONS, 'en'),
 };
 
 SUPPORTED_LANGUAGES.forEach(({ code }) => {
@@ -1074,6 +1106,15 @@ SUPPORTED_LANGUAGES.forEach(({ code }) => {
     ...(TRANSLATIONS[code] || {}),
     ...(ADDITIONAL_UI_TRANSLATIONS[code] || {}),
     ...(EXTENDED_TRANSLATIONS[code] || {}),
+    ...(NEW_LANGUAGE_TRANSLATIONS[code] || {}),
+    ...(SUPPLEMENTAL_CORE_KEYS[code] || {}),
+    ...(GAP_FILL_TRANSLATIONS[code] || {}),
+    ...expandKeyFirstCatalog(ACTION_AUDIT_TRANSLATIONS, code),
+    ...expandKeyFirstCatalog(MESSAGES_AUDIT_TRANSLATIONS, code),
+    ...expandKeyFirstCatalog(COMPLETE_TRANSLATIONS_PART1, code),
+    ...expandKeyFirstCatalog(COMPLETE_TRANSLATIONS_PART2, code),
+    ...expandKeyFirstCatalog(COMPLETE_TRANSLATIONS_GAME, code),
+    ...expandKeyFirstCatalog(ADDITIONAL_COMPLETE_TRANSLATIONS, code),
   };
 });
 
@@ -1082,6 +1123,13 @@ const LOCALE_MAP: Partial<Record<LanguageCode, string>> = {
   zh: 'zh-CN',
   my: 'my-MM',
   am: 'am-ET',
+  ti: 'ti-ER',
+  om: 'om-ET',
+  so: 'so-SO',
+  fa: 'fa-IR',
+  ur: 'ur-PK',
+  bn: 'bn-BD',
+  sw: 'sw-KE',
 };
 
 export function getIntlLocale(lang: LanguageCode): string {
@@ -1132,17 +1180,107 @@ export function formatLocalizedNumber(value: number, lang: LanguageCode): string
   }
 }
 
+export type TranslationVars = Record<string, string | number>;
+
+function interpolate(template: string, vars?: TranslationVars): string {
+  if (!vars) return template;
+  return template.replace(/\{\{\s*(\w+)\s*\}\}|\{(\w+)\}/g, (_match, k1, k2) => {
+    const key = k1 || k2;
+    if (Object.prototype.hasOwnProperty.call(vars, key)) {
+      return String(vars[key]);
+    }
+    return _match;
+  });
+}
+
+export interface TranslationProviderStatus {
+  provider: 'google_cloud_translate';
+  configured: boolean;
+  missingEnv: string[];
+  supportedCount: number;
+  cachedEntries: number;
+}
+
+export async function fetchTranslationProviderStatus(): Promise<TranslationProviderStatus | null> {
+  try {
+    const res = await fetch('/api/i18n/status');
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && typeof data.configured === 'boolean') {
+      return data as TranslationProviderStatus;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function requestUiTranslationBatch(params: {
+  targetLanguage: LanguageCode;
+  items: Array<{ key: string; text: string }>;
+  authToken?: string | null;
+}): Promise<
+  | { ok: true; translations: Record<string, string>; cachedCount: number }
+  | { ok: false; configured: boolean; status: number; error: string }
+> {
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (params.authToken) {
+      headers.Authorization = `Bearer ${params.authToken}`;
+    }
+    const res = await fetch('/api/i18n/translate-batch', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        targetLanguage: params.targetLanguage,
+        sourceLanguage: 'en',
+        items: params.items,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        configured: data?.configured !== false,
+        status: res.status,
+        error: data?.error || `Translation service error (${res.status})`,
+      };
+    }
+    return {
+      ok: true,
+      translations: data.translations || {},
+      cachedCount: Number(data.cachedCount || 0),
+    };
+  } catch {
+    return {
+      ok: false,
+      configured: true,
+      status: 0,
+      error: 'Translation service unreachable. Using bundled translations.',
+    };
+  }
+}
+
 interface LanguageContextType {
   language: LanguageCode;
   setLanguage: (lang: LanguageCode) => void;
-  t: (key: string, defaultVal?: string) => string;
+  t: (key: string, defaultVal?: string, vars?: TranslationVars) => string;
+  tPlural: (
+    keyBase: string,
+    count: number,
+    singularFallback: string,
+    pluralFallback?: string
+  ) => string;
   isRtl: boolean;
 }
 
 const LanguageContext = createContext<LanguageContextType>({
   language: 'en',
   setLanguage: () => {},
-  t: (key: string, defaultVal?: string) => defaultVal || key,
+  t: (key: string, defaultVal?: string, vars?: TranslationVars) =>
+    interpolate(defaultVal || key, vars),
+  tPlural: (_keyBase: string, count: number, singularFallback: string, pluralFallback?: string) =>
+    `${count} ${count === 1 ? singularFallback : pluralFallback || `${singularFallback}s`}`,
   isRtl: false,
 });
 
@@ -1173,25 +1311,28 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // ignore
     }
     syncDocumentLanguage(validLang);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('enmmoe:language-changed', { detail: { language: validLang } }));
+    }
   };
 
   useEffect(() => {
     syncDocumentLanguage(language);
   }, [language]);
 
-  const t = (key: string, defaultVal?: string): string => {
-    if (!key) return defaultVal || '';
+  const t = (key: string, defaultVal?: string, vars?: TranslationVars): string => {
+    if (!key) return interpolate(defaultVal || '', vars);
     const currentMap = UI_TRANSLATIONS[language] || UI_TRANSLATIONS.en;
 
     // 1. Direct exact key match
     if (currentMap && currentMap[key]) {
-      return currentMap[key];
+      return interpolate(currentMap[key], vars);
     }
 
     // 2. Normalized key match (e.g. "Continue Reading" -> "continue_reading")
     const normalizedKey = key.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
     if (currentMap && currentMap[normalizedKey]) {
-      return currentMap[normalizedKey];
+      return interpolate(currentMap[normalizedKey], vars);
     }
 
     // 3. Fallback to English value reverse lookup if key was English label
@@ -1201,25 +1342,50 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         (k) => UI_TRANSLATIONS.en[k]?.toLowerCase() === searchTarget
       );
       if (matchedKey && currentMap[matchedKey]) {
-        return currentMap[matchedKey];
+        return interpolate(currentMap[matchedKey], vars);
       }
     }
 
     // 4. Fallback to English dictionary
     if (UI_TRANSLATIONS.en && UI_TRANSLATIONS.en[key]) {
-      return UI_TRANSLATIONS.en[key];
+      return interpolate(UI_TRANSLATIONS.en[key], vars);
     }
     if (UI_TRANSLATIONS.en && UI_TRANSLATIONS.en[normalizedKey]) {
-      return UI_TRANSLATIONS.en[normalizedKey];
+      return interpolate(UI_TRANSLATIONS.en[normalizedKey], vars);
     }
 
-    return defaultVal || key;
+    return interpolate(defaultVal || key, vars);
   };
 
-  const isRtl = Boolean(SUPPORTED_LANGUAGES.find((l) => l.code === language)?.isRtl);
+  const tPlural = (
+    keyBase: string,
+    count: number,
+    singularFallback: string,
+    pluralFallback?: string
+  ): string => {
+    let category: Intl.LDMLPluralRule = count === 1 ? 'one' : 'other';
+    try {
+      category = new Intl.PluralRules(getIntlLocale(language)).select(count);
+    } catch {
+      category = count === 1 ? 'one' : 'other';
+    }
+    const formattedCount = formatLocalizedNumber(count, language);
+    const candidateKey = `${keyBase}_${category}`;
+    const currentMap = UI_TRANSLATIONS[language] || UI_TRANSLATIONS.en;
+    const raw =
+      currentMap?.[candidateKey] ||
+      currentMap?.[`${keyBase}_${category === 'one' ? 'one' : 'other'}`] ||
+      (category === 'one' ? singularFallback : pluralFallback || `${singularFallback}s`);
+    if (raw.includes('{count}') || raw.includes('{{count}}')) {
+      return interpolate(raw, { count: formattedCount });
+    }
+    return `${formattedCount} ${raw}`;
+  };
+
+  const isRtl = RTL_LANGUAGE_CODES.has(language);
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t, isRtl }}>
+    <LanguageContext.Provider value={{ language, setLanguage, t, tPlural, isRtl }}>
       {children}
     </LanguageContext.Provider>
   );

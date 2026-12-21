@@ -497,7 +497,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
         <div className="relative z-30 pt-safe px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 to-transparent">
           <button
             type="button"
-            aria-label="Close Story Studio"
+            aria-label={t('close_story_studio', 'Close Story Studio')}
             onClick={() => {
               if (hasUnsavedWork) setShowDiscardConfirm(true);
               else onClose();
@@ -512,7 +512,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                aria-label="Upload photo or video"
+                aria-label={t('upload_photo_or_video', 'Upload photo or video')}
                 className="h-9 px-3 rounded-full bg-black/50 backdrop-blur-md text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
               >
                 <Upload className="w-3.5 h-3.5 text-[#0A84FF]" />
@@ -522,7 +522,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMediaType((prev) => (prev === 'text' ? 'photo' : 'text'))}
-                aria-label="Text story mode"
+                aria-label={t('text_story_mode', 'Text story mode')}
                 className={`h-9 px-3 rounded-full backdrop-blur-md text-[13px] font-medium cursor-pointer ios-press ${
                   mediaType === 'text' ? 'bg-[#0A84FF] text-white' : 'bg-black/50 text-white'
                 }`}
@@ -533,7 +533,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIsPreviewMode(true)}
-                aria-label="Preview story"
+                aria-label={t('preview_story', 'Preview story')}
                 className="min-w-[40px] h-9 px-2.5 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center gap-1 text-[13px] cursor-pointer ios-press"
               >
                 <Eye className="w-4 h-4" />
@@ -588,7 +588,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
           {isProcessingMedia && (
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center gap-2 z-40">
               <div className="w-8 h-8 rounded-full border-2 border-[#0A84FF] border-t-transparent animate-spin" />
-              <p className="text-[13px] text-white/85">Optimizing media...</p>
+              <p className="text-[13px] text-white/85">{t('optimizing_media', 'Optimizing media...')}</p>
             </div>
           )}
 
@@ -640,7 +640,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     e.stopPropagation();
                     setTextOverlays((prev) => prev.filter((item) => item.id !== ov.id));
                   }}
-                  aria-label="Remove text"
+                  aria-label={t('remove_text', 'Remove text')}
                   className="ml-2 inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/20 text-[10px] align-middle"
                 >
                   ×
@@ -723,7 +723,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                       e.stopPropagation();
                       setStickers((prev) => prev.filter((item) => item.id !== st.id));
                     }}
-                    aria-label="Remove sticker"
+                    aria-label={t('remove_sticker', 'Remove sticker')}
                     className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-black/80 border border-white/25 text-white text-[11px] flex items-center justify-center"
                   >
                     ×
@@ -749,7 +749,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setPoll(null)}
-                  aria-label="Remove poll"
+                  aria-label={t('remove_poll', 'Remove poll')}
                   className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-black border border-white/25 text-white text-[11px] flex items-center justify-center cursor-pointer"
                 >
                   ×
@@ -822,11 +822,11 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={handleUndoDraw}
-                aria-label="Undo brush stroke"
+                aria-label={t('undo_brush_stroke', 'Undo brush stroke')}
                 className="px-2.5 py-1 rounded-lg bg-white/15 text-[12px] flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Undo</span>
+                <span>{t('undo', 'Undo')}</span>
               </button>
               <button
                 type="button"
@@ -842,7 +842,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
         {!isPreviewMode && activeTool === 'crop' && mediaType !== 'text' && (
           <div className="relative z-30 mx-3 mb-2 p-3 rounded-2xl bg-black/75 backdrop-blur-xl border border-white/15 space-y-2">
             <div className="flex items-center justify-between text-[12px]">
-              <span className="font-medium text-white/80">Zoom &amp; Reposition</span>
+              <span className="font-medium text-white/80">{t('zoom_and_reposition', 'Zoom & Reposition')}</span>
               <button
                 type="button"
                 onClick={() => setCropTransform({ scale: 1, offsetX: 0, offsetY: 0 })}
@@ -867,7 +867,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 />
               </label>
               <label className="space-y-1">
-                <span>Pan X</span>
+                <span>{t('pan_x', 'Pan X')}</span>
                 <input
                   type="range"
                   min={-90}
@@ -881,7 +881,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 />
               </label>
               <label className="space-y-1">
-                <span>Pan Y</span>
+                <span>{t('pan_y', 'Pan Y')}</span>
                 <input
                   type="range"
                   min={-90}
@@ -960,7 +960,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={handleSaveDraft}
-                aria-label="Save draft"
+                aria-label={t('save_draft', 'Save draft')}
                 className="h-11 px-3.5 rounded-full bg-white/12 text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
               >
                 <Save className="w-4 h-4" />
@@ -985,14 +985,14 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
       <BottomSheet
         isOpen={activeTool === 'text'}
         onClose={() => setActiveTool(null)}
-        title="Add Text Overlay"
+        title={t('add_text_overlay', 'Add Text Overlay')}
       >
         <div className="p-4 space-y-4">
           <textarea
             rows={2}
             value={draftOverlayText}
             onChange={(e) => setDraftOverlayText(e.target.value)}
-            placeholder="Write something to place on your story..."
+            placeholder={t('write_story_text_placeholder', 'Write something to place on your story...')}
             className="w-full p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[16px] text-black dark:text-white outline-none resize-none"
           />
 
@@ -1085,7 +1085,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
           setActiveTool(null);
           setStickerFormMode(null);
         }}
-        title="Stickers & Interactive Tools"
+        title={t('stickers_and_tools', 'Stickers & Interactive Tools')}
       >
         <div className="p-4 space-y-4">
           {!stickerFormMode ? (
@@ -1145,7 +1145,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="text"
                 value={pollQ}
                 onChange={(e) => setPollQ(e.target.value)}
-                placeholder="Ask a question..."
+                placeholder={t('ask_a_question_placeholder', 'Ask a question...')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] outline-none"
               />
               <div className="grid grid-cols-2 gap-2">
@@ -1153,14 +1153,14 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   type="text"
                   value={pollA}
                   onChange={(e) => setPollA(e.target.value)}
-                  placeholder="Option A"
+                  placeholder={t('option_a', 'Option A')}
                   className="h-11 px-3 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] outline-none"
                 />
                 <input
                   type="text"
                   value={pollB}
                   onChange={(e) => setPollB(e.target.value)}
-                  placeholder="Option B"
+                  placeholder={t('option_b', 'Option B')}
                   className="h-11 px-3 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] outline-none"
                 />
               </div>
@@ -1192,7 +1192,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="text"
                 value={questionPrompt}
                 onChange={(e) => setQuestionPrompt(e.target.value)}
-                placeholder="Prompt for viewers..."
+                placeholder={t('prompt_for_viewers', 'Prompt for viewers...')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] outline-none"
               />
               <div className="flex gap-2">
@@ -1264,7 +1264,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="text"
                 value={locationText}
                 onChange={(e) => setLocationText(e.target.value)}
-                placeholder="City, neighborhood, or spot"
+                placeholder={t('location_placeholder_spot', 'City, neighborhood, or spot')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] outline-none"
               />
               <div className="flex gap-2">
@@ -1303,7 +1303,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="text"
                 value={linkLabelInput}
                 onChange={(e) => setLinkLabelInput(e.target.value)}
-                placeholder="Button label (e.g. Read Episode)"
+                placeholder={t('button_label_example', 'Button label (e.g. Read Episode)')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] outline-none"
               />
               <div className="flex gap-2">
@@ -1346,7 +1346,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="text"
                 value={countdownTitle}
                 onChange={(e) => setCountdownTitle(e.target.value)}
-                placeholder="Countdown event title"
+                placeholder={t('countdown_event_title', 'Countdown event title')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] outline-none"
               />
               <div className="grid grid-cols-3 gap-2">
@@ -1400,7 +1400,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="text"
                 value={sliderQuestion}
                 onChange={(e) => setSliderQuestion(e.target.value)}
-                placeholder="Slider prompt"
+                placeholder={t('slider_prompt', 'Slider prompt')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] outline-none"
               />
               <div className="flex items-center gap-2">
@@ -1456,21 +1456,21 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
       <BottomSheet
         isOpen={activeTool === 'caption'}
         onClose={() => setActiveTool(null)}
-        title="Caption & Location"
+        title={t('caption_and_location', 'Caption & Location')}
       >
         <div className="p-4 space-y-3">
           <textarea
             rows={3}
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
-            placeholder="Write a caption for your story..."
+            placeholder={t('write_story_caption', 'Write a caption for your story...')}
             className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white outline-none resize-none"
           />
           <input
             type="text"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            placeholder="Add location (optional)"
+            placeholder={t('add_location_optional', 'Add location (optional)')}
             className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white outline-none"
           />
           <Button variant="primary" size="md" fullWidth onClick={() => setActiveTool(null)}>
@@ -1535,7 +1535,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
         ) : (
           <div className="p-4 space-y-4">
             <div className="space-y-2">
-              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase">Who Can See</p>
+              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase">{t('who_can_see', 'Who Can See')}</p>
               <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
                 {[
                   { id: 'everyone' as const, label: 'Everyone' },
@@ -1566,12 +1566,12 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase">Allow Replies</p>
+              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase">{t('allow_replies', 'Allow Replies')}</p>
               <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
                 {[
-                  { id: 'everyone' as const, label: 'Everyone' },
-                  { id: 'subscribers' as const, label: 'Subscribers' },
-                  { id: 'off' as const, label: 'Off' },
+                  { id: 'everyone' as const, label: t('everyone', 'Everyone') },
+                  { id: 'subscribers' as const, label: t('subscribers', 'Subscribers') },
+                  { id: 'off' as const, label: t('off', 'Off') },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -1620,8 +1620,8 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
 
             <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between">
               <div>
-                <p className="text-[15px] font-semibold">Save to Archive</p>
-                <p className="text-[12px] text-[#8E8E93]">Keep in private archive for Highlights</p>
+                <p className="text-[15px] font-semibold">{t('save_to_archive', 'Save to Archive')}</p>
+                <p className="text-[12px] text-[#8E8E93]">{t('keep_in_private_archive', 'Keep in private archive for Highlights')}</p>
               </div>
               <Toggle checked={saveToArchive} onChange={setSaveToArchive} ariaLabel="Save to archive" />
             </div>
@@ -1637,7 +1637,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
       <Dialog
         isOpen={showDiscardConfirm}
         onClose={() => setShowDiscardConfirm(false)}
-        title="Discard Story?"
+        title={t('discard_story_q', 'Discard Story?')}
         description="You can save your work as a draft to finish later, or discard it now."
         confirmLabel="Discard"
         destructive

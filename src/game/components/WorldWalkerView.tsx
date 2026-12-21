@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../utils/i18n';
 import { ChevronLeft, ChevronRight, DoorOpen, Heart, MessageCircle } from 'lucide-react';
 import { getCharactersAtLocation } from '../characterData';
 import { getOutfitById, resolvePlayer3DModelId } from '../saveSystem';
@@ -42,6 +43,7 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
   onEnterLocation,
   onTalkNpc,
 }) => {
+  const { t } = useLanguage();
   const [isWalking, setIsWalking] = useState(false);
   const walkDirRef = useRef<'left' | 'right' | null>(null);
   const swipeStartRef = useRef<{ x: number; playerX: number } | null>(null);
@@ -290,11 +292,11 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
             onPointerUp={stopWalk}
             onPointerLeave={stopWalk}
             onPointerCancel={stopWalk}
-            aria-label="Walk left"
+            aria-label={t('walk_left', 'Walk left')}
             className="flex-1 min-h-[48px] rounded-2xl bg-[#F4EFF6] dark:bg-[#23212D] active:bg-[#0A84FF] active:text-white text-[#2F242D] dark:text-white font-semibold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer touch-none"
           >
             <ChevronLeft className="w-5 h-5" />
-            <span>Walk Left</span>
+            <span>{t('walk_left', 'Walk left')}</span>
           </button>
 
           <button
@@ -303,10 +305,10 @@ export const WorldWalkerView: React.FC<WorldWalkerViewProps> = ({
             onPointerUp={stopWalk}
             onPointerLeave={stopWalk}
             onPointerCancel={stopWalk}
-            aria-label="Walk right"
+            aria-label={t('walk_right', 'Walk right')}
             className="flex-1 min-h-[48px] rounded-2xl bg-[#F4EFF6] dark:bg-[#23212D] active:bg-[#0A84FF] active:text-white text-[#2F242D] dark:text-white font-semibold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer touch-none"
           >
-            <span>Walk Right</span>
+            <span>{t('walk_right', 'Walk right')}</span>
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>

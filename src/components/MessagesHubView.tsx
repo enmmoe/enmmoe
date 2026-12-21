@@ -1374,7 +1374,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
 
                           {hasUnread && !isEditRequestsMode && (
                             <span
-                              aria-label="Unread spam request"
+                              aria-label={t('unread_spam_request', 'Unread spam request')}
                               className="w-[8px] h-[8px] rounded-full bg-[#0A84FF] dark:bg-[#0A84FF] shrink-0"
                             />
                           )}
@@ -1507,7 +1507,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
 
                           {hasUnread && !isEditRequestsMode && (
                             <span
-                              aria-label="Unread message request"
+                              aria-label={t('unread_message_request', 'Unread message request')}
                               className="w-[8px] h-[8px] rounded-full bg-[#0A84FF] dark:bg-[#0A84FF] shrink-0"
                             />
                           )}
@@ -1689,7 +1689,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 <span>{t('filters', 'Filters')}</span>
                 {inboxFilter !== 'all' && (
                   <span
-                    aria-label="Filter active"
+                    aria-label={t('filter_active', 'Filter active')}
                     className="w-1.5 h-1.5 rounded-full bg-[#0A84FF] shrink-0"
                   />
                 )}
@@ -1697,7 +1697,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
 
               <div
                 role="tablist"
-                aria-label="Inbox sections"
+                aria-label={t('inbox_sections', 'Inbox sections')}
                 className="flex items-center gap-6 shrink-0"
               >
                 {/* 2. Primary */}
@@ -1986,13 +1986,13 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                             )}
                             {isPinned && (
                               <Pin
-                                aria-label="Pinned"
+                                aria-label={t('pinned_label', 'Pinned')}
                                 className="w-3 h-3 text-[#8E8E93] shrink-0 rotate-45"
                               />
                             )}
                             {isMuted && (
                               <BellOff
-                                aria-label="Muted"
+                                aria-label={t('muted', 'Muted')}
                                 className="w-3 h-3 text-[#8E8E93] shrink-0"
                               />
                             )}
@@ -2593,7 +2593,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setInChatSearchQuery('')}
-                          aria-label="Clear search"
+                          aria-label={t('clear_search', 'Clear search')}
                           className="p-0.5 text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -2618,7 +2618,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                               (i) => (i - 1 + inChatMatches.length) % inChatMatches.length
                             )
                           }
-                          aria-label="Previous match"
+                          aria-label={t('previous_match', 'Previous match')}
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-[#0A84FF] disabled:opacity-30 cursor-pointer"
                         >
                           <ChevronUp className="w-4 h-4" />
@@ -2629,7 +2629,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           onClick={() =>
                             setInChatMatchIdx((i) => (i + 1) % inChatMatches.length)
                           }
-                          aria-label="Next match"
+                          aria-label={t('next_match', 'Next match')}
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-[#0A84FF] disabled:opacity-30 cursor-pointer"
                         >
                           <ChevronDown className="w-4 h-4" />
@@ -3224,7 +3224,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 label={t('or_message_by_username', 'Or message by username')}
                 value={customUsername}
                 onChange={(e) => setCustomUsername(e.target.value)}
-                placeholder="e.g. ariana_studio"
+                placeholder={t('example_handle_placeholder', 'e.g. username')}
               />
             </div>
             <Button
@@ -3798,7 +3798,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             label={t('group_name', 'Group Name')}
             value={newGroupName}
             onChange={(e) => setNewGroupName(e.target.value)}
-            placeholder="e.g. Weekend Readers"
+            placeholder={t('example_group_placeholder', 'e.g. Weekend Readers')}
           />
 
           <div className="space-y-1 max-h-60 overflow-y-auto">
@@ -4249,7 +4249,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 className="text-[18px] font-semibold text-black dark:text-white tracking-tight"
               >
                 {deleteRequestsConfirm.ids?.length
-                  ? t('delete_selected_requests', `Delete ${deleteRequestsConfirm.ids.length} requests?`)
+                  ? t('delete_selected_requests', 'Delete {count} requests?', { count: deleteRequestsConfirm.ids.length })
                   : deleteRequestsConfirm.scope === 'spam'
                   ? t('delete_all_spam', 'Delete all spam?')
                   : t('delete_all_requests', 'Delete all requests?')}

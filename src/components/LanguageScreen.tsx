@@ -4,11 +4,10 @@ import { BackButton } from './BackButton';
 import {
   useLanguage,
   SUPPORTED_LANGUAGES,
-  POPULAR_LANGUAGE_CODES,
   LanguageCode,
   SupportedLanguage,
 } from '../utils/i18n';
-import { EmptyState, SearchBar, useToast } from './ui';
+import { EmptyState, SearchBar } from './ui';
 
 interface LanguageScreenProps {
   onBack: () => void;
@@ -17,58 +16,47 @@ interface LanguageScreenProps {
 
 export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
   const { language, setLanguage, t, isRtl } = useLanguage();
-  const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
 
-  const suggestedLanguages = useMemo(() => {
-    const list: SupportedLanguage[] = [];
-    const current = SUPPORTED_LANGUAGES.find((l) => l.code === language);
-    if (current) list.push(current);
-    POPULAR_LANGUAGE_CODES.forEach((code) => {
-      if (code !== language) {
-        const found = SUPPORTED_LANGUAGES.find((l) => l.code === code);
-        if (found) list.push(found);
+  const allSortedLanguages = useMemo(() => {
+    const uniqueByCode = new Map<LanguageCode, SupportedLanguage>();
+    for (const lang of SUPPORTED_LANGUAGES) {
+      if (!uniqueByCode.has(lang.code)) {
+        uniqueByCode.set(lang.code, lang);
       }
-    });
-    return list.slice(0, 8);
-  }, [language]);
+    }
+    return Array.from(uniqueByCode.values()).sort((a, b) =>
+      a.nativeName.localeCompare(b.nativeName, 'en', { sensitivity: 'base' })
+    );
+  }, []);
 
   const filteredLanguages = useMemo(() => {
-    if (!searchQuery.trim()) return [];
     const q = searchQuery.toLowerCase().trim();
-    return SUPPORTED_LANGUAGES.filter(
+    if (!q) return allSortedLanguages;
+    return allSortedLanguages.filter(
       (l) =>
         l.name.toLowerCase().includes(q) ||
         l.nativeName.toLowerCase().includes(q) ||
         l.code.toLowerCase().includes(q)
     );
-  }, [searchQuery]);
+  }, [searchQuery, allSortedLanguages]);
 
-  const allSortedLanguages = useMemo(
-    () => [...SUPPORTED_LANGUAGES].sort((a, b) => a.nativeName.localeCompare(b.nativeName)),
-    []
-  );
-
-  const handleSelectLanguage = (code: LanguageCode, langName: string) => {
+  const handleSelectLanguage = (code: LanguageCode) => {
     setLanguage(code);
-    showToast(`${t('language_updated', 'Language updated')}: ${langName}`, {
-      type: 'success',
-      durationMs: 2000,
-    });
   };
 
-  const renderRow = (lang: SupportedLanguage, keyPrefix: string) => {
+  const renderRow = (lang: SupportedLanguage) => {
     const isSelected = language === lang.code;
     return (
       <button
-        key={`${keyPrefix}-${lang.code}`}
-        id={keyPrefix === 'suggested' ? `lang-row-${lang.code}` : undefined}
+        key={lang.code}
+        id={`lang-row-${lang.code}`}
         type="button"
-        onClick={() => handleSelectLanguage(lang.code, lang.nativeName)}
-        className="w-full px-4 py-3 flex items-center justify-between text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.04] transition-colors"
+        onClick={() => handleSelectLanguage(lang.code)}
+        className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.04] transition-colors"
       >
         <div className="min-w-0 pr-3">
-          <p className="text-[17px] font-normal text-black dark:text-white leading-snug truncate">
+          <p className="text-[16px] font-normal text-black dark:text-white leading-snug truncate">
             {lang.nativeName}
           </p>
           {lang.name !== lang.nativeName && (
@@ -87,9 +75,9 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
     <div
       id="ios-language-screen"
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="min-h-full w-full flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
+      className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
     >
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe">
+      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
         <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
           <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton id="btn-language-back" onClick={onBack} />
@@ -102,7 +90,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
           <div className="min-w-[76px] shrink-0" />
         </div>
 
-        <div className="max-w-2xl mx-auto px-4 pb-3 pt-1">
+        <div className="max-w-2xl mx-auto px-4 pb-2.5 pt-0.5">
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
@@ -113,41 +101,19 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-5 max-w-2xl w-full mx-auto space-y-6 pb-12">
-        {searchQuery.trim() ? (
-          filteredLanguages.length === 0 ? (
-            <EmptyState
-              icon={<Search className="w-6 h-6" />}
-              title={t('search_language', 'Search languages')}
-              description={`"${searchQuery}"`}
-              actionLabel={t('clear_search', 'Clear Search')}
-              onAction={() => setSearchQuery('')}
-            />
-          ) : (
-            <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
-              {filteredLanguages.map((lang) => renderRow(lang, 'search'))}
-            </div>
-          )
+      <div className="flex-1 overflow-y-auto w-full max-w-2xl mx-auto pb-12">
+        {searchQuery.trim() && filteredLanguages.length === 0 ? (
+          <EmptyState
+            icon={<Search className="w-6 h-6" />}
+            title={t('search_language', 'Search languages')}
+            description={`"${searchQuery}"`}
+            actionLabel={t('clear_search', 'Clear Search')}
+            onAction={() => setSearchQuery('')}
+          />
         ) : (
-          <>
-            <section>
-              <h2 className="text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider px-4 mb-2">
-                {t('suggested_languages', 'Suggested')}
-              </h2>
-              <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
-                {suggestedLanguages.map((lang) => renderRow(lang, 'suggested'))}
-              </div>
-            </section>
-
-            <section>
-              <h2 className="text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider px-4 mb-2">
-                {t('all_languages', 'All Languages')}
-              </h2>
-              <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
-                {allSortedLanguages.map((lang) => renderRow(lang, 'all'))}
-              </div>
-            </section>
-          </>
+          <div className="w-full bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+            {filteredLanguages.map(renderRow)}
+          </div>
         )}
       </div>
     </div>

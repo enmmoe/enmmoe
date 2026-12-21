@@ -195,7 +195,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                 {!notif.isRead && (
                   <span
                     role="status"
-                    aria-label="Unread"
+                    aria-label={t('unread_label', 'Unread')}
                     className="inline-flex items-center gap-1 shrink-0"
                   >
                     <span className="w-2.5 h-2.5 rounded-full bg-[#0A84FF]" />

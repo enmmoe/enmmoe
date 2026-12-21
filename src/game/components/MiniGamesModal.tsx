@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLanguage } from '../../utils/i18n';
 import { Camera, Coffee, ShoppingBag, Sparkles, X } from 'lucide-react';
 
 export type MiniGameKind = 'cafe_barista' | 'boutique_stylist' | 'park_photo';
@@ -27,6 +28,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
   onComplete,
   onClose,
 }) => {
+  const { t } = useLanguage();
   const [round, setRound] = useState(1);
   const totalRounds = 4;
   const [score, setScore] = useState(0);
@@ -108,12 +110,12 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
   const currentOrder = STYLIST_ORDERS[orderIdx % STYLIST_ORDERS.length];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#191822] text-[#2F242D] dark:text-white p-5 shadow-2xl border border-black/10 dark:border-white/15 space-y-4">
+    <div className="fixed inset-0 z-50 bg-black/55 flex items-end sm:items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#141822] text-[#111827] dark:text-white p-5 shadow-2xl border border-black/10 dark:border-white/15 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            {kind === 'cafe_barista' && <Coffee className="w-5 h-5 text-[#F0688E]" />}
-            {kind === 'boutique_stylist' && <ShoppingBag className="w-5 h-5 text-[#8E6EB8]" />}
+            {kind === 'cafe_barista' && <Coffee className="w-5 h-5 text-[#0A84FF]" />}
+            {kind === 'boutique_stylist' && <ShoppingBag className="w-5 h-5 text-[#0A84FF]" />}
             {kind === 'park_photo' && <Camera className="w-5 h-5 text-[#0A84FF]" />}
             <h3 className="text-[18px] font-bold">
               {kind === 'cafe_barista'
@@ -126,7 +128,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close mini-game"
+            aria-label={t('close_mini_game', 'Close mini-game')}
             className="w-9 h-9 rounded-full bg-[#F4EFF6] dark:bg-[#272533] flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -151,7 +153,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
                   key={cat}
                   type="button"
                   onClick={() => handleStylistChoice(cat)}
-                  className="min-h-[46px] rounded-2xl bg-[#FFF6FA] dark:bg-[#2C293A] border border-black/8 dark:border-white/10 font-semibold text-[14px] cursor-pointer ios-press"
+                  className="min-h-[46px] rounded-2xl bg-[#F1F5F9] dark:bg-[#1F2635] border border-black/8 dark:border-white/10 font-semibold text-[14px] cursor-pointer"
                 >
                   {cat}
                 </button>
@@ -163,7 +165,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
             {/* Timing Target Track */}
             <div className="relative h-11 rounded-full bg-[#F4EFF6] dark:bg-[#242130] border border-black/10 dark:border-white/10 overflow-hidden">
               <div
-                className="absolute top-0 bottom-0 bg-[#FAD2E0] dark:bg-[#F0688E]/40 border-x-2 border-[#F0688E]"
+                className="absolute top-0 bottom-0 bg-[#0A84FF]/25 border-x-2 border-[#0A84FF]"
                 style={{ left: '38%', width: '26%' }}
               />
               <div
@@ -183,7 +185,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
         )}
 
         <p className="text-[13px] text-center text-[#8A7D85] min-h-[20px] flex items-center justify-center gap-1">
-          <Sparkles className="w-3.5 h-3.5 text-[#F0688E]" />
+          <Sparkles className="w-3.5 h-3.5 text-[#0A84FF]" />
           <span>{feedback}</span>
         </p>
       </div>

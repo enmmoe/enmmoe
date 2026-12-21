@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../utils/i18n';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -79,6 +80,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
   reduceMotion = false,
   initialGender = 'female',
 }) => {
+  const { t } = useLanguage();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -537,7 +539,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
       }`}
       role="dialog"
       aria-modal="true"
-      aria-label="3D Character Studio"
+      aria-label={t('character_3d_studio', '3D Character Studio')}
     >
       {/* Hidden GLB File Input */}
       <input
@@ -546,7 +548,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
         accept=".glb,.gltf"
         className="hidden"
         onChange={handleGlbUpload}
-        aria-label="Upload GLB or GLTF 3D model"
+        aria-label={t('upload_glb_model', 'Upload GLB or GLTF 3D model')}
       />
 
       {/* Top Bar — Solid crisp chrome, no blur over WebGL */}
@@ -559,7 +561,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             data-testid="studio-close-btn"
             onClick={onClose}
             className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
-            aria-label="Close 3D Character Studio"
+            aria-label={t('close_3d_studio', 'Close 3D Character Studio')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -583,7 +585,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             data-testid="studio-camera-preset-btn"
             onClick={() => applyCameraPreset(cameraPreset === 'full' ? 'portrait' : 'full')}
             className={`min-h-[36px] px-2.5 rounded-xl text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer ${subSurfaceCls}`}
-            aria-label="Toggle camera framing"
+            aria-label={t('toggle_camera_framing', 'Toggle camera framing')}
           >
             <Eye className="w-3.5 h-3.5 text-[#0A84FF]" />
             <span className="hidden sm:inline">{cameraPreset === 'full' ? 'Face' : 'Full'}</span>
@@ -593,7 +595,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             type="button"
             onClick={() => applyCameraPreset('full')}
             className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer ${subSurfaceCls}`}
-            aria-label="Reset camera view"
+            aria-label={t('reset_camera_view', 'Reset camera view')}
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -606,7 +608,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
               onToggleTheme?.();
             }}
             className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer ${subSurfaceCls}`}
-            aria-label="Toggle light or dark studio theme"
+            aria-label={t('toggle_studio_theme', 'Toggle light or dark studio theme')}
           >
             {studioDark ? <Sun className="w-4 h-4 text-[#0A84FF]" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -648,12 +650,12 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
           {dockCollapsed ? (
             <>
               <ChevronUp className="w-4 h-4 text-[#0A84FF]" />
-              <span>Show Controls</span>
+              <span>{t('show_controls', 'Show Controls')}</span>
             </>
           ) : (
             <>
               <ChevronDown className="w-4 h-4 text-[#0A84FF]" />
-              <span>Hide Controls</span>
+              <span>{t('hide_controls', 'Hide Controls')}</span>
             </>
           )}
         </button>
@@ -662,7 +664,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
       {/* Collapsible Bottom Studio Control Dock */}
       {!dockCollapsed && (
         <section
-          aria-label="3D Character Controls"
+          aria-label={t('character_3d_controls', '3D Character Controls')}
           className={`shrink-0 border-t ${surfaceCls} max-h-[44vh] sm:max-h-[40vh] flex flex-col`}
         >
           {/* Tab Strip */}
@@ -726,7 +728,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                 <div className={`p-3 rounded-xl space-y-2 ${subSurfaceCls}`}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[13px] font-semibold">Inspect Local Rigged .GLB</p>
+                      <p className="text-[13px] font-semibold">{t('inspect_local_glb', 'Inspect Local Rigged .GLB')}</p>
                       <p className={`text-[12px] ${mutedTextCls}`}>
                         Test updated rigged exports without overwriting originals.
                       </p>
@@ -752,7 +754,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             {/* WARDROBE TAB */}
             {activeTab === 'wardrobe' && (
               <div className={`p-3 rounded-xl text-[13px] space-y-1.5 ${subSurfaceCls}`}>
-                <p className="font-semibold">Single Fused Base Mesh Detected</p>
+                <p className="font-semibold">{t('single_fused_base_mesh', 'Single Fused Base Mesh Detected')}</p>
                 <p className={`text-[12px] leading-snug ${mutedTextCls}`}>
                   This GLB contains 1 fused mesh without separated garment nodes (Top/Bottom/Shoes). Modular 3D cloth swaps require splitting clothing meshes in Blender (see Inspect → Upgrade Workflow).
                 </p>
@@ -887,7 +889,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
 
                 {inspectionReport.warnings.length > 0 && (
                   <div className={`p-3 rounded-xl space-y-1 border ${studioDark ? 'border-white/10 bg-[#2C2C2E]' : 'border-black/10 bg-[#F2F2F7]'}`}>
-                    <p className="text-[12px] font-semibold text-[#0A84FF]">Verified Binary Findings</p>
+                    <p className="text-[12px] font-semibold text-[#0A84FF]">{t('verified_binary_findings', 'Verified Binary Findings')}</p>
                     {inspectionReport.warnings.map((w, i) => (
                       <p key={i} className="text-[12px] leading-snug">{w}</p>
                     ))}
@@ -895,7 +897,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                 )}
 
                 <div className={`p-3 rounded-xl space-y-1.5 ${subSurfaceCls}`}>
-                  <p className="text-[12px] font-semibold">Non-Destructive Rigging & Wardrobe Workflow</p>
+                  <p className="text-[12px] font-semibold">{t('non_destructive_rigging', 'Non-Destructive Rigging & Wardrobe Workflow')}</p>
                   {COMPATIBLE_RIGGING_WORKFLOW.map((step) => (
                     <p key={step.stage} className={`text-[11px] leading-snug ${mutedTextCls}`}>
                       <strong className={studioDark ? 'text-white' : 'text-black'}>{step.stage}:</strong>{' '}

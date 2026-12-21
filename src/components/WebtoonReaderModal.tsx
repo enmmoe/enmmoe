@@ -649,8 +649,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     }
     showToast(
       nextLiked
-        ? `Liked ${webtoon.title}`
-        : `Removed ${webtoon.title} from Likes`,
+        ? t('liked_item', 'Liked {title}', { title: webtoon.title })
+        : t('removed_from_likes', 'Removed {title} from Likes', { title: webtoon.title }),
       { type: 'success', durationMs: 1800 }
     );
   };
@@ -660,10 +660,12 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     const next = !subscribed;
     setSubscribed(next);
     onToggleSubscribe?.(webtoon.id);
-    showToast(next ? `Subscribed to ${webtoon.title}` : 'Unsubscribed', {
-      type: 'success',
-      durationMs: 2000,
-    });
+    showToast(
+      next
+        ? t('subscribed_to', 'Subscribed to {title}', { title: webtoon.title })
+        : t('unsubscribed', 'Unsubscribed'),
+      { type: 'success', durationMs: 2000 }
+    );
   };
 
   const handleShare = async () => {
@@ -785,7 +787,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-[15px] font-semibold">{t('auto_hide_controls', 'Auto-Hide Controls')}</p>
-            <p className="text-[13px] text-[#8E8E93]">Hide reader bars while scrolling</p>
+            <p className="text-[13px] text-[#8E8E93]">{t('hide_reader_bars', 'Hide reader bars while scrolling')}</p>
           </div>
           <Toggle
             checked={readerPrefs.autoHideControls}
@@ -872,7 +874,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
           <button
             type="submit"
             disabled={!commentInput.trim()}
-            aria-label="Post episode comment"
+            aria-label={t('post_episode_comment', 'Post episode comment')}
             className="w-10 h-10 rounded-full bg-[#0A84FF] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer ios-press"
           >
             <Send className="w-4 h-4" />
@@ -999,7 +1001,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowPreferencesSheet(true)}
-                    aria-label="Reader preferences"
+                    aria-label={t('reader_preferences', 'Reader Preferences')}
                     className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
                   >
                     <SlidersHorizontal className="w-[20px] h-[20px] stroke-[1.85]" />
@@ -1007,7 +1009,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowEpisodesSheet(true)}
-                    aria-label="Episode list"
+                    aria-label={t('episode_list', 'Episode list')}
                     className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
                   >
                     <List className="w-[21px] h-[21px] stroke-[1.85]" />
@@ -1157,7 +1159,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     min={0}
                     max={100}
                     value={readPercent}
-                    aria-label="Reading progress"
+                    aria-label={t('reading_progress', 'Reading progress')}
                     onChange={(e) => handleScrubProgress(Number(e.target.value))}
                     className="flex-1 accent-[#0A84FF] h-1.5 cursor-pointer"
                   />
@@ -1174,7 +1176,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-medium text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
                   >
                     <ChevronLeft className="w-4 h-4" />
-                    <span>Prev</span>
+                    <span>{t('prev_short', 'Prev')}</span>
                   </button>
 
                   <button
@@ -1192,7 +1194,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     onClick={() => goToEpisode(currentEpisodeIndex + 1)}
                     className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
                   >
-                    <span>Next</span>
+                    <span>{t('next_short', 'Next')}</span>
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -1282,7 +1284,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             <button
               type="button"
               onClick={() => setShowPreferencesSheet(true)}
-              aria-label="Reader preferences"
+              aria-label={t('reader_preferences', 'Reader Preferences')}
               className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
             >
               <SlidersHorizontal className="w-[20px] h-[20px] stroke-[1.85]" />
@@ -1290,7 +1292,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             <button
               type="button"
               onClick={handleShare}
-              aria-label="Share series"
+              aria-label={t('share_series', 'Share series')}
               className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
             >
               <Share2 className="w-[20px] h-[20px] stroke-[1.85]" />
@@ -1412,7 +1414,11 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 type="button"
                 onClick={handleToggleLikeSeries}
                 aria-pressed={seriesLiked}
-                aria-label={seriesLiked ? `Unlike ${webtoon.title}` : `Like ${webtoon.title}`}
+                aria-label={
+                  seriesLiked
+                    ? t('unlike_item', 'Unlike {title}', { title: webtoon.title })
+                    : t('like_item', 'Like {title}', { title: webtoon.title })
+                }
                 className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
               >
                 <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../utils/i18n';
 import {
   ArrowLeft,
   BedDouble,
@@ -38,7 +39,6 @@ import {
   OUTFIT_CATEGORY_LABELS,
   getAllOutfitCategories,
 } from '../wardrobeCatalog';
-import { LocationIllustrationBackdrop, WebtoonPortrait } from '../webtoonArt';
 import { MiniGameKind, MiniGamesModal } from './MiniGamesModal';
 
 export interface LocationSceneViewProps {
@@ -98,6 +98,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
   onOpenPhotoStudio,
   onShowToast,
 }) => {
+  const { t } = useLanguage();
   const [boutiqueTab, setBoutiqueTab] = useState<'outfits' | 'gifts' | 'generate'>('outfits');
   const [categoryFilter, setCategoryFilter] = useState<'all' | OutfitCategory>('all');
   const [previewOutfitId, setPreviewOutfitId] = useState<string>(player.equippedOutfitId);
@@ -231,48 +232,43 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
   const previewOutfit = getOutfitById(previewOutfitId, customOutfits);
 
   return (
-    <div className="flex flex-col h-full bg-[#FFFDFB] dark:bg-[#121216] text-[#2F242D] dark:text-white overflow-y-auto pb-20">
-      {/* Illustrated Scene Banner */}
-      <div className="relative h-44 sm:h-52 w-full shrink-0">
-        <LocationIllustrationBackdrop
-          location={location}
-          timeOfDay={timeOfDay}
-          className="w-full h-full"
-        />
-
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+    <div className="flex flex-col h-full bg-[#F8FAFC] dark:bg-[#0F1219] text-[#111827] dark:text-white overflow-y-auto pb-8">
+      {/* Clean Architectural Scene Header (no 2D cartoon illustration backdrop) */}
+      <div className="relative w-full shrink-0 bg-gradient-to-br from-[#0F2744] via-[#1B3A5F] to-[#274D78] text-white px-4 pt-3 pb-4">
+        <div className="flex items-center justify-between gap-2 mb-3">
           <button
             type="button"
             onClick={onLeaveToStreet}
-            className="min-h-[40px] px-3.5 rounded-full bg-white/90 dark:bg-[#1C1C1E]/90 text-[#2F242D] dark:text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-sm cursor-pointer ios-press"
+            className="min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Street</span>
+            <span>{t('back_to_3d_city', 'Back to 3D City')}</span>
           </button>
 
-          <div className="px-3 py-1.5 rounded-full bg-white/90 dark:bg-[#1C1C1E]/90 text-[12px] font-semibold shadow-sm">
-            {meta.name} · {meta.koreanName}
+          <div className="text-right">
+            <p className="text-[13px] font-bold leading-tight">{meta.name}</p>
+            <p className="text-[11px] text-white/75 leading-tight">{meta.koreanName}</p>
           </div>
         </div>
 
+        <p className="text-[12px] text-white/80 mb-2">{meta.subtitle}</p>
+
         {/* Characters Currently Visiting This Location */}
         {scheduledNpcs.length > 0 && (
-          <div className="absolute bottom-2.5 left-3 right-3 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
             {scheduledNpcs.map((npc) => (
               <button
                 key={npc.id}
                 type="button"
                 onClick={() => onTalkCharacter(npc)}
-                className="shrink-0 pl-1.5 pr-3 py-1 rounded-full bg-white/95 dark:bg-[#1C1C1E]/95 shadow-md inline-flex items-center gap-2 cursor-pointer ios-press"
+                className="shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-white/95 text-[#111827] shadow-sm inline-flex items-center gap-2 cursor-pointer"
               >
-                <div className="w-8 h-8 rounded-full overflow-hidden bg-[#FFF2F6]">
-                  <WebtoonPortrait
-                    appearance={npc.appearance}
-                    outfit={getOutfitById(npc.appearance.equippedOutfitId, customOutfits)}
-                    expression="smiling"
-                    className="w-full h-full"
-                  />
-                </div>
+                <span
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
+                  style={{ backgroundColor: npc.signatureColor || '#0A84FF' }}
+                >
+                  {npc.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+                </span>
                 <span className="text-[12px] font-semibold">
                   Talk to {npc.name.split(' ')[0]}
                 </span>
@@ -288,7 +284,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
           <>
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-[19px] font-bold">Cafe Bomnal Date & Counter</h2>
+                <h2 className="text-[19px] font-bold">{t('cafe_bomnal_date', 'Cafe Bomnal Date & Counter')}</h2>
                 <p className="text-[12px] text-[#8A7D85]">
                   Treat an adult friend or crush to coffee & Korean pastries
                 </p>
@@ -296,16 +292,16 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveMiniGame('cafe_barista')}
-                className="min-h-[40px] px-3.5 rounded-full bg-[#FFF0F5] dark:bg-[#2A2433] border border-[#F39CB2] text-[13px] font-semibold text-[#D84A76] dark:text-[#FF9EBB] inline-flex items-center gap-1.5 cursor-pointer ios-press"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#0A84FF]/12 border border-[#0A84FF]/30 text-[12px] font-semibold text-[#0A84FF] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Briefcase className="w-3.5 h-3.5" />
-                <span>Barista Job</span>
+                <span>{t('barista_job', 'Barista Job')}</span>
               </button>
             </div>
 
             {/* Invite Character Picker */}
             <div className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-[#8A7D85]">Invite to Your Table</h3>
+              <h3 className="text-[13px] font-semibold text-[#8A7D85]">{t('invite_to_table', 'Invite to Your Table')}</h3>
               <div className="grid grid-cols-3 gap-2">
                 {MAIN_CHARACTERS.map((npc) => {
                   const selected = npc.id === selectedDatePartnerId;
@@ -318,24 +314,22 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                         setSelectedDatePartnerId(npc.id);
                         setDateReaction(null);
                       }}
-                      className={`p-2 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer ${
+                      className={`p-2.5 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer ${
                         selected
-                          ? 'bg-[#FFF0F5] dark:bg-[#292234] border-[#F0688E]'
-                          : 'bg-white dark:bg-[#1A1922] border-black/8 dark:border-white/10'
+                          ? 'bg-[#0A84FF]/10 border-[#0A84FF]'
+                          : 'bg-white dark:bg-[#171C27] border-black/8 dark:border-white/10'
                       }`}
                     >
-                      <div className="w-12 h-12 rounded-full overflow-hidden bg-[#FFF6FA]">
-                        <WebtoonPortrait
-                          appearance={npc.appearance}
-                          outfit={getOutfitById(npc.appearance.equippedOutfitId, customOutfits)}
-                          expression={selected ? 'happy' : 'smiling'}
-                          className="w-full h-full"
-                        />
-                      </div>
+                      <span
+                        className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold text-white"
+                        style={{ backgroundColor: npc.signatureColor || '#0A84FF' }}
+                      >
+                        {npc.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+                      </span>
                       <span className="text-[12px] font-semibold truncate max-w-full">
                         {npc.name.split(' ')[0]}
                       </span>
-                      <span className="text-[10px] text-[#F0688E] inline-flex items-center gap-0.5">
+                      <span className="text-[10px] text-[#0A84FF] font-semibold inline-flex items-center gap-0.5">
                         <Heart className="w-2.5 h-2.5 fill-current" />
                         {rel?.affection ?? 0}
                       </span>
@@ -394,9 +388,9 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
             </div>
 
             {dateReaction && (
-              <div className="p-4 rounded-2xl bg-[#FFF4F8] dark:bg-[#262030] border border-[#F39CB2]/50 space-y-1.5">
-                <p className="text-[12px] font-bold text-[#D84A76] dark:text-[#FF9EBB]">
-                  {datePartner.name} smiles across the table:
+              <div className="p-4 rounded-2xl bg-[#EEF5FF] dark:bg-[#1A2438] border border-[#0A84FF]/30 space-y-1.5">
+                <p className="text-[12px] font-bold text-[#0A84FF]">
+                  {datePartner.name} says:
                 </p>
                 <p className="text-[14px] leading-relaxed">“{dateReaction}”</p>
               </div>
@@ -406,7 +400,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
               type="button"
               onClick={handleTriggerCafeDate}
               disabled={money < dateCost}
-              className="w-full min-h-[48px] rounded-2xl bg-[#F4A6B8] text-[#2F242D] font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer ios-press disabled:opacity-45"
+              className="w-full min-h-[48px] rounded-2xl bg-[#0A84FF] hover:bg-[#0070E0] text-white font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45"
             >
               <Coffee className="w-4 h-4" />
               <span>
@@ -420,7 +414,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
           <>
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-[19px] font-bold">Atelier Boutique</h2>
+                <h2 className="text-[19px] font-bold">{t('atelier_boutique', 'Atelier Boutique')}</h2>
                 <p className="text-[12px] text-[#8A7D85]">
                   {allOutfits.length} outfits across 8 Korean fashion categories
                 </p>
@@ -431,7 +425,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                 className="min-h-[40px] px-3.5 rounded-full bg-[#F2ECFF] dark:bg-[#272338] border border-[#B59DF0] text-[13px] font-semibold text-[#6F52B8] dark:text-[#CFC2F9] inline-flex items-center gap-1.5 cursor-pointer ios-press"
               >
                 <Briefcase className="w-3.5 h-3.5" />
-                <span>Stylist Job</span>
+                <span>{t('stylist_job', 'Stylist Job')}</span>
               </button>
             </div>
 
@@ -460,14 +454,11 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
             {boutiqueTab === 'outfits' && (
               <>
                 {/* Live Try-on Strip */}
-                <div className="p-3 rounded-2xl bg-[#FAF6FC] dark:bg-[#1A1824] border border-black/8 dark:border-white/10 flex items-center gap-3.5">
-                  <div className="w-[74px] h-[90px] rounded-2xl overflow-hidden bg-white dark:bg-[#242130] shrink-0">
-                    <WebtoonPortrait
-                      appearance={player}
-                      outfit={previewOutfit}
-                      expression="smiling"
-                      className="w-full h-full"
-                    />
+                <div className="p-3.5 rounded-2xl bg-white dark:bg-[#171C27] border border-black/8 dark:border-white/10 flex items-center gap-3.5">
+                  <div className="w-16 h-16 rounded-2xl shrink-0 border border-black/10 dark:border-white/15 overflow-hidden flex">
+                    <div className="w-1/2 h-full" style={{ backgroundColor: previewOutfit.palette.primary }} />
+                    <div className="w-1/4 h-full" style={{ backgroundColor: previewOutfit.palette.secondary }} />
+                    <div className="w-1/4 h-full" style={{ backgroundColor: previewOutfit.palette.accent }} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[11px] font-semibold text-[#8A7D85] uppercase">
@@ -529,13 +520,10 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                           onClick={() => setPreviewOutfitId(outfit.id)}
                           className="text-left cursor-pointer space-y-2"
                         >
-                          <div className="w-full h-24 rounded-xl overflow-hidden bg-[#FFF7FA] dark:bg-[#23212D] flex items-center justify-center">
-                            <WebtoonPortrait
-                              appearance={player}
-                              outfit={outfit}
-                              expression="smiling"
-                              className="h-full w-auto"
-                            />
+                          <div className="w-full h-16 rounded-xl overflow-hidden border border-black/8 dark:border-white/10 flex">
+                            <div className="w-3/5 h-full" style={{ backgroundColor: outfit.palette.primary }} />
+                            <div className="w-1/5 h-full" style={{ backgroundColor: outfit.palette.secondary }} />
+                            <div className="w-1/5 h-full" style={{ backgroundColor: outfit.palette.accent }} />
                           </div>
                           <div>
                             <p className="text-[13px] font-bold leading-tight truncate">
@@ -550,7 +538,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                         {isEquipped ? (
                           <div className="h-9 rounded-xl bg-[#0A84FF]/15 text-[#0A84FF] text-[12px] font-semibold flex items-center justify-center gap-1">
                             <Check className="w-3.5 h-3.5" />
-                            <span>Equipped</span>
+                            <span>{t('equipped', 'Equipped')}</span>
                           </div>
                         ) : isOwned ? (
                           <button
@@ -634,31 +622,13 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <WebtoonPortrait
-                          svgRef={previewSvgRef}
-                          appearance={player}
-                          outfit={{
-                            id: 'draft_preview',
-                            name: customOutfitName,
-                            category: customOutfitCategory,
-                            price: 0,
-                            description: genPrompt,
-                            fabricNote: 'Custom look',
-                            palette: CUSTOM_OUTFIT_PALETTES[customPaletteIdx],
-                            silhouette:
-                              customOutfitCategory === 'hanbok'
-                                ? 'hanbok'
-                                : customOutfitCategory === 'dresses'
-                                ? 'dress'
-                                : customOutfitCategory === 'winter'
-                                ? 'coat'
-                                : 'knit',
-                            reactionMood: 'bespoke',
-                          }}
-                          expression="smiling"
-                          showBackdrop
-                          className="w-full h-full"
-                        />
+                        <div className="w-full h-full flex flex-col">
+                          <div className="flex-1" style={{ backgroundColor: CUSTOM_OUTFIT_PALETTES[customPaletteIdx].primary }} />
+                          <div className="h-1/3 flex">
+                            <div className="flex-1" style={{ backgroundColor: CUSTOM_OUTFIT_PALETTES[customPaletteIdx].secondary }} />
+                            <div className="flex-1" style={{ backgroundColor: CUSTOM_OUTFIT_PALETTES[customPaletteIdx].accent }} />
+                          </div>
+                        </div>
                       )}
                     </div>
                     <div className="flex-1 space-y-2">
@@ -666,7 +636,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                         type="text"
                         value={customOutfitName}
                         onChange={(e) => setCustomOutfitName(e.target.value)}
-                        placeholder="Outfit name"
+                        placeholder={t('outfit_name', 'Outfit name')}
                         className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#262332] border border-black/8 dark:border-white/10 text-[13px] font-semibold"
                       />
                       <select
@@ -709,7 +679,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                     value={genPrompt}
                     onChange={(e) => setGenPrompt(e.target.value)}
                     rows={2}
-                    placeholder="Describe fabric, silhouette, and Korean webtoon styling..."
+                    placeholder={t('outfit_desc_placeholder', 'Describe fabric, silhouette, and Korean webtoon styling...')}
                     className="w-full p-2.5 rounded-xl bg-white dark:bg-[#262332] border border-black/8 dark:border-white/10 text-[13px] resize-none"
                   />
 
@@ -723,7 +693,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                       {genState.status === 'error' || genState.status === 'unavailable' ? (
                         <RefreshCw className="w-3.5 h-3.5 text-[#0A84FF]" />
                       ) : (
-                        <Sparkles className="w-3.5 h-3.5 text-[#F0688E]" />
+                        <Sparkles className="w-3.5 h-3.5 text-[#0A84FF]" />
                       )}
                       <span>
                         {genState.status === 'loading'
@@ -740,7 +710,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                       className="min-h-[42px] px-3 rounded-xl bg-[#0A84FF] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ios-press"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
-                      <span>Save & Equip</span>
+                      <span>{t('save_and_equip', 'Save & Equip')}</span>
                     </button>
                   </div>
 
@@ -757,7 +727,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
 
         {location === 'photo_studio' && (
           <div className="space-y-4">
-            <h2 className="text-[19px] font-bold">Starlight Photo Studio</h2>
+            <h2 className="text-[19px] font-bold">{t('starlight_photo_studio', 'Starlight Photo Studio')}</h2>
             <p className="text-[14px] text-[#6F646B] dark:text-[#A89CA5]">
               Compose Solo, Couple, Character, or Outfit portraits with pastel frames, stickers, captions, and PNG export.
             </p>
@@ -767,7 +737,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
               className="w-full min-h-[48px] rounded-2xl bg-[#0A84FF] text-white font-semibold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer ios-press"
             >
               <Camera className="w-4 h-4" />
-              <span>Open Photo Studio Booth</span>
+              <span>{t('open_photo_studio_booth', 'Open Photo Studio Booth')}</span>
             </button>
           </div>
         )}
@@ -776,7 +746,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-[19px] font-bold">Cherry Fountain Park</h2>
+                <h2 className="text-[19px] font-bold">{t('cherry_fountain_park', 'Cherry Fountain Park')}</h2>
                 <p className="text-[12px] text-[#8A7D85]">
                   Walk beneath pastel blossoms or earn won taking outdoor portraits
                 </p>
@@ -787,7 +757,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                 className="min-h-[42px] px-4 rounded-full bg-[#0A84FF] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
               >
                 <Camera className="w-3.5 h-3.5" />
-                <span>Photo Gig</span>
+                <span>{t('photo_gig', 'Photo Gig')}</span>
               </button>
             </div>
 
@@ -843,7 +813,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
 
         {location === 'home' && (
           <div className="space-y-4">
-            <h2 className="text-[19px] font-bold">Your Seongsu Loft</h2>
+            <h2 className="text-[19px] font-bold">{t('your_seongsu_loft', 'Your Seongsu Loft')}</h2>
             <p className="text-[14px] text-[#6F646B] dark:text-[#A89CA5]">
               Catch your breath, switch outfits in your closet, or sleep to start a fresh morning with updated character schedules.
             </p>
@@ -856,7 +826,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
               className="w-full min-h-[48px] rounded-2xl bg-[#A8C9F0] text-[#2F242D] font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer ios-press"
             >
               <BedDouble className="w-4 h-4" />
-              <span>Rest Until Tomorrow Morning</span>
+              <span>{t('rest_until_morning', 'Rest Until Tomorrow Morning')}</span>
             </button>
 
             <div className="space-y-2 pt-2">

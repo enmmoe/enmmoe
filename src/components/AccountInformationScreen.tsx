@@ -1,0 +1,221 @@
+import React from 'react';
+import { CheckCircle2, ChevronRight } from 'lucide-react';
+import { BackButton } from './BackButton';
+import { User } from '../types';
+import { useLanguage } from '../utils/i18n';
+
+interface AccountInformationScreenProps {
+  currentUser: User;
+  email: string;
+  isEmailVerified: boolean;
+  onBack: () => void;
+  onOpenEmailSheet: () => void;
+}
+
+export const AccountInformationScreen: React.FC<AccountInformationScreenProps> = ({
+  currentUser,
+  email,
+  isEmailVerified,
+  onBack,
+  onOpenEmailSheet,
+}) => {
+  const { t, isRtl } = useLanguage();
+
+  const fullName = [currentUser.name, currentUser.surname]
+    .filter((part): part is string => Boolean(part && part.trim()))
+    .join(' ')
+    .trim();
+
+  const displayEmail = (email || '').trim();
+
+  const infoRows: Array<{ id: string; label: string; value: string }> = [];
+
+  if (currentUser.username?.trim()) {
+    infoRows.push({
+      id: 'account-info-username',
+      label: t('username', 'Username'),
+      value: `@${currentUser.username.replace(/^@/, '')}`,
+    });
+  }
+
+  if (fullName) {
+    infoRows.push({
+      id: 'account-info-name',
+      label: t('name', 'Name'),
+      value: fullName,
+    });
+  }
+
+  if (currentUser.pronouns?.trim()) {
+    infoRows.push({
+      id: 'account-info-pronouns',
+      label: t('pronouns', 'Pronouns'),
+      value: currentUser.pronouns.trim(),
+    });
+  }
+
+  if (currentUser.gender) {
+    infoRows.push({
+      id: 'account-info-gender',
+      label: t('gender', 'Gender'),
+      value: currentUser.gender,
+    });
+  }
+
+  if (typeof currentUser.age === 'number' && Number.isFinite(currentUser.age) && currentUser.age > 0) {
+    infoRows.push({
+      id: 'account-info-age',
+      label: t('age', 'Age'),
+      value: String(currentUser.age),
+    });
+  }
+
+  if (currentUser.location?.trim()) {
+    infoRows.push({
+      id: 'account-info-location',
+      label: t('region', 'Region'),
+      value: currentUser.location.trim(),
+    });
+  }
+
+  if (currentUser.joinDate?.trim()) {
+    infoRows.push({
+      id: 'account-info-joined',
+      label: t('joined', 'Joined'),
+      value: currentUser.joinDate.trim(),
+    });
+  }
+
+  if (currentUser.telegramUsername?.trim()) {
+    infoRows.push({
+      id: 'account-info-telegram',
+      label: 'Telegram',
+      value: `@${currentUser.telegramUsername.replace(/^@/, '')}`,
+    });
+  }
+
+  if (currentUser.referralCode?.trim()) {
+    infoRows.push({
+      id: 'account-info-referral',
+      label: t('referral_code', 'Referral Code'),
+      value: currentUser.referralCode.trim(),
+    });
+  }
+
+  const accountTypeLabel = currentUser.isPublisher
+    ? 'Publisher'
+    : currentUser.isAuthor
+    ? 'Creator'
+    : currentUser.verificationBadge === 'official'
+    ? 'Official'
+    : currentUser.isPremium
+    ? 'Premium'
+    : currentUser.isVerified
+    ? t('verified', 'Verified')
+    : '';
+
+  if (accountTypeLabel) {
+    infoRows.push({
+      id: 'account-info-status',
+      label: t('account_status', 'Account Status'),
+      value: accountTypeLabel,
+    });
+  }
+
+  return (
+    <div
+      id="account-information-screen"
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
+    >
+      {/* Native iOS Navigation Bar */}
+      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+        <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
+          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+            <BackButton id="account-info-back-btn" onClick={onBack} />
+          </div>
+
+          <h1 className="text-[17px] font-semibold tracking-tight truncate text-center">
+            {t('account_information', 'Account Information')}
+          </h1>
+
+          <div className="min-w-[76px] shrink-0" />
+        </div>
+      </header>
+
+      {/* Full-width compact TikTok-inspired info list */}
+      <main className="flex-1 w-full max-w-2xl mx-auto pb-12">
+        <div className="w-full bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+          {/* Email Row — opens existing Email & Verification sheet */}
+          <button
+            id="account-info-email-row"
+            type="button"
+            onClick={onOpenEmailSheet}
+            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+          >
+            <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
+              {t('email', 'Email')}
+            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                id="account-info-email-value"
+                className={`text-[15px] truncate max-w-[200px] sm:max-w-[280px] ${
+                  displayEmail ? 'text-[#8E8E93]' : 'text-[#0A84FF]'
+                }`}
+              >
+                {displayEmail || t('add_email', 'Add email')}
+              </span>
+              {displayEmail && isEmailVerified && (
+                <CheckCircle2
+                  className="w-4 h-4 text-[#0A84FF] shrink-0"
+                  aria-label={t('verified', 'Verified')}
+                />
+              )}
+              <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+            </div>
+          </button>
+
+          {/* Email Verification Status Row (when email exists) */}
+          {displayEmail && (
+            <button
+              id="account-info-email-status-row"
+              type="button"
+              onClick={onOpenEmailSheet}
+              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+            >
+              <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
+                {t('email_status', 'Email Status')}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={`text-[15px] ${
+                    isEmailVerified ? 'text-[#0A84FF] font-medium' : 'text-[#8E8E93]'
+                  }`}
+                >
+                  {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
+                </span>
+                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+              </div>
+            </button>
+          )}
+
+          {/* Real existing account detail rows */}
+          {infoRows.map((row) => (
+            <div
+              key={row.id}
+              id={row.id}
+              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-4"
+            >
+              <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
+                {row.label}
+              </span>
+              <span className="text-[15px] text-[#8E8E93] text-right truncate min-w-0">
+                {row.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+};

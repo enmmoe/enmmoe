@@ -566,7 +566,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
       <div className="space-y-6 pt-2">
 
           {/* Cinematic Edge-Aware Featured Series Carousel */}
-          <section aria-label="Featured Series" className="px-4">
+          <section aria-label={t('featured_series', 'Featured Series')} className="px-4">
             <div
               ref={carouselRef}
               onScroll={handleCarouselScroll}
@@ -660,7 +660,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
 
             {/* Minimal 3-Slide Indicators */}
             <div
-              aria-label="Featured slides"
+              aria-label={t('featured_slides', 'Featured slides')}
               className="flex items-center justify-center gap-1.5 mt-3"
             >
               {featuredSlides.map((slide, idx) => (
@@ -681,7 +681,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
           </section>
 
           {/* Continue Reading */}
-          <section aria-label="Continue Reading">
+          <section aria-label={t('continue_reading', 'Continue Reading')}>
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('continue_reading', 'Continue Reading')}
@@ -716,12 +716,12 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
           </section>
 
           {/* Trending Now */}
-          <section aria-label="Trending Now">
+          <section aria-label={t('trending_now', 'Trending Now')}>
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('feed_trending', 'Trending Now')}
               </h2>
-              <span className="text-[13px] font-medium text-[#8E8E93]">Top 6</span>
+              <span className="text-[13px] font-medium text-[#8E8E93]">{t('top_n', 'Top {count}', { count: 6 })}</span>
             </div>
 
             <div
@@ -741,7 +741,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
           </section>
 
           {/* New Releases */}
-          <section aria-label="New Releases">
+          <section aria-label={t('new_releases', 'New Releases')}>
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('new_releases', 'New Releases')}
@@ -769,7 +769,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
           </section>
 
           {/* Recommended for You */}
-          <section aria-label="Recommended for You">
+          <section aria-label={t('recommended_for_you', 'Recommended for You')}>
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('suggested_for_you', 'Recommended for You')}
@@ -796,7 +796,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
           </section>
 
           {/* Weekly Release Schedule & Catalog Posters */}
-          <section aria-label="Release Schedule" className="pt-1">
+          <section aria-label={t('release_schedule', 'Release Schedule')} className="pt-1">
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('weekly_release_schedule', 'Weekly Schedule')}
@@ -840,7 +840,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               {filteredGridItems.length === 0 ? (
                 <EmptyState
                   icon={<BookOpen className="w-6 h-6" />}
-                  title="No series found"
+                  title={t('no_series_found', 'No series found')}
                   description={t(
                     'no_webtoons_found',
                     'No webtoons found matching your filter.'
@@ -877,7 +877,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               <div className="px-4 mt-7">
                 <div className="pt-4 flex items-center justify-between gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium text-[#8E8E93]">Reading Queue</p>
+                    <p className="text-[13px] font-medium text-[#8E8E93]">{t('reading_queue', 'Reading Queue')}</p>
                     <p className="text-[15px] font-semibold text-black dark:text-white truncate mt-0.5">
                       {liveContinueReading.length} active series in progress
                     </p>

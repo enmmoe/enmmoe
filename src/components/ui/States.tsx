@@ -1,6 +1,7 @@
 import React from 'react';
 import { WifiOff, AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from './Button';
+import { useLanguage } from '../../utils/i18n';
 
 export const EmptyState: React.FC<{
   icon: React.ReactNode;
@@ -59,23 +60,26 @@ export const ErrorState: React.FC<{
   </div>
 );
 
-export const OfflineBanner: React.FC<{ onRetry?: () => void }> = ({ onRetry }) => (
-  <div
-    role="status"
-    className="w-full px-4 py-2 bg-[#F2F2F7] dark:bg-[#1C1C1E] border-b border-black/[0.08] dark:border-white/[0.1] flex items-center justify-between gap-3 text-[13px] text-black dark:text-white shrink-0"
-  >
-    <div className="flex items-center gap-2 min-w-0">
-      <WifiOff className="w-4 h-4 text-[#8E8E93] shrink-0" />
-      <span className="font-medium truncate">You are offline. Some actions may be unavailable.</span>
+export const OfflineBanner: React.FC<{ onRetry?: () => void }> = ({ onRetry }) => {
+  const { t } = useLanguage();
+  return (
+    <div
+      role="status"
+      className="w-full px-4 py-2 bg-[#F2F2F7] dark:bg-[#1C1C1E] border-b border-black/[0.08] dark:border-white/[0.1] flex items-center justify-between gap-3 text-[13px] text-black dark:text-white shrink-0"
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <WifiOff className="w-4 h-4 text-[#8E8E93] shrink-0" />
+        <span className="font-medium truncate">{t('offline_banner', 'You are offline. Some actions may be unavailable.')}</span>
+      </div>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="text-[13px] font-semibold text-[#0A84FF] shrink-0 cursor-pointer"
+        >
+          {t('retry', 'Retry')}
+        </button>
+      )}
     </div>
-    {onRetry && (
-      <button
-        type="button"
-        onClick={onRetry}
-        className="text-[13px] font-semibold text-[#0A84FF] shrink-0 cursor-pointer"
-      >
-        Retry
-      </button>
-    )}
-  </div>
-);
+  );
+};

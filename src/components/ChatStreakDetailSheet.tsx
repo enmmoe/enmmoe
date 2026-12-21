@@ -3,6 +3,7 @@ import { Bell, Check, Clock, Flame, Info } from 'lucide-react';
 import { SocialConversation, User } from '../types';
 import { getChatStreakStatus } from '../utils/streaks';
 import { BottomSheet, Toggle } from './ui';
+import { useLanguage } from '../utils/i18n';
 
 interface ChatStreakDetailSheetProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
   onToggleChatStreakNotifs,
   onToggleShowStreakBadges,
 }) => {
+  const { t } = useLanguage();
   if (!conversation) return null;
 
   const partner = conversation.participants[0];
@@ -42,12 +44,12 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
   const headlineCount = isExpired ? info.lastCount : info.displayCount;
 
   const statusTitle = isActive
-    ? 'Streak active today'
+    ? t('streak_active_today', 'Streak active today')
     : isAtRisk
-    ? `Reply within ${info.hoursUntilReset}h to keep it going`
+    ? t('reply_within_hours', 'Reply within {hours}h to keep it going', { hours: info.hoursUntilReset })
     : isExpired
-    ? 'Streak ended'
-    : 'Start a Chat Streak';
+    ? t('streak_ended', 'Streak ended')
+    : t('start_chat_streak', 'Start a Chat Streak');
 
   const statusSubtitle = isActive
     ? `Both you and ${partnerName.split(' ')[0]} exchanged a message today.`
@@ -64,7 +66,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Chat Streak"
+      title={t('chat_streak', 'Chat Streak')}
     >
       <div className="p-4 pb-6 space-y-5" data-testid="chat-streak-detail-sheet">
         {/* Hero Stat */}
@@ -111,7 +113,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
           </p>
 
           <div className="mt-4 pt-3 border-t border-black/[0.06] dark:border-white/[0.08] w-full flex items-center justify-between text-[14px]">
-            <span className="text-[#8E8E93]">Longest streak</span>
+            <span className="text-[#8E8E93]">{t('longest_streak', 'Longest streak')}</span>
             <span className="font-semibold text-black dark:text-white tabular-nums">
               {info.longestStreak} {info.longestStreak === 1 ? 'day' : 'days'}
             </span>
@@ -137,10 +139,10 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                   {info.mySentToday ? (
                     <>
                       <Check className="w-4 h-4 stroke-[2.4]" />
-                      <span>Sent today</span>
+                      <span>{t('sent_today', 'Sent today')}</span>
                     </>
                   ) : (
-                    <span>Waiting</span>
+                    <span>{t('waiting_label', 'Waiting')}</span>
                   )}
                 </span>
               </div>
@@ -156,10 +158,10 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                   {info.partnerSentToday ? (
                     <>
                       <Check className="w-4 h-4 stroke-[2.4]" />
-                      <span>Replied today</span>
+                      <span>{t('replied_today', 'Replied today')}</span>
                     </>
                   ) : (
-                    <span>Waiting</span>
+                    <span>{t('waiting_label', 'Waiting')}</span>
                   )}
                 </span>
               </div>

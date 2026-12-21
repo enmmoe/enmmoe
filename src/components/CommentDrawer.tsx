@@ -146,7 +146,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
             <button
               type="button"
               onClick={() => onReportComment(comment.id)}
-              aria-label="Report comment"
+              aria-label={t('report_comment', 'Report comment')}
               className="ml-auto hover:text-black dark:hover:text-white cursor-pointer"
             >
               <Flag className="w-3.5 h-3.5" />

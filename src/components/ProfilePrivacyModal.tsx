@@ -11,7 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { StoryAudience, StoryReplyPermission, User } from '../types';
-import { BottomSheet, Button, Toggle, useToast } from './ui';
+import { BottomSheet, Button, Toggle } from './ui';
 import { useLanguage } from '../utils/i18n';
 
 interface ProfilePrivacyModalProps {
@@ -28,7 +28,6 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
   onUpdatePrivacy,
 }) => {
   const { t } = useLanguage();
-  const { showToast } = useToast();
 
   const [allowFollow, setAllowFollow] = useState<'everyone' | 'request_only'>(
     currentUser.allowFollowFrom || 'everyone'
@@ -94,7 +93,6 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
       isCurrentlyReadingVisible: showCurrentlyReading,
       isAchievementsPublic: showAchievements,
     });
-    showToast(t('status_updated', 'Privacy preferences saved'), { type: 'success' });
     onClose();
   };
 
@@ -105,7 +103,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider px-1">
             <UserCheck className="w-4 h-4 text-[#0A84FF]" />
-            <span>Who Can Subscribe to You</span>
+            <span>{t('who_can_subscribe', 'Who Can Subscribe to You')}</span>
           </div>
           <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
             {[
@@ -132,7 +130,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider px-1">
             <MessageCircle className="w-4 h-4 text-[#0A84FF]" />
-            <span>Who Can Message You</span>
+            <span>{t('who_can_message_you', 'Who Can Message You')}</span>
           </div>
           <div className="grid grid-cols-3 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
             {[
@@ -166,7 +164,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
               <div className="flex items-start gap-2.5">
                 <Radio className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
                 <div>
-                  <p className="text-[15px] font-semibold">Show Activity Status</p>
+                  <p className="text-[15px] font-semibold">{t('show_activity_status', 'Show Activity Status')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
                     Let people see when you&apos;re online in Messages.
                   </p>
@@ -207,7 +205,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
         <div className="space-y-2.5">
           <div className="flex items-center gap-2 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider px-1">
             <Sparkles className="w-4 h-4 text-[#0A84FF]" />
-            <span>Stories Controls</span>
+            <span>{t('stories_controls', 'Stories Controls')}</span>
           </div>
 
           <div className="grid grid-cols-3 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
@@ -233,9 +231,9 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
 
           <div className="grid grid-cols-3 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
             {[
-              { id: 'everyone', label: 'Replies: All' },
-              { id: 'subscribers', label: 'Replies: Subs' },
-              { id: 'off', label: 'Replies: Off' },
+              { id: 'everyone', label: t('replies_all', 'Replies: All') },
+              { id: 'subscribers', label: t('replies_subs', 'Replies: Subs') },
+              { id: 'off', label: t('replies_off_short', 'Replies: Off') },
             ].map((opt) => (
               <button
                 key={opt.id}
@@ -256,7 +254,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
             <div className="flex items-start gap-2.5">
               <Archive className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
               <div>
-                <p className="text-[15px] font-semibold">Save Stories to Archive</p>
+                <p className="text-[15px] font-semibold">{t('save_to_archive', 'Save Stories to Archive')}</p>
                 <p className="text-[13px] text-[#8E8E93]">
                   Keep expired stories privately for Highlights.
                 </p>
@@ -277,7 +275,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
               <div className="flex items-start gap-2.5">
                 <BookOpen className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
                 <div>
-                  <p className="text-[15px] font-semibold">Public Reading Activity</p>
+                  <p className="text-[15px] font-semibold">{t('public_reading_activity', 'Public Reading Activity')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
                     Show stories read & completed series.
                   </p>
@@ -290,7 +288,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
               <div className="flex items-start gap-2.5">
                 <Eye className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
                 <div>
-                  <p className="text-[15px] font-semibold">Currently Reading</p>
+                  <p className="text-[15px] font-semibold">{t('currently_reading', 'Currently Reading')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
                     Display series currently in progress.
                   </p>
@@ -303,7 +301,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
               <div className="flex items-start gap-2.5">
                 <Trophy className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
                 <div>
-                  <p className="text-[15px] font-semibold">Showcase Achievements</p>
+                  <p className="text-[15px] font-semibold">{t('showcase_achievements', 'Showcase Achievements')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
                     Show unlocked badges on your profile.
                   </p>

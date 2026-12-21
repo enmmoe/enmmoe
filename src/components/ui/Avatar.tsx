@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useLanguage } from '../../utils/i18n';
 
 export interface AvatarProps {
   src?: string;
@@ -35,6 +36,7 @@ export const Avatar: React.FC<AvatarProps> = ({
   onClick,
   className = '',
 }) => {
+  const { t } = useLanguage();
   const [imgError, setImgError] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -80,7 +82,7 @@ export const Avatar: React.FC<AvatarProps> = ({
 
       {isOnline && (
         <span
-          aria-label="Online"
+          aria-label={t('online_now', 'Online')}
           className={`absolute bottom-0 right-0 rounded-full bg-[#0A84FF] border-white dark:border-black ${DOT_MAP[size]}`}
         />
       )}

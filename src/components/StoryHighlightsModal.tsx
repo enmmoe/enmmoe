@@ -114,7 +114,7 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
           label="Highlight Name"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="e.g. Behind the Scenes"
+          placeholder={t('highlight_name_example', 'e.g. Behind the Scenes')}
           maxLength={24}
         />
 
@@ -124,15 +124,15 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
               Select Stories ({selectedIds.length})
             </p>
             {selectedIds.length > 0 && (
-              <span className="text-[12px] text-[#0A84FF]">Tap to include</span>
+              <span className="text-[12px] text-[#0A84FF]">{t('tap_to_include', 'Tap to include')}</span>
             )}
           </div>
 
           {availableStories.length === 0 ? (
             <EmptyState
               icon={<Sparkles className="w-6 h-6" />}
-              title="No Stories in Archive"
-              description="Share a story first — it automatically saves to your Archive so you can feature it in Highlights."
+              title={t('no_stories_in_archive', 'No Stories in Archive')}
+              description={t('share_story_highlight_hint', 'Share a story first — it automatically saves to your Archive so you can feature it in Highlights.')}
             />
           ) : (
             <div className="grid grid-cols-3 gap-2.5 max-h-[300px] overflow-y-auto pr-0.5">
@@ -275,7 +275,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
           archiveStories.length === 0 ? (
             <EmptyState
               icon={<Archive className="w-7 h-7" />}
-              title="Archive Empty"
+              title={t('archive_empty', 'Archive Empty')}
               description="Stories you post stay saved privately here even after 24 hours."
             />
           ) : (
@@ -322,8 +322,8 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                     <button
                       type="button"
                       onClick={() => onCreateHighlightFromStory(st)}
-                      aria-label="Add to Highlight"
-                      title="Add to Highlight"
+                      aria-label={t('add_to_highlight_short', 'Add to Highlight')}
+                      title={t('add_to_highlight_short', 'Add to Highlight')}
                       className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/55 text-white flex items-center justify-center cursor-pointer ios-press"
                     >
                       <Plus className="w-4 h-4" />
@@ -338,7 +338,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
             {creators.length === 0 ? (
               <EmptyState
                 icon={<Users className="w-6 h-6" />}
-                title="No Accounts Found"
+                title={t('no_accounts_found', 'No Accounts Found')}
                 description="Creators and subscribers will appear here."
               />
             ) : (

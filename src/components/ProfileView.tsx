@@ -545,9 +545,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return (
       <SettingsView
         currentUser={currentUser}
+        creators={creators}
         posts={safePosts}
         onBack={() => setShowSettingsPage(false)}
         onUpdateUser={(updated) => onUpdateUser?.(updated)}
+        onToggleBlockUser={onToggleBlockUser}
         onToggleSavePost={onToggleSave}
         onDeleteAccount={onDeleteAccount}
         onOpenEditProfile={onOpenEditProfile}
@@ -754,7 +756,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       type="button"
                       onClick={() => setShowPremiumModal(true)}
                       className="shrink-0 inline-flex items-center cursor-pointer bg-transparent border-0 p-0"
-                      aria-label="Profile badge"
+                      aria-label={t('profile_badge', 'Profile badge')}
                     >
                       {renderBadge()}
                     </button>
@@ -967,7 +969,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div id="profile-private-notice" className="px-4 pt-6">
             <EmptyState
               icon={<Lock className="w-6 h-6" />}
-              title="This Account is Private"
+              title={t('private_account_title', 'This Account is Private')}
               description={`Subscribe to @${displayUser.username} to see their posts and public activity.`}
             />
           </div>
@@ -976,7 +978,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="px-4 pt-1 pb-2 sticky top-[48px] z-20 bg-white/95 dark:bg-black/95 backdrop-blur-xl">
               <div
                 role="tablist"
-                aria-label="Profile sections"
+                aria-label={t('profile_sections', 'Profile sections')}
                 className="flex items-center justify-between gap-2 sm:gap-6"
               >
                 {(
@@ -1039,7 +1041,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 ) : postsError ? (
                   <EmptyState
                     icon={<AlertCircle className="w-6 h-6" />}
-                    title="Unable to load posts"
+                    title={t('unable_to_load_posts', 'Unable to load posts')}
                     description={postsError}
                   />
                 ) : userPosts.length === 0 ? (
@@ -1191,7 +1193,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   e.stopPropagation();
                                   onReactPost?.(post.id, 'love');
                                 }}
-                                aria-label="Like post"
+                                aria-label={t('like_post', 'Like post')}
                                 className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
                                   isLiked ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
@@ -1206,7 +1208,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   e.stopPropagation();
                                   onOpenComments?.(post.id);
                                 }}
-                                aria-label="Comments"
+                                aria-label={t('comments', 'Comments')}
                                 className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                               >
                                 <MessageCircle className="w-4 h-4" />
@@ -1219,7 +1221,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   e.stopPropagation();
                                   onToggleRepost?.(post.id);
                                 }}
-                                aria-label="Repost"
+                                aria-label={post.isReposted ? t('remove_repost', 'Remove repost') : t('repost', 'Repost')}
                                 className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
                                   post.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
@@ -1235,7 +1237,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 e.stopPropagation();
                                 onToggleSave?.(post.id);
                               }}
-                              aria-label={post.isSaved ? 'Remove bookmark' : 'Save post'}
+                              aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
                               className={`min-w-[34px] min-h-[34px] flex items-center justify-center cursor-pointer ios-press ${
                                 post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                               }`}
@@ -1257,13 +1259,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {displayUser.isReadingActivityPublic === false ? (
                     <EmptyState
                       icon={<Lock className="w-6 h-6" />}
-                      title="Library is Private"
+                      title={t('library_is_private', 'Library is Private')}
                       description={`@${displayUser.username}'s library activity is private.`}
                     />
                   ) : otherAuthoredSeries.length === 0 ? (
                     <EmptyState
                       icon={<BookOpen className="w-6 h-6" />}
-                      title="No public library items yet"
+                      title={t('no_public_library', 'No public library items yet')}
                       description={`Public library items shared by ${displayUser.name} will appear here.`}
                     />
                   ) : (
@@ -1338,7 +1340,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         },
                         {
                           id: 'likes' as const,
-                          title: 'Liked',
+                          title: t('liked', 'Liked'),
                           count: totalLikesCount,
                           countLabel:
                             totalLikesCount === 1 ? '1 item' : `${totalLikesCount} items`,
@@ -1433,18 +1435,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       {libraryTab === 'continue'
                         ? t('continue_reading', 'Continue Reading')
                         : libraryTab === 'saved'
-                        ? 'Favourite'
+                        ? t('favourite', 'Favourite')
                         : libraryTab === 'completed'
                         ? t('completed', 'Completed')
-                        : 'Liked'}
+                        : t('liked', 'Liked')}
                     </h3>
 
                     {libraryTab === 'continue' ? (
                       continueReadingItems.length === 0 ? (
                         <EmptyState
                           icon={<Clock className="w-6 h-6" />}
-                          title="No series in progress"
-                          description="Series you start reading will appear here."
+                          title={t('no_series_in_progress', 'No series in progress')}
+                          description={t('series_start_reading_hint', 'Series you start reading will appear here.')}
                         />
                       ) : (
                         <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3.5 gap-y-5">
@@ -1477,7 +1479,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       savedStories.length === 0 && savedPostsList.length === 0 ? (
                         <EmptyState
                           icon={<Bookmark className="w-6 h-6" />}
-                          title="Nothing saved yet"
+                          title={t('nothing_saved_yet', 'Nothing saved yet')}
                           description="Series and posts you save will appear here."
                         />
                       ) : (
@@ -1517,7 +1519,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         e.stopPropagation();
                                         onToggleSave?.(post.id);
                                       }}
-                                      aria-label="Remove bookmark"
+                                      aria-label={t('remove_bookmark', 'Remove bookmark')}
                                       className="inline-flex items-center gap-1 text-[13px] text-[#0A84FF] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
                                     >
                                       <Bookmark className="w-3.5 h-3.5 fill-current" />
@@ -1538,7 +1540,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       completedList.length === 0 ? (
                         <EmptyState
                           icon={<CheckCircle2 className="w-6 h-6" />}
-                          title="No completed series yet"
+                          title={t('no_completed_series', 'No completed series yet')}
                           description="Series you finish reading will appear here."
                         />
                       ) : (
@@ -1558,7 +1560,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     ) : likedSeriesItems.length === 0 && likedPostsList.length === 0 ? (
                       <EmptyState
                         icon={<Heart className="w-6 h-6" />}
-                        title="No likes yet"
+                        title={t('no_likes_yet', 'No likes yet')}
                         description="Series and posts you like will appear here."
                       />
                     ) : (
@@ -1598,7 +1600,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       e.stopPropagation();
                                       onReactPost?.(post.id, post.userReaction || 'love');
                                     }}
-                                    aria-label="Remove like"
+                                    aria-label={t('remove_like', 'Remove like')}
                                     className="inline-flex items-center gap-1 text-[13px] text-[#FF3B30] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
                                   >
                                     <Heart className="w-3.5 h-3.5 fill-current" />
@@ -1637,17 +1639,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 ) : postsError ? (
                   <EmptyState
                     icon={<AlertCircle className="w-6 h-6" />}
-                    title="Unable to load reposts"
+                    title={t('unable_to_load_reposts', 'Unable to load reposts')}
                     description={postsError}
                   />
                 ) : repostedPosts.length === 0 ? (
                   <EmptyState
                     icon={<Repeat2 className="w-6 h-6" />}
-                    title="No reposts yet"
+                    title={t('no_reposts_yet', 'No reposts yet')}
                     description={
                       isOtherUser
-                        ? `Posts reposted by ${displayUser.name} will appear here.`
-                        : 'Posts you repost from the feed will appear here.'
+                        ? t('user_reposts_appear_here', 'Posts reposted by {name} will appear here.', { name: displayUser.name })
+                        : t('reposts_appear_here', 'Posts you repost from the feed will appear here.')
                     }
                   />
                 ) : (
@@ -1669,7 +1671,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           )}
                           <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#8E8E93]">
                             <Repeat2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{isOtherUser ? `${displayUser.name} reposted` : 'You reposted'}</span>
+                            <span>
+                              {isOtherUser
+                                ? t('user_reposted', '{name} reposted', { name: displayUser.name })
+                                : t('you_reposted', 'You reposted')}
+                            </span>
                           </div>
 
                           <div className="flex items-center gap-2.5">
@@ -1818,7 +1824,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   e.stopPropagation();
                                   onReactPost?.(post.id, 'love');
                                 }}
-                                aria-label="Like post"
+                                aria-label={t('like_post', 'Like post')}
                                 className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
                                   isLiked ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
@@ -1833,7 +1839,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   e.stopPropagation();
                                   onOpenComments?.(post.id);
                                 }}
-                                aria-label="Comments"
+                                aria-label={t('comments', 'Comments')}
                                 className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                               >
                                 <MessageCircle className="w-4 h-4" />
@@ -1846,7 +1852,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   e.stopPropagation();
                                   onToggleRepost?.(post.id);
                                 }}
-                                aria-label="Remove repost"
+                                aria-label={t('remove_repost', 'Remove repost')}
                                 className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 text-[#0A84FF] font-semibold cursor-pointer ios-press"
                               >
                                 <Repeat2 className="w-4 h-4" />
@@ -1882,13 +1888,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {displayUser.isAchievementsPublic === false ? (
                   <EmptyState
                     icon={<Lock className="w-6 h-6" />}
-                    title="Achievements are Private"
+                    title={t('achievements_private', 'Achievements are Private')}
                     description={`@${displayUser.username}'s achievements are private.`}
                   />
                 ) : publicShowcasedBadges.length === 0 && !displayUser.achievementsCount ? (
                   <EmptyState
                     icon={<BookOpen className="w-6 h-6" />}
-                    title="No public achievements yet"
+                    title={t('no_public_achievements', 'No public achievements yet')}
                     description={`Badges showcased by ${displayUser.name} will appear here.`}
                   />
                 ) : (
@@ -1897,7 +1903,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       displayUser.achievementsCount > 0 && (
                         <div className="space-y-2">
                           <div className="flex items-baseline justify-between">
-                            <h3 className="text-[18px] font-semibold">Progress</h3>
+                            <h3 className="text-[18px] font-semibold">{t('progress', 'Progress')}</h3>
                             <span className="text-[14px] font-semibold text-[#0A84FF] tabular-nums">
                               {displayUser.achievementsCount} unlocked
                             </span>
@@ -1912,7 +1918,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                     {publicShowcasedBadges.length > 0 && (
                       <div className="space-y-2">
-                        <h3 className="text-[18px] font-semibold">Showcased Badges</h3>
+                        <h3 className="text-[18px] font-semibold">{t('showcased_badges', 'Showcased Badges')}</h3>
                         <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                           {publicShowcasedBadges.map((ach) => (
                             <div key={ach.id} className="py-3 flex items-center gap-3.5">
@@ -1945,7 +1951,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     {displayUser.joinDate && (
                       <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
                         <div className="py-3 flex items-center justify-between">
-                          <span className="text-[#8E8E93]">Joined</span>
+                          <span className="text-[#8E8E93]">{t('joined', 'Joined')}</span>
                           <span className="font-medium">{displayUser.joinDate}</span>
                         </div>
                       </div>
@@ -1959,7 +1965,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {/* Clean Overall Progress */}
                 <div className="space-y-2.5">
                   <div className="flex items-baseline justify-between">
-                    <h3 className="text-[18px] font-semibold">Progress</h3>
+                    <h3 className="text-[18px] font-semibold">{t('progress', 'Progress')}</h3>
                     <span className="text-[14px] font-semibold text-[#0A84FF] tabular-nums">
                       {earnedAchievements.length} / 57 unlocked
                     </span>
@@ -1971,7 +1977,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <p className="text-[20px] font-bold text-black dark:text-white">
                         {totalSeriesCount}
                       </p>
-                      <p className="text-[12px] text-[#8E8E93]">Series</p>
+                      <p className="text-[12px] text-[#8E8E93]">{t('series_label', 'Series')}</p>
                     </div>
                     <div>
                       <p className="text-[20px] font-bold text-black dark:text-white">
@@ -1986,7 +1992,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       >
                         {displayReadingStreak}d
                       </p>
-                      <p className="text-[12px] text-[#8E8E93]">Streak</p>
+                      <p className="text-[12px] text-[#8E8E93]">{t('streak', 'Streak')}</p>
                     </div>
                   </div>
 
@@ -1997,7 +2003,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       className="pt-2 space-y-2.5"
                     >
                       <div className="flex items-center justify-between text-[13px]">
-                        <span className="font-medium text-[#8E8E93]">Last 7 days</span>
+                        <span className="font-medium text-[#8E8E93]">{t('last_7_days', 'Last 7 days')}</span>
                         <span className="text-[#8E8E93] tabular-nums">
                           Best: {activeReadingStreakState?.longestStreak || 0}d
                         </span>
@@ -2070,7 +2076,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-[18px] font-semibold">Badges</h3>
+                      <h3 className="text-[18px] font-semibold">{t('badges', 'Badges')}</h3>
                       <p className="text-[13px] text-[#8E8E93]">
                         {pinnedAchievementIds.length} pinned to showcase
                       </p>
@@ -2132,7 +2138,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             ) : (
                               <>
                                 <Lock className="w-3.5 h-3.5" />
-                                <span>Locked</span>
+                                <span>{t('locked', 'Locked')}</span>
                               </>
                             )}
                           </span>
@@ -2145,11 +2151,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {/* Quiet Account Summary */}
                 <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
                   <div className="py-3 flex items-center justify-between">
-                    <span className="text-[#8E8E93]">Top Genres</span>
-                    <span className="font-medium text-right">Fantasy · Sci-Fi · Action</span>
+                    <span className="text-[#8E8E93]">{t('top_genres', 'Top Genres')}</span>
+                    <span className="font-medium text-right">{t('genres_sample_list', 'Fantasy · Sci-Fi · Action')}</span>
                   </div>
                   <div className="py-3 flex items-center justify-between">
-                    <span className="text-[#8E8E93]">Reading Time</span>
+                    <span className="text-[#8E8E93]">{t('reading_time', 'Reading Time')}</span>
                     <span
                       data-testid="profile-reading-time"
                       className="font-medium tabular-nums"
@@ -2158,7 +2164,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     </span>
                   </div>
                   <div className="py-3 flex items-center justify-between">
-                    <span className="text-[#8E8E93]">Joined</span>
+                    <span className="text-[#8E8E93]">{t('joined', 'Joined')}</span>
                     <span className="font-medium">{displayUser.joinDate || 'March 2024'}</span>
                   </div>
                 </div>
@@ -2374,7 +2380,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <BottomSheet
         isOpen={showPremiumModal}
         onClose={() => setShowPremiumModal(false)}
-        title="enmmoe Premium"
+        title={t('enmmoe_premium', 'enmmoe Premium')}
       >
         <div className="px-4 py-3 space-y-6">
           <div className="flex items-center justify-between gap-3">
@@ -2596,6 +2602,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     setSelectedPostId(null);
                     onOpenComments?.(targetId);
                   }}
+                  aria-label={t('comments', 'Comments')}
                   className="inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                 >
                   <MessageCircle className="w-[18px] h-[18px]" />
@@ -2605,6 +2612,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleRepost?.(selectedPost.id)}
+                  aria-label={selectedPost.isReposted ? t('remove_repost', 'Remove repost') : t('repost', 'Repost')}
                   className={`inline-flex items-center gap-1.5 cursor-pointer ios-press ${
                     selectedPost.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                   }`}
@@ -2617,7 +2625,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleSave?.(selectedPost.id)}
-                aria-label={selectedPost.isSaved ? 'Remove bookmark' : 'Save post'}
+                aria-label={selectedPost.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
                 className={`inline-flex items-center justify-center cursor-pointer ios-press ${
                   selectedPost.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                 }`}

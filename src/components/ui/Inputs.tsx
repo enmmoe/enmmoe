@@ -1,5 +1,6 @@
 import React, { useState, forwardRef } from 'react';
 import { Search, X } from 'lucide-react';
+import { useLanguage } from '../../utils/i18n';
 
 export interface SearchBarProps {
   value: string;
@@ -28,6 +29,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
     },
     ref
   ) => {
+    const { t } = useLanguage();
     const [focused, setFocused] = useState(false);
 
     const handleFocus = () => {
@@ -65,7 +67,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
             <button
               type="button"
               onClick={() => onChange('')}
-              aria-label="Clear search"
+              aria-label={t('clear_search', 'Clear search')}
               className="w-5 h-5 rounded-full bg-[#8E8E93]/30 hover:bg-[#8E8E93]/50 text-white flex items-center justify-center shrink-0 ml-1.5 cursor-pointer transition-colors"
             >
               <X className="w-3 h-3 stroke-[2.5]" />

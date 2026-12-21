@@ -17,6 +17,7 @@ import { User, Gender } from '../types';
 import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
 import { Avatar, BottomSheet, Button, TextField, useToast } from './ui';
 import { EnmmoeLogo } from './EnmmoeLogo';
+import { useLanguage } from '../utils/i18n';
 import { authApi } from '../utils/socialSync';
 
 interface AuthModalProps {
@@ -61,6 +62,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   sessionExpiredMessage,
 }) => {
   const { showToast } = useToast();
+  const { t } = useLanguage();
   const [authMode, setAuthMode] = useState<'signup' | 'login'>(initialMode);
   const [signupMethod, setSignupMethod] = useState<'email' | 'phone'>('email');
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -241,6 +243,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: authRes.user.name,
         surname: '',
         username: authRes.user.username,
+        email: authRes.user.email || (signupMethod === 'email' ? email.trim().toLowerCase() : undefined),
+        isEmailVerified: false,
         age: calculatedAge,
         gender,
         avatar: selectedAvatar,
@@ -306,6 +310,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         id: authRes.user.id,
         name: authRes.user.name,
         username: authRes.user.username,
+        email: authRes.user.email,
         avatar: authRes.user.avatar || AVATAR_PRESETS[0] || '',
         gender: 'Girl',
         age: 22,
@@ -461,7 +466,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     }`}
                   >
                     <Mail className="w-4 h-4 shrink-0" />
-                    <span>Email</span>
+                    <span>{t('email', 'Email')}</span>
                   </button>
                   <button
                     type="button"
@@ -477,7 +482,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     }`}
                   >
                     <Smartphone className="w-4 h-4 shrink-0" />
-                    <span>Phone</span>
+                    <span>{t('phone_label', 'Phone')}</span>
                   </button>
                 </div>
 
@@ -487,7 +492,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       label="Email address"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
+                      placeholder={t('email_placeholder_example', 'name@example.com')}
                       type="email"
                       autoComplete="email"
                       inputMode="email"
@@ -511,7 +516,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <div className="space-y-2">
                     <div className="flex gap-2">
                       <select
-                        aria-label="Country code"
+                        aria-label={t('country_code', 'Country code')}
                         value={selectedCountryCode}
                         onChange={(e) => setSelectedCountryCode(e.target.value)}
                         className="min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[15px] text-black dark:text-white outline-none"
@@ -607,7 +612,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 8 characters"
+                      placeholder={t('at_least_8_chars', 'At least 8 characters')}
                       className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
                     />
                     <button
@@ -629,7 +634,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         }`}
                       >
                         <Check className={`w-3.5 h-3.5 ${meetsMinLength ? 'opacity-100' : 'opacity-35'}`} />
-                        <span>At least 8 characters</span>
+                        <span>{t('at_least_8_chars', 'At least 8 characters')}</span>
                       </span>
                       {pwStrength.label && (
                         <span className="text-[#8E8E93] font-medium">{pwStrength.label}</span>
@@ -652,7 +657,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5 text-[13px]">
-                    <span className="font-medium text-[#8E8E93]">Date of birth (18+)</span>
+                    <span className="font-medium text-[#8E8E93]">{t('date_of_birth_18', 'Date of birth (18+)')}</span>
                     <span
                       className={
                         ageValid
@@ -665,7 +670,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <select
-                      aria-label="Birth month"
+                      aria-label={t('birth_month', 'Birth month')}
                       value={birthMonth}
                       onChange={(e) => setBirthMonth(e.target.value)}
                       className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
@@ -679,7 +684,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       )}
                     </select>
                     <select
-                      aria-label="Birth day"
+                      aria-label={t('birth_day', 'Birth day')}
                       value={birthDay}
                       onChange={(e) => setBirthDay(e.target.value)}
                       className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
@@ -693,7 +698,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       )}
                     </select>
                     <select
-                      aria-label="Birth year"
+                      aria-label={t('birth_year', 'Birth year')}
                       value={birthYear}
                       onChange={(e) => setBirthYear(e.target.value)}
                       className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
@@ -728,7 +733,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {step === 3 && (
               <form onSubmit={handleFinalSignup} className="space-y-4">
                 <div>
-                  <p className="text-[13px] font-medium text-[#8E8E93] mb-2">Choose avatar</p>
+                  <p className="text-[13px] font-medium text-[#8E8E93] mb-2">{t('choose_avatar', 'Choose avatar')}</p>
                   <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1 px-0.5">
                     {AVATAR_PRESETS.map((av, idx) => (
                       <button
@@ -755,7 +760,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setFullName(v);
                     if (!username) setUsername(v.toLowerCase().replace(/\s+/g, '_'));
                   }}
-                  placeholder="Sophia Turner"
+                  placeholder={t('example_name_placeholder', 'Full name')}
                 />
 
                 <TextField
@@ -765,7 +770,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onChange={(e) =>
                     setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
                   }
-                  placeholder="sophiaturner"
+                  placeholder={t('username_placeholder', 'username')}
                 />
 
                 <div className="grid grid-cols-3 gap-2">
@@ -825,7 +830,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   autoComplete="username"
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
-                  placeholder="Username or email"
+                  placeholder={t('username_or_email', 'Username or email')}
                   className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
                 />
               </div>
@@ -855,7 +860,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   autoComplete="current-password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Password"
+                  placeholder={t('password_label', 'Password')}
                   className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
                 />
                 <button

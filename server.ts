@@ -129,6 +129,11 @@ const messagesSendLimiter = createRateLimiter({
   max: 120,
   message: 'You are sending messages too quickly. Please slow down.',
 });
+const i18nBatchLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'Too many UI translation requests. Please wait a moment.',
+});
 const storyInteractionLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 120,
@@ -339,6 +344,7 @@ app.post('/api/auth/login', authLimiter, (req, res) => {
       id: cred.userId,
       name: dir?.name || cred.username,
       username: cred.username,
+      email: cred.email,
       avatar: dir?.avatar || '',
       isVerified: Boolean(dir?.isVerified),
       role: cred.role,
@@ -401,7 +407,7 @@ app.post('/api/auth/claim', authLimiter, (req, res) => {
   res.json({
     success: true,
     token,
-    user: { id: uid, name: dir.name, username: dir.username, avatar: dir.avatar, isVerified: dir.isVerified, role: 'user' },
+    user: { id: uid, name: dir.name, username: dir.username, email: cleanEmail, avatar: dir.avatar, isVerified: dir.isVerified, role: 'user' },
     expiresAt: session.expiresAt,
   });
 });
@@ -441,12 +447,14 @@ app.post('/api/auth/dev-session', authLimiter, (req, res) => {
 app.get('/api/auth/me', requireAuth, (req, res) => {
   const auth = (req as AuthenticatedRequest).auth!;
   const dir = serverUserDirectory.get(auth.userId);
+  const cred = authCredentialsByUserId.get(auth.userId);
   res.json({
     success: true,
     user: {
       id: auth.userId,
       username: auth.username,
       name: dir?.name || auth.username,
+      email: cred?.email,
       avatar: dir?.avatar || '',
       isVerified: Boolean(dir?.isVerified),
       role: auth.role,
@@ -524,6 +532,7 @@ interface ServerUserPrivacy {
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
   showStreakBadges?: boolean;
+  preferredLanguage?: string;
 }
 
 interface ServerReadingStreak {
@@ -1585,6 +1594,12 @@ app.post('/api/users/privacy', requireAuth, (req, res) => {
   if (typeof updates.reduceMotion === 'boolean') priv.reduceMotion = updates.reduceMotion;
   if (typeof updates.reduceTransparency === 'boolean') priv.reduceTransparency = updates.reduceTransparency;
   if (typeof updates.showStreakBadges === 'boolean') priv.showStreakBadges = updates.showStreakBadges;
+  if (
+    typeof updates.preferredLanguage === 'string' &&
+    SUPPORTED_I18N_CODES.has(updates.preferredLanguage.trim().toLowerCase())
+  ) {
+    priv.preferredLanguage = updates.preferredLanguage.trim().toLowerCase();
+  }
 
   saveSocialDb();
 
@@ -2910,7 +2925,242 @@ const TRANSLATION_LANGUAGE_NAMES: Record<string, string> = {
   am: 'Amharic (አማርኛ)',
   uk: 'Ukrainian (Українська)',
   my: 'Burmese / Myanmar (မြန်မာဘာသာ)',
+  ti: 'Tigrinya (ትግርኛ)',
+  om: 'Oromo (Afaan Oromoo)',
+  so: 'Somali (Soomaali)',
+  fa: 'Persian (فارسی)',
+  ur: 'Urdu (اردو)',
+  bn: 'Bengali (বাংলা)',
+  sw: 'Swahili (Kiswahili)',
 };
+
+const SUPPORTED_I18N_CODES = new Set(Object.keys(TRANSLATION_LANGUAGE_NAMES));
+
+// Google Cloud Translation v2 uses 'tl' for Tagalog/Filipino and 'zh-CN' for Simplified Chinese.
+const GOOGLE_TRANSLATE_CODE_MAP: Record<string, string> = {
+  fil: 'tl',
+  zh: 'zh-CN',
+};
+
+// Persistent disk cache for static UI string translations (never stores private user messages).
+const I18N_CACHE_DIR = path.join(process.cwd(), 'data');
+const I18N_CACHE_FILE = path.join(I18N_CACHE_DIR, 'i18n-cache.json');
+const uiI18nCache = new Map<string, string>();
+
+try {
+  if (fs.existsSync(I18N_CACHE_FILE)) {
+    const raw = JSON.parse(fs.readFileSync(I18N_CACHE_FILE, 'utf8'));
+    if (raw && typeof raw === 'object') {
+      for (const [k, v] of Object.entries(raw)) {
+        if (typeof v === 'string') uiI18nCache.set(k, v);
+      }
+    }
+  }
+} catch {
+  // ignore corrupted cache file on boot
+}
+
+let i18nCacheSaveTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleI18nCacheSave() {
+  if (i18nCacheSaveTimer) return;
+  i18nCacheSaveTimer = setTimeout(() => {
+    i18nCacheSaveTimer = null;
+    try {
+      fs.mkdirSync(I18N_CACHE_DIR, { recursive: true });
+      const obj: Record<string, string> = {};
+      let count = 0;
+      for (const [k, v] of uiI18nCache.entries()) {
+        obj[k] = v;
+        if (++count >= 25000) break;
+      }
+      fs.writeFileSync(I18N_CACHE_FILE, JSON.stringify(obj), 'utf8');
+    } catch {
+      // non-fatal if filesystem is read-only
+    }
+  }, 800);
+}
+
+// Shield brand names, placeholders, @mentions, and URLs before sending to Google Cloud Translation.
+function shieldTranslatableText(input: string): { shielded: string; tokens: string[] } {
+  const tokens: string[] = [];
+  const pattern = /(https?:\/\/[^\s]+|\{\{[^}]+\}\}|\{[^}]+\}|@[a-zA-Z0-9_.]+|\benmmoe\b)/gi;
+  const shielded = input.replace(pattern, (match) => {
+    const idx = tokens.length;
+    tokens.push(match);
+    return `__ENMTOK_${idx}__`;
+  });
+  return { shielded, tokens };
+}
+
+function restoreTranslatableText(translated: string, tokens: string[]): string {
+  return translated.replace(/__\s*ENMTOK_(\d+)\s*__/gi, (_match, rawIdx) => {
+    const idx = Number(rawIdx);
+    return Number.isInteger(idx) && tokens[idx] !== undefined ? tokens[idx] : _match;
+  });
+}
+
+// Public non-secret status endpoint for Google Cloud Translation configuration.
+app.get('/api/i18n/status', (_req, res) => {
+  const apiKey = process.env.GOOGLE_CLOUD_TRANSLATE_API_KEY?.trim() || '';
+  const missingEnv: string[] = [];
+  if (!apiKey) missingEnv.push('GOOGLE_CLOUD_TRANSLATE_API_KEY');
+  res.json({
+    provider: 'google_cloud_translate',
+    configured: Boolean(apiKey),
+    missingEnv,
+    supportedCount: SUPPORTED_I18N_CODES.size,
+    supportedLanguages: Array.from(SUPPORTED_I18N_CODES),
+    cachedEntries: uiI18nCache.size,
+  });
+});
+
+// Secure server-side Google Cloud Translation v2 batch endpoint for static UI localization.
+// Strictly separated from user-generated content and never leaks API keys to the client.
+app.post('/api/i18n/translate-batch', requireAuth, i18nBatchLimiter, async (req, res) => {
+  const apiKey = process.env.GOOGLE_CLOUD_TRANSLATE_API_KEY?.trim() || '';
+  if (!apiKey) {
+    return res.status(503).json({
+      provider: 'google_cloud_translate',
+      configured: false,
+      missingEnv: ['GOOGLE_CLOUD_TRANSLATE_API_KEY'],
+      error:
+        'Google Cloud Translation API is not configured. Add GOOGLE_CLOUD_TRANSLATE_API_KEY in server environment secrets and enable Cloud Translation API billing.',
+    });
+  }
+
+  const { targetLanguage, sourceLanguage = 'en', items } = req.body || {};
+  const target = typeof targetLanguage === 'string' ? targetLanguage.trim().toLowerCase() : '';
+  const source = typeof sourceLanguage === 'string' ? sourceLanguage.trim().toLowerCase() : 'en';
+
+  if (!SUPPORTED_I18N_CODES.has(target) || !SUPPORTED_I18N_CODES.has(source)) {
+    return res.status(400).json({ error: 'Unsupported source or target language code.' });
+  }
+  if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+    return res.status(400).json({ error: 'items must be a non-empty array of at most 50 entries.' });
+  }
+
+  const cleanItems: Array<{ key: string; text: string }> = [];
+  for (const item of items) {
+    if (
+      !item ||
+      typeof item.key !== 'string' ||
+      !item.key.trim() ||
+      item.key.length > 120 ||
+      typeof item.text !== 'string' ||
+      !item.text.trim() ||
+      item.text.length > 500
+    ) {
+      return res.status(400).json({ error: 'Each item requires a valid key and text (max 500 chars).' });
+    }
+    cleanItems.push({ key: item.key.trim(), text: item.text.trim() });
+  }
+
+  if (target === source) {
+    const out: Record<string, string> = {};
+    cleanItems.forEach((it) => {
+      out[it.key] = it.text;
+    });
+    return res.json({ provider: 'google_cloud_translate', targetLanguage: target, translations: out, cachedCount: cleanItems.length });
+  }
+
+  const translations: Record<string, string> = {};
+  const toFetch: Array<{ key: string; text: string; cacheKey: string; shielded: string; tokens: string[] }> = [];
+  let cachedCount = 0;
+
+  for (const item of cleanItems) {
+    const cacheKey = `${source}:${target}:${item.text}`;
+    const cached = uiI18nCache.get(cacheKey);
+    if (cached !== undefined) {
+      translations[item.key] = cached;
+      cachedCount++;
+    } else {
+      const { shielded, tokens } = shieldTranslatableText(item.text);
+      toFetch.push({ key: item.key, text: item.text, cacheKey, shielded, tokens });
+    }
+  }
+
+  if (toFetch.length === 0) {
+    return res.json({ provider: 'google_cloud_translate', targetLanguage: target, translations, cachedCount });
+  }
+
+  const googleTarget = GOOGLE_TRANSLATE_CODE_MAP[target] || target;
+  const googleSource = GOOGLE_TRANSLATE_CODE_MAP[source] || source;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const upstreamRes = await fetch(
+      `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          q: toFetch.map((it) => it.shielded),
+          source: googleSource,
+          target: googleTarget,
+          format: 'text',
+        }),
+      }
+    );
+
+    const payload = await upstreamRes.json().catch(() => ({}));
+    if (!upstreamRes.ok) {
+      const upstreamMsg = payload?.error?.message || `Google Cloud Translation error (${upstreamRes.status})`;
+      return res.status(upstreamRes.status === 429 ? 429 : 502).json({
+        provider: 'google_cloud_translate',
+        configured: true,
+        error: upstreamMsg,
+      });
+    }
+
+    const translatedList: Array<{ translatedText?: string }> =
+      payload?.data?.translations || [];
+    if (translatedList.length !== toFetch.length) {
+      return res.status(502).json({
+        provider: 'google_cloud_translate',
+        configured: true,
+        error: 'Incomplete translation batch returned by Google Cloud Translation.',
+      });
+    }
+
+    for (let i = 0; i < toFetch.length; i++) {
+      const item = toFetch[i];
+      const rawOut = String(translatedList[i]?.translatedText || '').trim();
+      if (!rawOut) {
+        return res.status(502).json({
+          provider: 'google_cloud_translate',
+          configured: true,
+          error: 'Empty translation returned by Google Cloud Translation.',
+        });
+      }
+      const restored = restoreTranslatableText(rawOut, item.tokens);
+      uiI18nCache.set(item.cacheKey, restored);
+      translations[item.key] = restored;
+    }
+
+    scheduleI18nCacheSave();
+
+    return res.json({
+      provider: 'google_cloud_translate',
+      targetLanguage: target,
+      translations,
+      cachedCount,
+    });
+  } catch (err: any) {
+    const isTimeout = err?.name === 'AbortError';
+    return res.status(isTimeout ? 504 : 502).json({
+      provider: 'google_cloud_translate',
+      configured: true,
+      error: isTimeout
+        ? 'Google Cloud Translation request timed out.'
+        : 'Could not reach Google Cloud Translation service.',
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+});
 
 // Lazy Gemini Client with correct User-Agent header
 let geminiClient: GoogleGenAI | null = null;
@@ -3807,10 +4057,75 @@ app.get('/api/email/logs', requireAuth, (req, res) => {
 
 async function start() {
   if (process.env.NODE_ENV !== 'production') {
+    const disableHmr =
+      process.env.DISABLE_HMR === 'true' ||
+      Boolean(process.env.NG_ALLOWED_HOSTS) ||
+      Boolean(
+        process.env.APP_URL &&
+          process.env.APP_URL !== 'MY_APP_URL' &&
+          !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(process.env.APP_URL)
+      );
     const vite = await createViteServer({
-      server: { middlewareMode: true, allowedHosts: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        ...(disableHmr ? { hmr: false, watch: null, ws: false as never } : {}),
+      },
       appType: 'spa',
     });
+    if (disableHmr) {
+      // Vite 6 still injects /@vite/client in middlewareMode even with hmr: false / ws: false,
+      // which attempts a WebSocket connection to port 24678 and fails behind single-port proxies.
+      app.get('/@vite/client', (_req, res) => {
+        res.type('application/javascript').setHeader('Cache-Control', 'no-store').send(`
+const sheetsMap = new Map();
+if ("document" in globalThis) {
+  document.querySelectorAll("style[data-vite-dev-id]").forEach((el) => {
+    sheetsMap.set(el.getAttribute("data-vite-dev-id"), el);
+  });
+}
+const cspNonce = "document" in globalThis ? document.querySelector("meta[property=csp-nonce]")?.nonce : void 0;
+let lastInsertedStyle;
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement("style");
+    style.setAttribute("type", "text/css");
+    style.setAttribute("data-vite-dev-id", id);
+    style.textContent = content;
+    if (cspNonce) style.setAttribute("nonce", cspNonce);
+    if (!lastInsertedStyle) {
+      document.head.appendChild(style);
+    } else {
+      lastInsertedStyle.insertAdjacentElement("afterend", style);
+    }
+    lastInsertedStyle = style;
+  } else {
+    style.textContent = content;
+  }
+  sheetsMap.set(id, style);
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style && style.parentNode) {
+    style.parentNode.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  const noop = () => {};
+  return { data: {}, accept: noop, acceptExports: noop, dispose: noop, prune: noop, invalidate: noop, on: noop, off: noop, send: noop, decline: noop };
+}
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== "." && url[0] !== "/") return url;
+  const pathname = url.replace(/[?#].*$/, "");
+  const { search, hash } = new URL(url, "http://vite.dev");
+  return pathname + "?" + queryToInject + (search ? "&" + search.slice(1) : "") + (hash || "");
+}
+export class ErrorOverlay extends (globalThis.HTMLElement || class {}) {}
+`);
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');

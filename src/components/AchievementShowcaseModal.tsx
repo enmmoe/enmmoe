@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, Lock, Trophy } from 'lucide-react';
 import { AchievementItem } from '../types';
 import { BottomSheet, ProgressBar, SmartImage } from './ui';
+import { useLanguage } from '../utils/i18n';
 
 interface AchievementShowcaseModalProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
   pinnedAchievementIds = [],
   onTogglePinAchievement,
 }) => {
+  const { t } = useLanguage();
   const totalMax = 57;
   const earnedCount = achievements.filter((a) => a.isUnlocked).length;
 
@@ -26,14 +28,14 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Achievements"
+      title={t('achievements', 'Achievements')}
       maxHeightClass="max-h-[90vh]"
     >
       <div className="px-4 py-3 space-y-5">
         {/* Progress Summary */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[15px] font-semibold">Overall Progress</span>
+            <span className="text-[15px] font-semibold">{t('overall_progress', 'Overall Progress')}</span>
             <span className="text-[15px] font-semibold text-[#0A84FF] tabular-nums">
               {earnedCount} / {totalMax}
             </span>

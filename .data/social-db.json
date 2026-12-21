@@ -30,9 +30,9 @@
           "senderUsername": "alex_creator",
           "senderAvatar": "",
           "text": "Hey Elena! Loved your studio story preview today. That bassline sounds monstrous!",
-          "timestamp": 1797754431003,
+          "timestamp": 1797755020443,
           "status": "read",
-          "seenAt": 1797754731003
+          "seenAt": 1797755320443
         },
         {
           "id": "msg-1-2",
@@ -42,7 +42,7 @@
           "senderUsername": "elena_sound",
           "senderAvatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
           "text": "Thank you Alex! We spent 4 hours routing the tape delay pedals. Totally worth it 😊",
-          "timestamp": 1797756231003,
+          "timestamp": 1797756820443,
           "status": "read",
           "reactions": {
             "user-me": "❤️"
@@ -56,9 +56,9 @@
           "senderUsername": "alex_creator",
           "senderAvatar": "",
           "text": "Are you going to showcase it during the live set this weekend?",
-          "timestamp": 1797758931003,
+          "timestamp": 1797759520443,
           "status": "read",
-          "seenAt": 1797759231003
+          "seenAt": 1797759820443
         },
         {
           "id": "msg-1-4",
@@ -68,7 +68,7 @@
           "senderUsername": "elena_sound",
           "senderAvatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
           "text": "Sent you the new master audio stems! Check the synth lead track on 1:42 🎧",
-          "timestamp": 1797760731003,
+          "timestamp": 1797761320443,
           "status": "read",
           "reactions": {
             "user-me": "🔥"
@@ -83,7 +83,7 @@
         "senderUsername": "elena_sound",
         "senderAvatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
         "text": "Sent you the new master audio stems! Check the synth lead track on 1:42 🎧",
-        "timestamp": 1797760731003,
+        "timestamp": 1797761320443,
         "status": "read",
         "reactions": {
           "user-me": "🔥"
@@ -120,9 +120,9 @@
           "senderUsername": "alex_creator",
           "senderAvatar": "",
           "text": "Hey Chloe, the glass refraction render is unbelievable!",
-          "timestamp": 1797750831003,
+          "timestamp": 1797751420443,
           "status": "read",
-          "seenAt": 1797751731003
+          "seenAt": 1797752320443
         },
         {
           "id": "msg-2-2",
@@ -132,7 +132,7 @@
           "senderUsername": "chloe_art",
           "senderAvatar": "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
           "text": "Would love your feedback on the 3D typography layout for enmmoe Creator Summit! 🎨",
-          "timestamp": 1797759831003,
+          "timestamp": 1797760420443,
           "status": "delivered"
         }
       ],
@@ -144,7 +144,7 @@
         "senderUsername": "chloe_art",
         "senderAvatar": "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
         "text": "Would love your feedback on the 3D typography layout for enmmoe Creator Summit! 🎨",
-        "timestamp": 1797759831003,
+        "timestamp": 1797760420443,
         "status": "delivered"
       }
     },
@@ -195,9 +195,9 @@
           "senderUsername": "alex_creator",
           "senderAvatar": "",
           "text": "Sounds amazing! Let me send the stage concept art 🎨",
-          "timestamp": 1797759111003,
+          "timestamp": 1797759700443,
           "status": "read",
-          "seenAt": 1797759351003
+          "seenAt": 1797759940443
         }
       ],
       "lastMessage": {
@@ -208,9 +208,9 @@
         "senderUsername": "alex_creator",
         "senderAvatar": "",
         "text": "Sounds amazing! Let me send the stage concept art 🎨",
-        "timestamp": 1797759111003,
+        "timestamp": 1797759700443,
         "status": "read",
-        "seenAt": 1797759351003
+        "seenAt": 1797759940443
       }
     },
     {
@@ -242,7 +242,7 @@
           "senderUsername": "alex_creator",
           "senderAvatar": "",
           "text": "Hey Marcus, are you free for a quick live session tomorrow?",
-          "timestamp": 1797761151003,
+          "timestamp": 1797761740443,
           "status": "sent"
         }
       ],
@@ -254,7 +254,7 @@
         "senderUsername": "alex_creator",
         "senderAvatar": "",
         "text": "Hey Marcus, are you free for a quick live session tomorrow?",
-        "timestamp": 1797761151003,
+        "timestamp": 1797761740443,
         "status": "sent"
       }
     },
@@ -288,7 +288,7 @@
           "senderUsername": "mina_sketch",
           "senderAvatar": "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80",
           "text": "Hi Alex! I loved your latest series banner — would you be open to an illustration collab?",
-          "timestamp": 1797758631003,
+          "timestamp": 1797759220443,
           "status": "delivered"
         }
       ],
@@ -300,7 +300,7 @@
         "senderUsername": "mina_sketch",
         "senderAvatar": "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80",
         "text": "Hi Alex! I loved your latest series banner — would you be open to an illustration collab?",
-        "timestamp": 1797758631003,
+        "timestamp": 1797759220443,
         "status": "delivered"
       }
     }
@@ -616,14 +616,80 @@
   "authCredentials": [],
   "activeSessions": [
     [
-      "5474b4ba2ceb2ed5953cd3ffe467094aced4",
+      "2106ed79401aeda069847f03ceed41d8d749",
       {
-        "jti": "5474b4ba2ceb2ed5953cd3ffe467094aced4",
+        "jti": "2106ed79401aeda069847f03ceed41d8d749",
         "userId": "user-me",
         "username": "alex_creator",
         "role": "user",
-        "issuedAt": 1797761642903,
-        "expiresAt": 1798366442903
+        "issuedAt": 1797765233165,
+        "expiresAt": 1798370033165
+      }
+    ],
+    [
+      "92e0c6b2fcefb3aabadc505226af0f981673",
+      {
+        "jti": "92e0c6b2fcefb3aabadc505226af0f981673",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765246534,
+        "expiresAt": 1798370046534
+      }
+    ],
+    [
+      "183c0e1b2d88e4d3146ec3bb7786417c13bb",
+      {
+        "jti": "183c0e1b2d88e4d3146ec3bb7786417c13bb",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765254411,
+        "expiresAt": 1798370054411
+      }
+    ],
+    [
+      "e64d420b9570c089ed43450da6041c245dc7",
+      {
+        "jti": "e64d420b9570c089ed43450da6041c245dc7",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765286247,
+        "expiresAt": 1798370086247
+      }
+    ],
+    [
+      "9ae1b679bd6219fb780e9559aaca9a12f2b1",
+      {
+        "jti": "9ae1b679bd6219fb780e9559aaca9a12f2b1",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765289053,
+        "expiresAt": 1798370089053
+      }
+    ],
+    [
+      "78855075d7536aa7e87927758a82f78042f4",
+      {
+        "jti": "78855075d7536aa7e87927758a82f78042f4",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765306055,
+        "expiresAt": 1798370106055
+      }
+    ],
+    [
+      "a7ee7a34f4bc853fa596cc149c32f7945efe",
+      {
+        "jti": "a7ee7a34f4bc853fa596cc149c32f7945efe",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765357552,
+        "expiresAt": 1798370157552
       }
     ]
   ],

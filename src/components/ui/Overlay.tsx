@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X } from 'lucide-react';
+import { useLanguage } from '../../utils/i18n';
 
 export interface BottomSheetProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   showCloseButton = true,
   headerRight,
 }) => {
+  const { t } = useLanguage();
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -76,7 +78,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                     <button
                       type="button"
                       onClick={onClose}
-                      aria-label="Close"
+                      aria-label={t('close', 'Close')}
                       className="min-w-[44px] min-h-[44px] flex items-center justify-center ios-press cursor-pointer bg-transparent border-0"
                     >
                       <span className="w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93] hover:text-black dark:hover:text-white flex items-center justify-center">

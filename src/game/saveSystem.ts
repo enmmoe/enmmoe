@@ -206,6 +206,21 @@ function normalizeSaveState(raw: Partial<GameSaveState> | null | undefined): Gam
       raw.currentLocation && raw.currentLocation in LOCATION_META ? raw.currentLocation : 'street',
     playerX: typeof raw.playerX === 'number' ? Math.min(94, Math.max(6, raw.playerX)) : 46,
     facing: raw.facing === 'left' ? 'left' : 'right',
+    worldPos:
+      raw.worldPos &&
+      typeof raw.worldPos.x === 'number' &&
+      typeof raw.worldPos.z === 'number' &&
+      typeof raw.worldPos.yaw === 'number'
+        ? {
+            x: Math.max(-52, Math.min(52, raw.worldPos.x)),
+            z: Math.max(-52, Math.min(52, raw.worldPos.z)),
+            yaw: raw.worldPos.yaw,
+          }
+        : undefined,
+    clockMinutes:
+      typeof raw.clockMinutes === 'number' && Number.isFinite(raw.clockMinutes)
+        ? ((raw.clockMinutes % 1440) + 1440) % 1440
+        : undefined,
     ownedOutfitIds: Array.isArray(raw.ownedOutfitIds)
       ? Array.from(new Set(['casual_mint_cardigan', ...raw.ownedOutfitIds]))
       : fresh.ownedOutfitIds,

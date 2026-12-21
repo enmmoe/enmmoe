@@ -318,7 +318,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             }}
             showCancelOnFocus
             cancelLabel={t('cancel', 'Cancel')}
-            placeholder="Series, creators, genres..."
+            placeholder={t('search_series_placeholder', 'Series, creators, genres...')}
           />
         </div>
       </header>
@@ -406,7 +406,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         {!searchQuery && activeCategory === 'all' && (
           <div className="space-y-4">
             {recentSearches.length > 0 && (
-              <section aria-label="Recent Searches">
+              <section aria-label={t('recent_searches_label', 'Recent Searches')}>
                 <div className="flex items-center justify-between mb-1.5">
                   <h2 className="text-[15px] font-semibold text-[#8E8E93]">
                     {t('recent_searches', 'Recent Searches')}
@@ -454,10 +454,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             )}
 
             {/* Quick Suggestions */}
-            <section aria-label="Suggestions">
+            <section aria-label={t('suggestions_label', 'Suggestions')}>
               <div className="flex items-center gap-1.5 mb-2">
                 <TrendingUp className="w-4 h-4 text-[#0A84FF]" />
-                <h2 className="text-[15px] font-semibold text-[#8E8E93]">Suggested</h2>
+                <h2 className="text-[15px] font-semibold text-[#8E8E93]">{t('suggested_label', 'Suggested')}</h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 {SUGGESTIONS.map((s) => (
@@ -485,7 +485,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               (activeCategory === 'creators' ||
                 (activeCategory === 'all' && !searchQuery) ||
                 Boolean(searchQuery.trim())) && (
-                <section aria-label="Creators">
+                <section aria-label={t('creators_label', 'Creators')}>
                   <div className="flex items-center justify-between mb-2.5">
                     <h2 className="text-[22px] font-semibold tracking-tight text-black dark:text-white">
                       {searchQuery ? `Creators (${filteredCreators.length})` : 'Creators to Subscribe'}
@@ -566,12 +566,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
             {/* Trending List */}
             {!searchQuery && (activeCategory === 'all' || activeCategory === 'trending') && (
-              <section aria-label="Top Trending">
+              <section aria-label={t('top_trending', 'Top Trending')}>
                 <div className="flex items-center justify-between mb-2">
                   <h2 className="text-[22px] font-semibold tracking-tight text-black dark:text-white">
                     Top Charts
                   </h2>
-                  <span className="text-[13px] font-medium text-[#8E8E93]">Top 8</span>
+                  <span className="text-[13px] font-medium text-[#8E8E93]">{t('top_n', 'Top {count}', { count: 8 })}</span>
                 </div>
 
                 <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -616,7 +616,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
             {/* Catalog / Search Results */}
             {activeCategory !== 'creators' && (
-              <section aria-label="Results">
+              <section aria-label={t('results_label', 'Results')}>
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-[22px] font-semibold tracking-tight text-black dark:text-white">
                     {searchQuery

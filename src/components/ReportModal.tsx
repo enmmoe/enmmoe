@@ -71,7 +71,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             value={extraDetails}
             onChange={(e) => setExtraDetails(e.target.value)}
             rows={3}
-            placeholder="Provide context..."
+            placeholder={t('provide_context_placeholder', 'Provide context...')}
             className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
           />
         </div>

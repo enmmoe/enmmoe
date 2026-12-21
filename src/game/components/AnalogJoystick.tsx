@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef } from 'react';
+import { useLanguage } from '../../utils/i18n';
 
 export interface AnalogJoystickVector {
   x: number; // -1 (left) .. +1 (right)
@@ -19,6 +20,7 @@ export const AnalogJoystick: React.FC<AnalogJoystickProps> = ({
   onChange,
   className = '',
 }) => {
+  const { t } = useLanguage();
   const baseRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
   const onChangeRef = useRef(onChange);
@@ -197,7 +199,7 @@ export const AnalogJoystick: React.FC<AnalogJoystickProps> = ({
       ref={baseRef}
       data-testid="analog-joystick"
       role="slider"
-      aria-label="Movement joystick"
+      aria-label={t('movement_joystick', 'Movement joystick')}
       aria-valuetext={`${currentVecRef.current.x.toFixed(2)},${currentVecRef.current.y.toFixed(2)}`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
