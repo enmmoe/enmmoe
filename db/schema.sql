@@ -1,7 +1,14 @@
 -- enmmoe Production PostgreSQL Schema (Normalized, Idempotent, Indexed)
--- Compatible with PostgreSQL 15+ / Cloud SQL / Neon / Supabase
+-- Compatible with PostgreSQL 15+ / Neon / Cloud SQL / Supabase
+-- Keep synchronized with db/migrations/001_initial_schema.sql and 002_production_backend.sql.
 
 BEGIN;
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version           TEXT PRIMARY KEY,
+  checksum          TEXT NOT NULL,
+  applied_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 CREATE TABLE IF NOT EXISTS users (
   id                TEXT PRIMARY KEY,
@@ -11,10 +18,14 @@ CREATE TABLE IF NOT EXISTS users (
   bio               TEXT NOT NULL DEFAULT '',
   is_verified       BOOLEAN NOT NULL DEFAULT FALSE,
   is_premium        BOOLEAN NOT NULL DEFAULT FALSE,
+  telegram_id       TEXT,
+  telegram_username TEXT,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_uidx ON users (LOWER(username));
+CREATE UNIQUE INDEX IF NOT EXISTS users_telegram_id_uidx
+  ON users (telegram_id) WHERE telegram_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS user_auth_credentials (
   user_id           TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -33,6 +44,8 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   jti               TEXT PRIMARY KEY,
   user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role              TEXT NOT NULL DEFAULT 'user',
+  device_label      TEXT,
+  last_seen_at      TIMESTAMPTZ,
   issued_at         TIMESTAMPTZ NOT NULL,
   expires_at        TIMESTAMPTZ NOT NULL,
   revoked_at        TIMESTAMPTZ
@@ -60,6 +73,7 @@ CREATE TABLE IF NOT EXISTS user_privacy (
   reduce_transparency         BOOLEAN NOT NULL DEFAULT FALSE,
   show_streak_badges          BOOLEAN NOT NULL DEFAULT TRUE,
   profile_views_enabled       BOOLEAN NOT NULL DEFAULT TRUE,
+  preferred_language          TEXT,
   updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -118,6 +132,10 @@ CREATE TABLE IF NOT EXISTS conversation_members (
   user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   unread_count      INTEGER NOT NULL DEFAULT 0,
   last_read_at      TIMESTAMPTZ,
+  is_pinned         BOOLEAN NOT NULL DEFAULT FALSE,
+  is_muted          BOOLEAN NOT NULL DEFAULT FALSE,
+  folder            TEXT CHECK (folder IN ('primary', 'general')),
+  nickname          TEXT,
   joined_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (conversation_id, user_id)
 );
@@ -184,12 +202,13 @@ CREATE TABLE IF NOT EXISTS messages (
   id                TEXT PRIMARY KEY,
   conversation_id   TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
   sender_id         TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  client_temp_id    TEXT,
   text              TEXT NOT NULL DEFAULT '',
   media_type        TEXT,
   media_asset_id    TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
   external_media_url TEXT,
   voice_duration    NUMERIC(8, 2),
-  status            TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'delivered', 'read')),
+  status            TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sending', 'sent', 'delivered', 'read', 'failed')),
   seen_at           TIMESTAMPTZ,
   reply_to_json     JSONB,
   story_reply_json  JSONB,
@@ -204,6 +223,9 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_conv_created_idx ON messages (conversation_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS messages_pinned_idx ON messages (conversation_id) WHERE is_pinned = TRUE;
+CREATE UNIQUE INDEX IF NOT EXISTS messages_client_temp_id_uidx
+  ON messages (conversation_id, sender_id, client_temp_id)
+  WHERE client_temp_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS message_reactions (
   message_id        TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -220,9 +242,17 @@ CREATE TABLE IF NOT EXISTS stories (
   media_asset_id    TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
   external_media_url TEXT,
   caption           TEXT NOT NULL DEFAULT '',
+  music_title       TEXT,
+  music_artist      TEXT,
   location          TEXT,
   audience          TEXT NOT NULL DEFAULT 'everyone' CHECK (audience IN ('everyone', 'subscribers', 'close_friends')),
+  hidden_from_ids   TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   reply_permission  TEXT NOT NULL DEFAULT 'everyone' CHECK (reply_permission IN ('everyone', 'subscribers', 'off')),
+  poll_json         JSONB,
+  stickers_json     JSONB,
+  question_responses_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  slider_values_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  reminder_user_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   is_archived       BOOLEAN NOT NULL DEFAULT TRUE,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at        TIMESTAMPTZ NOT NULL
@@ -273,9 +303,28 @@ CREATE TABLE IF NOT EXISTS reading_streaks (
   updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS daily_rewards (
+  user_id               TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  last_claim_timestamp  BIGINT NOT NULL,
+  streak_days           INTEGER NOT NULL DEFAULT 1 CHECK (streak_days >= 1),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS store_hearts (
+  user_id               TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  last_claim_timestamp  BIGINT NOT NULL,
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS telegram_verifications (
+  user_id               TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  telegram_user_id      TEXT,
+  verified_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS reports (
   id                TEXT PRIMARY KEY,
-  reporter_id       TEXT NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+  reporter_id       TEXT REFERENCES users(id) ON DELETE SET NULL,
   target_type       TEXT NOT NULL,
   target_id         TEXT NOT NULL,
   reason            TEXT NOT NULL,
