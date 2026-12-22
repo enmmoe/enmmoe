@@ -4,6 +4,7 @@ import {
   BookOpen,
   CheckCheck,
   Eye,
+  Footprints,
   MessageCircle,
   Radio,
   Sparkles,
@@ -62,6 +63,9 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
   const [showAchievements, setShowAchievements] = useState<boolean>(
     currentUser.isAchievementsPublic !== false
   );
+  const [profileViewsEnabled, setProfileViewsEnabled] = useState<boolean>(
+    currentUser.profileViewsEnabled !== false
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -76,6 +80,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
       setPublicReading(currentUser.isReadingActivityPublic !== false);
       setShowCurrentlyReading(currentUser.isCurrentlyReadingVisible !== false);
       setShowAchievements(currentUser.isAchievementsPublic !== false);
+      setProfileViewsEnabled(currentUser.profileViewsEnabled !== false);
     }
   }, [isOpen, currentUser]);
 
@@ -92,6 +97,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
       isReadingActivityPublic: publicReading,
       isCurrentlyReadingVisible: showCurrentlyReading,
       isAchievementsPublic: showAchievements,
+      profileViewsEnabled,
     });
     onClose();
   };
@@ -308,6 +314,23 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
                 </div>
               </div>
               <Toggle checked={showAchievements} onChange={setShowAchievements} ariaLabel="Showcase achievements" />
+            </div>
+
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Footprints className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+                <div>
+                  <p className="text-[15px] font-semibold">{t('profile_views_history', 'Profile Views History')}</p>
+                  <p className="text-[13px] text-[#8E8E93]">
+                    {t('profile_views_history_desc', 'See who viewed your profile and let others see when you viewed theirs.')}
+                  </p>
+                </div>
+              </div>
+              <Toggle
+                checked={profileViewsEnabled}
+                onChange={setProfileViewsEnabled}
+                ariaLabel={t('profile_views_history', 'Profile Views History')}
+              />
             </div>
           </div>
         </div>

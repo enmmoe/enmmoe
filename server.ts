@@ -163,6 +163,12 @@ const telegramLimiter = createRateLimiter({
   keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
   message: 'Too many Telegram integration requests. Please wait a few minutes.',
 });
+const profileViewLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many profile view requests. Please slow down.',
+});
 
 // Serve local Apple iOS emoji PNG assets cleanly in both dev and production
 app.use(
@@ -218,7 +224,354 @@ function normalizeDateKey(raw: unknown): string {
 
 function isStreakStillActive(lastCompletedDate: string | undefined, todayKey: string): boolean {
   if (!lastCompletedDate) return false;
-  return lastCompletedDate === todayKey || lastCompletedDate === getPreviousDateKeyServer(todayKey);
+  return (
+    lastCompletedDate === todayKey ||
+    lastCompletedDate === getPreviousDateKeyServer(todayKey) ||
+    lastCompletedDate === getNextDateKeyServer(todayKey)
+  );
+}
+
+const SERVER_PET_LEVEL_XP_THRESHOLDS = [0, 50, 130, 250, 420, 650, 950, 1350];
+const SERVER_PET_ACCESSORY_DEFS: Array<{ id: string; unlockLevel: number; unlockStreak?: number }> = [
+  { id: 'none', unlockLevel: 1 },
+  { id: 'blue_collar', unlockLevel: 2, unlockStreak: 2 },
+  { id: 'star_tag', unlockLevel: 3, unlockStreak: 5 },
+  { id: 'tiny_glasses', unlockLevel: 4, unlockStreak: 7 },
+  { id: 'cozy_scarf', unlockLevel: 5, unlockStreak: 14 },
+  { id: 'royal_crown', unlockLevel: 6, unlockStreak: 30 },
+];
+const SERVER_ALLOWED_PET_ACCESSORIES = new Set(SERVER_PET_ACCESSORY_DEFS.map((d) => d.id));
+
+function getServerPetLevelAndStage(xp: number): { level: number; stage: string } {
+  const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+  let level = 1;
+  for (let i = 0; i < SERVER_PET_LEVEL_XP_THRESHOLDS.length; i++) {
+    if (safeXp >= SERVER_PET_LEVEL_XP_THRESHOLDS[i]) {
+      level = i + 1;
+    } else {
+      break;
+    }
+  }
+  const topThreshold = SERVER_PET_LEVEL_XP_THRESHOLDS[SERVER_PET_LEVEL_XP_THRESHOLDS.length - 1];
+  if (safeXp >= topThreshold) {
+    level = SERVER_PET_LEVEL_XP_THRESHOLDS.length + Math.floor((safeXp - topThreshold) / 500);
+  }
+  const stage =
+    level >= 5
+      ? 'guardian'
+      : level === 4
+      ? 'companion'
+      : level === 3
+      ? 'playful'
+      : level === 2
+      ? 'curious'
+      : 'kitten';
+  return { level, stage };
+}
+
+function getServerUnlockedAccessories(level: number, longestStreak: number = 0): string[] {
+  const out: string[] = [];
+  for (const def of SERVER_PET_ACCESSORY_DEFS) {
+    if (level >= def.unlockLevel || (def.unlockStreak && longestStreak >= def.unlockStreak)) {
+      out.push(def.id);
+    }
+  }
+  return out.length > 0 ? out : ['none'];
+}
+
+function normalizeServerPetState(raw: any, longestStreak: number = 0) {
+  const xp = Math.max(0, Math.floor(Number(raw?.xp || 0)));
+  const { level, stage } = getServerPetLevelAndStage(xp);
+  const unlockedSet = new Set<string>([
+    'none',
+    ...getServerUnlockedAccessories(level, longestStreak),
+    ...(Array.isArray(raw?.unlockedAccessories)
+      ? raw.unlockedAccessories.map(String).filter((id: string) => SERVER_ALLOWED_PET_ACCESSORIES.has(id))
+      : []),
+  ]);
+  const unlockedAccessories = SERVER_PET_ACCESSORY_DEFS.map((d) => d.id).filter((id) =>
+    unlockedSet.has(id)
+  );
+  const equippedAccessory =
+    typeof raw?.equippedAccessory === 'string' && unlockedSet.has(raw.equippedAccessory)
+      ? raw.equippedAccessory
+      : 'none';
+
+  return {
+    name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 24) : 'Mochi',
+    xp,
+    level,
+    stage,
+    equippedAccessory,
+    unlockedAccessories,
+    totalMessagesCount: Math.max(0, Number(raw?.totalMessagesCount || 0)),
+    totalMediaSharedCount: Math.max(0, Number(raw?.totalMediaSharedCount || 0)),
+    totalMutualDays: Math.max(0, Number(raw?.totalMutualDays || 0)),
+    dailyXpByDate: raw?.dailyXpByDate && typeof raw.dailyXpByDate === 'object' ? raw.dailyXpByDate : {},
+    lastInteractionAt: typeof raw?.lastInteractionAt === 'number' ? raw.lastInteractionAt : undefined,
+    lastPettedBy: typeof raw?.lastPettedBy === 'string' ? raw.lastPettedBy : undefined,
+    lastPettedAt: typeof raw?.lastPettedAt === 'number' ? raw.lastPettedAt : undefined,
+    moodOverrideUntil: typeof raw?.moodOverrideUntil === 'number' ? raw.moodOverrideUntil : undefined,
+    updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : Date.now(),
+  };
+}
+
+// ==================== SHARED CONVERSATION PET (INDEPENDENT FROM STREAK CAT) ====================
+const SERVER_COMPANION_LEVEL_THRESHOLDS = [0, 40, 100, 190, 320, 500, 740, 1050];
+const SERVER_COMPANION_SPECIES_DEFAULTS: Record<string, string> = {
+  lumi_sprite: 'Pip',
+  mochi_fox: 'Kiko',
+  boba_bear: 'Boba',
+  astro_bunny: 'Nova',
+};
+const SERVER_ALLOWED_COMPANION_SPECIES = new Set(Object.keys(SERVER_COMPANION_SPECIES_DEFAULTS));
+const SERVER_COMPANION_ACCESSORIES: Array<{ id: string; unlockLevel: number }> = [
+  { id: 'none', unlockLevel: 1 },
+  { id: 'sky_beanie', unlockLevel: 2 },
+  { id: 'leaf_sprout', unlockLevel: 3 },
+  { id: 'headphones', unlockLevel: 4 },
+  { id: 'star_glasses', unlockLevel: 5 },
+  { id: 'cozy_hoodie', unlockLevel: 6 },
+];
+const SERVER_ALLOWED_COMPANION_ACCESSORIES = new Set(SERVER_COMPANION_ACCESSORIES.map((a) => a.id));
+const SERVER_COMPANION_THOUGHT_TOPICS = ['chat', 'treat', 'music', 'play', 'nap', 'love'] as const;
+
+function getServerCompanionLevelAndStage(xp: number): { level: number; stage: string } {
+  const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+  let level = 1;
+  for (let i = 0; i < SERVER_COMPANION_LEVEL_THRESHOLDS.length; i++) {
+    if (safeXp >= SERVER_COMPANION_LEVEL_THRESHOLDS[i]) {
+      level = i + 1;
+    } else {
+      break;
+    }
+  }
+  const topThreshold = SERVER_COMPANION_LEVEL_THRESHOLDS[SERVER_COMPANION_LEVEL_THRESHOLDS.length - 1];
+  if (safeXp >= topThreshold) {
+    level = SERVER_COMPANION_LEVEL_THRESHOLDS.length + Math.floor((safeXp - topThreshold) / 400);
+  }
+  const stage =
+    level >= 6
+      ? 'legend'
+      : level === 5
+      ? 'guardian'
+      : level === 4
+      ? 'buddy'
+      : level === 3
+      ? 'sprout'
+      : 'hatchling';
+  return { level, stage };
+}
+
+function normalizeServerCompanionPetState(raw: any) {
+  const species =
+    typeof raw?.species === 'string' && SERVER_ALLOWED_COMPANION_SPECIES.has(raw.species)
+      ? raw.species
+      : 'lumi_sprite';
+  const xp = Math.max(0, Math.floor(Number(raw?.xp || 0)));
+  const { level, stage } = getServerCompanionLevelAndStage(xp);
+  const computedUnlocked = SERVER_COMPANION_ACCESSORIES.filter((a) => level >= a.unlockLevel).map((a) => a.id);
+  const unlockedSet = new Set<string>([
+    'none',
+    ...computedUnlocked,
+    ...(Array.isArray(raw?.unlockedAccessories)
+      ? raw.unlockedAccessories.map(String).filter((id: string) => SERVER_ALLOWED_COMPANION_ACCESSORIES.has(id))
+      : []),
+  ]);
+  const unlockedAccessories = SERVER_COMPANION_ACCESSORIES.map((d) => d.id).filter((id) =>
+    unlockedSet.has(id)
+  );
+  const equippedAccessory =
+    typeof raw?.equippedAccessory === 'string' && unlockedSet.has(raw.equippedAccessory)
+      ? raw.equippedAccessory
+      : 'none';
+  const thoughtTopic =
+    typeof raw?.thoughtTopic === 'string' &&
+    (SERVER_COMPANION_THOUGHT_TOPICS as readonly string[]).includes(raw.thoughtTopic)
+      ? raw.thoughtTopic
+      : 'chat';
+  const recentActivities = Array.isArray(raw?.recentActivities)
+    ? raw.recentActivities
+        .filter((a: any) => a && typeof a.id === 'string' && typeof a.action === 'string')
+        .slice(0, 15)
+    : [];
+
+  return {
+    name:
+      typeof raw?.name === 'string' && raw.name.trim()
+        ? raw.name.trim().slice(0, 24)
+        : SERVER_COMPANION_SPECIES_DEFAULTS[species] || 'Pip',
+    species,
+    xp,
+    level,
+    stage,
+    happiness: Math.min(100, Math.max(0, Math.round(Number(raw?.happiness ?? 78)))),
+    energy: Math.min(100, Math.max(0, Math.round(Number(raw?.energy ?? 85)))),
+    equippedAccessory,
+    unlockedAccessories,
+    thoughtTopic,
+    totalInteractionsCount: Math.max(0, Number(raw?.totalInteractionsCount || 0)),
+    totalPatsCount: Math.max(0, Number(raw?.totalPatsCount || 0)),
+    totalFeedsCount: Math.max(0, Number(raw?.totalFeedsCount || 0)),
+    totalPlaysCount: Math.max(0, Number(raw?.totalPlaysCount || 0)),
+    dailyCareByDate: raw?.dailyCareByDate && typeof raw.dailyCareByDate === 'object' ? raw.dailyCareByDate : {},
+    recentActivities,
+    lastCareByUserId: typeof raw?.lastCareByUserId === 'string' ? raw.lastCareByUserId : undefined,
+    lastInteractionAt: typeof raw?.lastInteractionAt === 'number' ? raw.lastInteractionAt : undefined,
+    lastFedAt: typeof raw?.lastFedAt === 'number' ? raw.lastFedAt : undefined,
+    lastPlayedAt: typeof raw?.lastPlayedAt === 'number' ? raw.lastPlayedAt : undefined,
+    moodOverride: typeof raw?.moodOverride === 'string' ? raw.moodOverride : undefined,
+    moodOverrideUntil: typeof raw?.moodOverrideUntil === 'number' ? raw.moodOverrideUntil : undefined,
+    updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : Date.now(),
+  };
+}
+
+function applyConversationActivityProgression(
+  conv: any,
+  senderId: string,
+  memberIds: string[],
+  msg: any,
+  clientDateKey: unknown
+) {
+  let streakExtendedToday = false;
+  let xpGained = 0;
+  let leveledUp = false;
+
+  if (!conv.isRequest || conv.requestStatus === 'accepted') {
+    const now = Date.now();
+    const dateKey = normalizeDateKey(clientDateKey);
+    const prevStreak = conv.chatStreak || { currentStreak: 0, longestStreak: 0, lastSentDateByUser: {} };
+    const lastSentDateByUser = { ...(prevStreak.lastSentDateByUser || {}), [senderId]: dateKey };
+    const activeMembersToday = memberIds.filter((mid) => lastSentDateByUser[mid] === dateKey).length;
+    const requiredMembers = Math.max(2, Math.min(memberIds.length || 2, 2));
+
+    let nextCount = Number(prevStreak.currentStreak || 0);
+    let nextLastCompleted = prevStreak.lastCompletedDate;
+    if (nextLastCompleted && !isStreakStillActive(nextLastCompleted, dateKey)) {
+      nextCount = 0;
+    }
+
+    if (
+      activeMembersToday >= requiredMembers &&
+      (!nextLastCompleted || nextLastCompleted < dateKey)
+    ) {
+      const yesterday = getPreviousDateKeyServer(dateKey);
+      nextCount = nextLastCompleted === yesterday ? nextCount + 1 : 1;
+      nextLastCompleted = dateKey;
+      streakExtendedToday = true;
+    }
+
+    const longestStreak = Math.max(Number(prevStreak.longestStreak || 0), nextCount);
+    conv.chatStreak = {
+      currentStreak: nextCount,
+      longestStreak,
+      lastCompletedDate: nextLastCompleted,
+      lastSentDateByUser,
+      updatedAt: now,
+    };
+
+    // Real conversation activity drives Shared Cat Pet growth (anti-spam daily cap + mutual bonus)
+    const prevPet = normalizeServerPetState(conv.petState, longestStreak);
+    const prevLevel = prevPet.level;
+    const prevDaily = { ...(prevPet.dailyXpByDate || {}) };
+
+    // Keep last 14 days cleanly
+    const trimmedDaily: Record<string, any> = {};
+    for (const key of Object.keys(prevDaily).sort().slice(-14)) {
+      trimmedDaily[key] = prevDaily[key];
+    }
+
+    const dayEntry = trimmedDaily[dateKey] || {
+      xp: 0,
+      senders: {},
+      mutualBonusAwarded: false,
+      streakBonusAwarded: false,
+    };
+    const nextSenders = { ...(dayEntry.senders || {}) };
+    const senderMsgToday = Number(nextSenders[senderId] || 0) + 1;
+    nextSenders[senderId] = senderMsgToday;
+
+    const DAILY_PET_XP_CAP = 60;
+    let dayXpRemaining = Math.max(0, DAILY_PET_XP_CAP - Number(dayEntry.xp || 0));
+
+    const addBoundedXp = (amount: number) => {
+      if (amount <= 0 || dayXpRemaining <= 0) return;
+      const grant = Math.min(amount, dayXpRemaining);
+      xpGained += grant;
+      dayXpRemaining -= grant;
+    };
+
+    // Bounded per-message XP (first 3 messages grant +3, 4th-6th grant +1 -> max 12 solo XP/user/day)
+    if (senderMsgToday <= 3) {
+      addBoundedXp(3);
+    } else if (senderMsgToday <= 6) {
+      addBoundedXp(1);
+    }
+
+    // Eligible shared content bonus (photo, video, voice, audio, file, story reply, forwarded)
+    const isMediaOrContent = Boolean(
+      (msg?.mediaType && msg.mediaType !== 'text') ||
+        msg?.mediaUrl ||
+        msg?.storyReply ||
+        msg?.isForwarded
+    );
+    if (isMediaOrContent && senderMsgToday <= 2) {
+      addBoundedXp(4);
+    }
+
+    // Mutual reply bonus once per calendar day when >= 2 participants participate today
+    let mutualBonusAwarded = Boolean(dayEntry.mutualBonusAwarded);
+    let totalMutualDays = prevPet.totalMutualDays;
+    if (activeMembersToday >= requiredMembers && !mutualBonusAwarded) {
+      addBoundedXp(20);
+      mutualBonusAwarded = true;
+      totalMutualDays += 1;
+    }
+
+    // Streak continuation celebration bonus once per calendar day
+    let streakBonusAwarded = Boolean(dayEntry.streakBonusAwarded);
+    if (streakExtendedToday && !streakBonusAwarded) {
+      addBoundedXp(15);
+      streakBonusAwarded = true;
+    }
+
+    trimmedDaily[dateKey] = {
+      xp: Number(dayEntry.xp || 0) + xpGained,
+      senders: nextSenders,
+      mutualBonusAwarded,
+      streakBonusAwarded,
+    };
+
+    const nextXp = prevPet.xp + xpGained;
+    const nextPet = normalizeServerPetState(
+      {
+        ...prevPet,
+        xp: nextXp,
+        totalMessagesCount: prevPet.totalMessagesCount + 1,
+        totalMediaSharedCount: prevPet.totalMediaSharedCount + (isMediaOrContent ? 1 : 0),
+        totalMutualDays,
+        dailyXpByDate: trimmedDaily,
+        lastInteractionAt: now,
+        moodOverrideUntil:
+          streakExtendedToday || nextXp > prevPet.xp
+            ? Math.max(prevPet.moodOverrideUntil || 0, now + (streakExtendedToday ? 4 * 3600 * 1000 : 25000))
+            : prevPet.moodOverrideUntil,
+        updatedAt: now,
+      },
+      longestStreak
+    );
+
+    leveledUp = nextPet.level > prevLevel;
+    conv.petState = nextPet;
+  }
+
+  return {
+    chatStreak: conv.chatStreak,
+    petState: conv.petState,
+    streakExtendedToday,
+    xpGained,
+    leveledUp,
+  };
 }
 
 // Health & infrastructure readiness endpoints (non-secret status only)
@@ -532,6 +885,7 @@ interface ServerUserPrivacy {
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
   showStreakBadges?: boolean;
+  profileViewsEnabled?: boolean;
   preferredLanguage?: string;
 }
 
@@ -699,6 +1053,7 @@ function getOrCreateUserPrivacy(userId: string): ServerUserPrivacy {
     closeFriendIds: [],
     hiddenStoryUserIds: [],
     mutedStoryAuthorIds: [],
+    profileViewsEnabled: true,
   };
   serverUsersPrivacy.set(userId, created);
   return created;
@@ -1023,16 +1378,90 @@ const dailyRewardByUser = new Map<string, { lastClaimTimestamp: number; streakDa
 const storeHeartsByUser = new Map<string, { lastClaimTimestamp: number }>();
 const telegramVerifiedAtByUser = new Map<string, number>();
 
+const PROFILE_VIEW_RETENTION_DAYS = 30;
+const PROFILE_VIEW_RETENTION_MS = PROFILE_VIEW_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+const MAX_PROFILE_VIEWS_PER_OWNER = 500;
+
+interface ServerProfileViewRecord {
+  viewerId: string;
+  lastViewedAt: number;
+}
+
+// Indexed in memory by profile ownerId (mirrors profile_views composite PK (profile_owner_id, viewer_id))
+const serverProfileViews = new Map<string, ServerProfileViewRecord[]>();
+
+function isValidAccountId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed.length > 100 ||
+    trimmed === '__proto__' ||
+    trimmed === 'constructor' ||
+    trimmed === 'prototype' ||
+    !/^[a-zA-Z0-9._-]+$/.test(trimmed)
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
+function isBlockedBetweenUsers(userA: string, userB: string): boolean {
+  const privA = getOrCreateUserPrivacy(userA);
+  const privB = getOrCreateUserPrivacy(userB);
+  return privA.blockedUserIds.includes(userB) || privB.blockedUserIds.includes(userA);
+}
+
+function pruneProfileViewList(ownerId: string, list: ServerProfileViewRecord[], now = Date.now()): ServerProfileViewRecord[] {
+  const cutoff = now - PROFILE_VIEW_RETENTION_MS;
+  const deduped = new Map<string, number>();
+  for (const row of list) {
+    if (!row || typeof row.viewerId !== 'string' || typeof row.lastViewedAt !== 'number') continue;
+    const viewerId = row.viewerId.trim();
+    if (!viewerId || viewerId === ownerId) continue;
+    if (row.lastViewedAt < cutoff || !Number.isFinite(row.lastViewedAt)) continue;
+    const prev = deduped.get(viewerId);
+    if (prev === undefined || row.lastViewedAt > prev) {
+      deduped.set(viewerId, row.lastViewedAt);
+    }
+  }
+  return Array.from(deduped.entries())
+    .map(([viewerId, lastViewedAt]) => ({ viewerId, lastViewedAt }))
+    .sort((a, b) => b.lastViewedAt - a.lastViewedAt)
+    .slice(0, MAX_PROFILE_VIEWS_PER_OWNER);
+}
+
+function getPrunedProfileViews(ownerId: string, now = Date.now()): ServerProfileViewRecord[] {
+  const existing = serverProfileViews.get(ownerId);
+  if (!existing || existing.length === 0) return [];
+  const pruned = pruneProfileViewList(ownerId, existing, now);
+  if (pruned.length === 0) {
+    serverProfileViews.delete(ownerId);
+  } else {
+    serverProfileViews.set(ownerId, pruned);
+  }
+  return pruned;
+}
+
 function saveSocialDb() {
   try {
     if (!fs.existsSync(SOCIAL_DB_DIR)) {
       fs.mkdirSync(SOCIAL_DB_DIR, { recursive: true });
+    }
+    const now = Date.now();
+    const serializedProfileViews: Array<[string, ServerProfileViewRecord[]]> = [];
+    for (const [ownerId, list] of serverProfileViews.entries()) {
+      const pruned = pruneProfileViewList(ownerId, list, now);
+      if (pruned.length > 0) {
+        serializedProfileViews.push([ownerId, pruned]);
+      }
     }
     const payload = {
       conversations: serverConversations,
       userDirectory: Array.from(serverUserDirectory.entries()),
       privacyByUser: Array.from(serverUsersPrivacy.entries()),
       readingStreaksByUser: Array.from(serverUserReadingStreaks.entries()),
+      profileViewsByOwner: serializedProfileViews,
       reports: serverReports.slice(0, 200),
       authCredentials: serializeAuthCredentials(),
       activeSessions: serializeActiveSessions(),
@@ -1070,6 +1499,19 @@ function loadSocialDb() {
     if (Array.isArray(parsed.readingStreaksByUser)) {
       for (const [id, entry] of parsed.readingStreaksByUser) {
         if (id && entry) serverUserReadingStreaks.set(String(id), entry);
+      }
+    }
+    if (Array.isArray(parsed.profileViewsByOwner)) {
+      const now = Date.now();
+      for (const row of parsed.profileViewsByOwner) {
+        if (Array.isArray(row) && typeof row[0] === 'string' && Array.isArray(row[1])) {
+          const ownerId = isValidAccountId(row[0]);
+          if (!ownerId) continue;
+          const pruned = pruneProfileViewList(ownerId, row[1], now);
+          if (pruned.length > 0) {
+            serverProfileViews.set(ownerId, pruned);
+          }
+        }
       }
     }
     if (Array.isArray(parsed.dailyRewardByUser)) {
@@ -1419,6 +1861,14 @@ function formatConversationForViewer(conv: any, viewerId: string) {
   const computedUnreadCount =
     formattedLastMsg?.senderId === viewerId ? 0 : Number(conv.unreadCount || 0);
 
+  const canHavePet = !conv.isRequest || conv.requestStatus === 'accepted';
+  const normalizedPetState = canHavePet
+    ? normalizeServerPetState(conv.petState, conv.chatStreak?.longestStreak || 0)
+    : undefined;
+  const normalizedCompanionPet = canHavePet
+    ? normalizeServerCompanionPetState(conv.companionPet)
+    : undefined;
+
   return {
     ...conv,
     memberIds,
@@ -1429,6 +1879,8 @@ function formatConversationForViewer(conv: any, viewerId: string) {
     unreadCount: computedUnreadCount,
     messages: formattedMessages,
     lastMessage: formattedLastMsg,
+    petState: normalizedPetState,
+    companionPet: normalizedCompanionPet,
   };
 }
 
@@ -1594,6 +2046,7 @@ app.post('/api/users/privacy', requireAuth, (req, res) => {
   if (typeof updates.reduceMotion === 'boolean') priv.reduceMotion = updates.reduceMotion;
   if (typeof updates.reduceTransparency === 'boolean') priv.reduceTransparency = updates.reduceTransparency;
   if (typeof updates.showStreakBadges === 'boolean') priv.showStreakBadges = updates.showStreakBadges;
+  if (typeof updates.profileViewsEnabled === 'boolean') priv.profileViewsEnabled = updates.profileViewsEnabled;
   if (
     typeof updates.preferredLanguage === 'string' &&
     SUPPORTED_I18N_CODES.has(updates.preferredLanguage.trim().toLowerCase())
@@ -1613,6 +2066,124 @@ app.post('/api/users/privacy', requireAuth, (req, res) => {
   }
 
   res.json({ success: true, privacy: priv });
+});
+
+// 2b. Profile Views — Record authenticated profile visit (strictly private & reciprocal)
+app.post('/api/profiles/:profileId/view', requireAuth, profileViewLimiter, (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const viewerId = auth.userId;
+  const profileOwnerId = isValidAccountId(req.params.profileId);
+
+  if (!profileOwnerId) {
+    return res.status(400).json({ error: 'Invalid profile ID.' });
+  }
+  if (viewerId === profileOwnerId) {
+    return res.json({ success: true, recorded: false, reason: 'self_view' });
+  }
+  if (!serverUserDirectory.has(profileOwnerId)) {
+    return res.status(404).json({ error: 'Profile not found.' });
+  }
+  if (isBlockedBetweenUsers(viewerId, profileOwnerId)) {
+    return res.json({ success: true, recorded: false, reason: 'restricted' });
+  }
+
+  const viewerPriv = getOrCreateUserPrivacy(viewerId);
+  const ownerPriv = getOrCreateUserPrivacy(profileOwnerId);
+  if (viewerPriv.profileViewsEnabled === false || ownerPriv.profileViewsEnabled === false) {
+    return res.json({ success: true, recorded: false, reason: 'privacy_disabled' });
+  }
+
+  const now = Date.now();
+  const current = getPrunedProfileViews(profileOwnerId, now);
+  const existingIdx = current.findIndex((entry) => entry.viewerId === viewerId);
+  if (existingIdx >= 0) {
+    current[existingIdx] = { viewerId, lastViewedAt: now };
+  } else {
+    current.push({ viewerId, lastViewedAt: now });
+  }
+  const updated = pruneProfileViewList(profileOwnerId, current, now);
+  serverProfileViews.set(profileOwnerId, updated);
+  saveSocialDb();
+
+  return res.json({
+    success: true,
+    recorded: true,
+    lastViewedAt: now,
+  });
+});
+
+function buildProfileViewsPayload(ownerId: string) {
+  const ownerPriv = getOrCreateUserPrivacy(ownerId);
+  if (ownerPriv.profileViewsEnabled === false) {
+    return {
+      success: true,
+      enabled: false,
+      retentionDays: PROFILE_VIEW_RETENTION_DAYS,
+      totalVisitors: 0,
+      visitors: [] as Array<{
+        id: string;
+        name: string;
+        username: string;
+        avatar: string;
+        isVerified: boolean;
+        lastViewedAt: number;
+      }>,
+    };
+  }
+
+  const now = Date.now();
+  const records = getPrunedProfileViews(ownerId, now);
+  const visitors = records
+    .filter((entry) => {
+      if (!entry.viewerId || entry.viewerId === ownerId) return false;
+      if (!serverUserDirectory.has(entry.viewerId)) return false;
+      if (isBlockedBetweenUsers(ownerId, entry.viewerId)) return false;
+      const viewerPriv = getOrCreateUserPrivacy(entry.viewerId);
+      if (viewerPriv.profileViewsEnabled === false) return false;
+      return true;
+    })
+    .sort((a, b) => b.lastViewedAt - a.lastViewedAt)
+    .map((entry) => {
+      const dir = serverUserDirectory.get(entry.viewerId)!;
+      return {
+        id: dir.id,
+        name: dir.name,
+        username: dir.username,
+        avatar: dir.avatar || '',
+        isVerified: Boolean(dir.isVerified),
+        lastViewedAt: entry.lastViewedAt,
+      };
+    });
+
+  return {
+    success: true,
+    enabled: true,
+    retentionDays: PROFILE_VIEW_RETENTION_DAYS,
+    totalVisitors: visitors.length,
+    visitors,
+  };
+}
+
+// 2c. Profile Views — Retrieve own visitor history (authenticated owner only)
+app.get('/api/profiles/views', requireAuth, (req, res) => {
+  const ownerId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, req.query.userId);
+  if (!ownerId) return;
+  return res.json(buildProfileViewsPayload(ownerId));
+});
+
+// Explicit owner-checked variant prevents cross-account access attempts
+app.get('/api/profiles/:profileId/views', requireAuth, (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const targetOwnerId = isValidAccountId(req.params.profileId);
+  if (!targetOwnerId) {
+    return res.status(400).json({ error: 'Invalid profile ID.' });
+  }
+  if (targetOwnerId !== auth.userId) {
+    return res.status(403).json({
+      error: 'Forbidden: you can only view your own profile visitor history.',
+    });
+  }
+  return res.json(buildProfileViewsPayload(auth.userId));
 });
 
 // 3. Start or retrieve DM / group conversation (privacy-enforced)
@@ -1839,36 +2410,13 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, (req, res) => {
   conv.typingUserId = undefined;
   conv.typingUserName = undefined;
 
-  // Mutual Daily Reply Rule for Chat Streaks (only in accepted threads, not pending requests/spam)
-  let streakExtendedToday = false;
-  if (!conv.isRequest || conv.requestStatus === 'accepted') {
-    const dateKey = normalizeDateKey(clientDateKey);
-    const prevStreak = conv.chatStreak || { currentStreak: 0, longestStreak: 0, lastSentDateByUser: {} };
-    const lastSentDateByUser = { ...(prevStreak.lastSentDateByUser || {}), [uid]: dateKey };
-    const activeMembersToday = memberIds.filter((mid) => lastSentDateByUser[mid] === dateKey).length;
-    const requiredMembers = Math.max(2, Math.min(memberIds.length || 2, 2));
-
-    let nextCount = Number(prevStreak.currentStreak || 0);
-    let nextLastCompleted = prevStreak.lastCompletedDate;
-    if (nextLastCompleted && !isStreakStillActive(nextLastCompleted, dateKey)) {
-      nextCount = 0;
-    }
-
-    if (activeMembersToday >= requiredMembers && nextLastCompleted !== dateKey) {
-      const yesterday = getPreviousDateKeyServer(dateKey);
-      nextCount = nextLastCompleted === yesterday ? nextCount + 1 : 1;
-      nextLastCompleted = dateKey;
-      streakExtendedToday = true;
-    }
-
-    conv.chatStreak = {
-      currentStreak: nextCount,
-      longestStreak: Math.max(Number(prevStreak.longestStreak || 0), nextCount),
-      lastCompletedDate: nextLastCompleted,
-      lastSentDateByUser,
-      updatedAt: Date.now(),
-    };
-  }
+  const progression = applyConversationActivityProgression(
+    conv,
+    uid,
+    memberIds,
+    msg,
+    clientDateKey
+  );
 
   saveSocialDb();
 
@@ -1877,24 +2425,286 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, (req, res) => {
       type: 'dm:message',
       conversationId,
       message: msg,
-      chatStreak: conv.chatStreak,
+      chatStreak: progression.chatStreak,
+      petState: progression.petState,
     },
     memberIds
   );
 
-  if (conv.chatStreak) {
+  if (progression.chatStreak || progression.petState) {
     broadcastSocialEvent(
       {
         type: 'dm:streak',
         conversationId,
-        chatStreak: conv.chatStreak,
-        streakExtendedToday,
+        chatStreak: progression.chatStreak,
+        petState: progression.petState,
+        streakExtendedToday: progression.streakExtendedToday,
+        xpGained: progression.xpGained,
+        leveledUp: progression.leveledUp,
       },
       memberIds
     );
   }
 
-  res.json({ success: true, message: msg, chatStreak: conv.chatStreak, streakExtendedToday });
+  res.json({
+    success: true,
+    message: msg,
+    chatStreak: progression.chatStreak,
+    petState: progression.petState,
+    streakExtendedToday: progression.streakExtendedToday,
+    xpGained: progression.xpGained,
+    leveledUp: progression.leveledUp,
+  });
+});
+
+// 4b. Shared Cat Pet interaction (pet, equip unlocked accessory, or rename — synchronized via WebSocket)
+app.post('/api/messages/pet/interact', requireAuth, messagesSendLimiter, (req, res) => {
+  const { conversationId, userId: claimedUserId, action, accessoryId, name } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
+  if (!conversationId || typeof conversationId !== 'string') {
+    return res.status(400).json({ error: 'conversationId is required.' });
+  }
+
+  const conv = serverConversations.find((c) => c.id === conversationId);
+  if (!conv) {
+    return res.status(404).json({ error: 'Conversation not found.' });
+  }
+
+  const memberIds = getConversationMemberIds(conv);
+  if (!memberIds.includes(uid)) {
+    return res.status(403).json({ error: 'You are not a participant in this conversation.' });
+  }
+  if (conv.isRequest && conv.requestStatus !== 'accepted') {
+    return res.status(400).json({ error: 'Accept the message request before interacting with the pet.' });
+  }
+  for (const pid of memberIds) {
+    if (pid !== uid && isBlockedBetweenUsers(uid, pid)) {
+      return res.status(403).json({ error: 'Pet interaction is unavailable because this account is blocked.' });
+    }
+  }
+
+  const longestStreak = Number(conv.chatStreak?.longestStreak || 0);
+  const pet = normalizeServerPetState(conv.petState, longestStreak);
+  const now = Date.now();
+
+  if (action === 'pet') {
+    pet.lastPettedBy = uid;
+    pet.lastPettedAt = now;
+    pet.moodOverrideUntil = now + 2 * 60 * 1000;
+    pet.updatedAt = now;
+  } else if (action === 'equip') {
+    const cleanAcc = typeof accessoryId === 'string' ? accessoryId.trim() : '';
+    if (!SERVER_ALLOWED_PET_ACCESSORIES.has(cleanAcc)) {
+      return res.status(400).json({ error: 'Invalid pet accessory.' });
+    }
+    if (!pet.unlockedAccessories.includes(cleanAcc)) {
+      return res.status(403).json({ error: 'This accessory is not unlocked yet.' });
+    }
+    pet.equippedAccessory = cleanAcc;
+    pet.updatedAt = now;
+  } else if (action === 'rename') {
+    const cleanName = typeof name === 'string' ? name.replace(/[\r\n]+/g, ' ').trim().slice(0, 24) : '';
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Pet name cannot be empty.' });
+    }
+    pet.name = cleanName;
+    pet.updatedAt = now;
+  } else {
+    return res.status(400).json({ error: 'Unsupported pet action.' });
+  }
+
+  conv.petState = pet;
+  saveSocialDb();
+
+  broadcastSocialEvent(
+    {
+      type: 'dm:pet',
+      conversationId,
+      petState: pet,
+      actorId: uid,
+      action,
+    },
+    memberIds
+  );
+
+  return res.json({ success: true, petState: pet });
+});
+
+// 4c. NEW Shared Conversation Pet interaction (independent from Streak Cat & chatStreak)
+app.post('/api/messages/companion/interact', requireAuth, messagesSendLimiter, (req, res) => {
+  const { conversationId, userId: claimedUserId, action, accessoryId, name, species, clientDateKey } = req.body || {};
+  const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
+  if (!uid) return;
+  if (!conversationId || typeof conversationId !== 'string') {
+    return res.status(400).json({ error: 'conversationId is required.' });
+  }
+
+  const conv = serverConversations.find((c) => c.id === conversationId);
+  if (!conv) {
+    return res.status(404).json({ error: 'Conversation not found.' });
+  }
+
+  const memberIds = getConversationMemberIds(conv);
+  if (!memberIds.includes(uid)) {
+    return res.status(403).json({ error: 'You are not a participant in this conversation.' });
+  }
+  if (conv.isRequest && conv.requestStatus !== 'accepted') {
+    return res.status(400).json({ error: 'Accept the message request before interacting with the companion.' });
+  }
+  for (const pid of memberIds) {
+    if (pid !== uid && isBlockedBetweenUsers(uid, pid)) {
+      return res.status(403).json({ error: 'Companion interaction is unavailable because this account is blocked.' });
+    }
+  }
+
+  const companion = normalizeServerCompanionPetState(conv.companionPet);
+  const prevLevel = companion.level;
+  const now = Date.now();
+  const dateKey = normalizeDateKey(clientDateKey);
+  const actorDir = serverUserDirectory.get(uid);
+  const actorName = actorDir?.name || (req as AuthenticatedRequest).auth?.username || 'Creator';
+
+  const trimmedDaily: Record<string, any> = {};
+  for (const k of Object.keys(companion.dailyCareByDate || {}).sort().slice(-14)) {
+    trimmedDaily[k] = companion.dailyCareByDate[k];
+  }
+  const dayEntry = trimmedDaily[dateKey] || {
+    xp: 0,
+    patsByUser: {},
+    feedsByUser: {},
+    playsByUser: {},
+    napsByUser: {},
+  };
+  const DAILY_COMPANION_XP_CAP = 90;
+  let dayRemaining = Math.max(0, DAILY_COMPANION_XP_CAP - Number(dayEntry.xp || 0));
+  let xpGained = 0;
+
+  const grantXp = (amount: number) => {
+    if (amount <= 0 || dayRemaining <= 0) return;
+    const actual = Math.min(amount, dayRemaining);
+    xpGained += actual;
+    dayRemaining -= actual;
+  };
+
+  if (action === 'pat') {
+    const pats = Number(dayEntry.patsByUser?.[uid] || 0) + 1;
+    dayEntry.patsByUser = { ...(dayEntry.patsByUser || {}), [uid]: pats };
+    if (pats <= 4) grantXp(8);
+    companion.happiness = Math.min(100, companion.happiness + 10);
+    companion.totalPatsCount += 1;
+    companion.totalInteractionsCount += 1;
+    companion.moodOverride = 'joyful';
+    companion.moodOverrideUntil = now + 90 * 1000;
+    const idx = SERVER_COMPANION_THOUGHT_TOPICS.indexOf(companion.thoughtTopic as any);
+    companion.thoughtTopic =
+      SERVER_COMPANION_THOUGHT_TOPICS[(idx + 1) % SERVER_COMPANION_THOUGHT_TOPICS.length];
+  } else if (action === 'feed') {
+    const feeds = Number(dayEntry.feedsByUser?.[uid] || 0) + 1;
+    dayEntry.feedsByUser = { ...(dayEntry.feedsByUser || {}), [uid]: feeds };
+    if (feeds <= 3) grantXp(16);
+    companion.happiness = Math.min(100, companion.happiness + 16);
+    companion.energy = Math.min(100, companion.energy + 22);
+    companion.totalFeedsCount += 1;
+    companion.totalInteractionsCount += 1;
+    companion.lastFedAt = now;
+    companion.moodOverride = 'joyful';
+    companion.moodOverrideUntil = now + 2 * 60 * 1000;
+    companion.thoughtTopic = 'love';
+  } else if (action === 'play') {
+    const plays = Number(dayEntry.playsByUser?.[uid] || 0) + 1;
+    dayEntry.playsByUser = { ...(dayEntry.playsByUser || {}), [uid]: plays };
+    if (plays <= 3) grantXp(18);
+    companion.happiness = Math.min(100, companion.happiness + 14);
+    companion.energy = Math.max(10, companion.energy - 10);
+    companion.totalPlaysCount += 1;
+    companion.totalInteractionsCount += 1;
+    companion.lastPlayedAt = now;
+    companion.moodOverride = 'playful';
+    companion.moodOverrideUntil = now + 2 * 60 * 1000;
+    companion.thoughtTopic = 'music';
+  } else if (action === 'nap') {
+    const naps = Number(dayEntry.napsByUser?.[uid] || 0) + 1;
+    dayEntry.napsByUser = { ...(dayEntry.napsByUser || {}), [uid]: naps };
+    if (naps <= 2) grantXp(12);
+    companion.energy = Math.min(100, companion.energy + 35);
+    companion.happiness = Math.min(100, companion.happiness + 6);
+    companion.totalInteractionsCount += 1;
+    companion.moodOverride = 'sleepy';
+    companion.moodOverrideUntil = now + 60 * 1000;
+    companion.thoughtTopic = 'nap';
+  } else if (action === 'equip') {
+    const cleanAcc = typeof accessoryId === 'string' ? accessoryId.trim() : '';
+    if (!SERVER_ALLOWED_COMPANION_ACCESSORIES.has(cleanAcc)) {
+      return res.status(400).json({ error: 'Invalid companion accessory.' });
+    }
+    if (!companion.unlockedAccessories.includes(cleanAcc)) {
+      return res.status(403).json({ error: 'This accessory is not unlocked yet.' });
+    }
+    companion.equippedAccessory = cleanAcc;
+  } else if (action === 'rename') {
+    const cleanName = typeof name === 'string' ? name.replace(/[\r\n]+/g, ' ').trim().slice(0, 24) : '';
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Companion name cannot be empty.' });
+    }
+    companion.name = cleanName;
+  } else if (action === 'species') {
+    const cleanSpecies = typeof species === 'string' ? species.trim() : '';
+    if (!SERVER_ALLOWED_COMPANION_SPECIES.has(cleanSpecies)) {
+      return res.status(400).json({ error: 'Unsupported companion species.' });
+    }
+    companion.species = cleanSpecies;
+    companion.moodOverride = 'curious';
+    companion.moodOverrideUntil = now + 60 * 1000;
+  } else {
+    return res.status(400).json({ error: 'Unsupported companion action.' });
+  }
+
+  dayEntry.xp = Number(dayEntry.xp || 0) + xpGained;
+  trimmedDaily[dateKey] = dayEntry;
+
+  const activityEntry = {
+    id: `cact-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    userId: uid,
+    userName: actorName,
+    action,
+    xpDelta: xpGained,
+    timestamp: now,
+  };
+
+  const nextCompanion = normalizeServerCompanionPetState({
+    ...companion,
+    xp: companion.xp + xpGained,
+    dailyCareByDate: trimmedDaily,
+    recentActivities: [activityEntry, ...(companion.recentActivities || [])].slice(0, 15),
+    lastCareByUserId: uid,
+    lastInteractionAt: now,
+    updatedAt: now,
+  });
+
+  const leveledUp = nextCompanion.level > prevLevel;
+  conv.companionPet = nextCompanion;
+  saveSocialDb();
+
+  broadcastSocialEvent(
+    {
+      type: 'dm:companion',
+      conversationId,
+      companionPet: nextCompanion,
+      actorId: uid,
+      action,
+      xpGained,
+      leveledUp,
+    },
+    memberIds
+  );
+
+  return res.json({
+    success: true,
+    companionPet: nextCompanion,
+    xpGained,
+    leveledUp,
+  });
 });
 
 // 5. Mark conversation read (enforces readReceiptsEnabled)
@@ -2766,13 +3576,50 @@ app.post('/api/stories/:id/reply', requireAuth, messagesSendLimiter, (req, res) 
   };
   conv.messages.push(msg);
   conv.lastMessage = msg;
+  const replyMemberIds = getConversationMemberIds(conv);
+  const progression = applyConversationActivityProgression(
+    conv,
+    uid,
+    replyMemberIds,
+    msg,
+    req.body?.clientDateKey
+  );
   saveSocialDb();
 
   broadcastSocialEvent(
-    { type: 'dm:message', conversationId: conv.id, message: msg },
-    getConversationMemberIds(conv)
+    {
+      type: 'dm:message',
+      conversationId: conv.id,
+      message: msg,
+      chatStreak: progression.chatStreak,
+      petState: progression.petState,
+    },
+    replyMemberIds
   );
-  res.json({ success: true, conversationId: conv.id, message: msg });
+  if (progression.chatStreak || progression.petState) {
+    broadcastSocialEvent(
+      {
+        type: 'dm:streak',
+        conversationId: conv.id,
+        chatStreak: progression.chatStreak,
+        petState: progression.petState,
+        streakExtendedToday: progression.streakExtendedToday,
+        xpGained: progression.xpGained,
+        leveledUp: progression.leveledUp,
+      },
+      replyMemberIds
+    );
+  }
+  res.json({
+    success: true,
+    conversationId: conv.id,
+    message: msg,
+    chatStreak: progression.chatStreak,
+    petState: progression.petState,
+    streakExtendedToday: progression.streakExtendedToday,
+    xpGained: progression.xpGained,
+    leveledUp: progression.leveledUp,
+  });
 });
 
 // 20. Story Archive & Highlights CRUD

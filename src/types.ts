@@ -60,6 +60,7 @@ export interface User {
   showActivityStatus?: boolean;
   readReceiptsEnabled?: boolean;
   typingIndicatorsEnabled?: boolean;
+  profileViewsEnabled?: boolean;
   twoFactorEnabled?: boolean;
   birthdayVisibility?: 'public' | 'followers' | 'only_me';
 
@@ -137,6 +138,122 @@ export interface ChatStreakState {
   longestStreak: number;
   lastCompletedDate?: string;
   lastSentDateByUser?: Record<string, string>;
+  updatedAt?: number;
+}
+
+export type ChatPetStage = 'kitten' | 'curious' | 'playful' | 'companion' | 'guardian';
+
+export type ChatPetAccessoryId =
+  | 'none'
+  | 'blue_collar'
+  | 'star_tag'
+  | 'tiny_glasses'
+  | 'cozy_scarf'
+  | 'royal_crown';
+
+export type ChatPetMood = 'happy' | 'excited' | 'cozy' | 'sleepy' | 'at_risk';
+
+export interface ChatPetDailyProgress {
+  xp: number;
+  senders: Record<string, number>;
+  mutualBonusAwarded?: boolean;
+  streakBonusAwarded?: boolean;
+}
+
+export interface ChatPetState {
+  name: string;
+  xp: number;
+  level: number;
+  stage: ChatPetStage;
+  equippedAccessory: ChatPetAccessoryId;
+  unlockedAccessories: ChatPetAccessoryId[];
+  totalMessagesCount: number;
+  totalMediaSharedCount: number;
+  totalMutualDays: number;
+  dailyXpByDate?: Record<string, ChatPetDailyProgress>;
+  lastInteractionAt?: number;
+  lastPettedBy?: string;
+  lastPettedAt?: number;
+  moodOverrideUntil?: number;
+  updatedAt?: number;
+}
+
+export type CompanionPetSpecies =
+  | 'lumi_sprite'
+  | 'mochi_fox'
+  | 'boba_bear'
+  | 'astro_bunny';
+
+export type CompanionPetStage =
+  | 'hatchling'
+  | 'sprout'
+  | 'buddy'
+  | 'guardian'
+  | 'legend';
+
+export type CompanionPetMood =
+  | 'joyful'
+  | 'curious'
+  | 'hungry'
+  | 'playful'
+  | 'sleepy';
+
+export type CompanionPetAccessoryId =
+  | 'none'
+  | 'sky_beanie'
+  | 'leaf_sprout'
+  | 'headphones'
+  | 'star_glasses'
+  | 'cozy_hoodie';
+
+export type CompanionThoughtTopic =
+  | 'chat'
+  | 'treat'
+  | 'music'
+  | 'play'
+  | 'nap'
+  | 'love';
+
+export interface CompanionActivityEntry {
+  id: string;
+  userId: string;
+  userName: string;
+  action: 'pat' | 'feed' | 'play' | 'nap' | 'equip' | 'rename' | 'species';
+  xpDelta: number;
+  timestamp: number;
+}
+
+export interface CompanionDailyCare {
+  xp: number;
+  patsByUser: Record<string, number>;
+  feedsByUser: Record<string, number>;
+  playsByUser: Record<string, number>;
+  napsByUser: Record<string, number>;
+}
+
+export interface ConversationCompanionState {
+  name: string;
+  species: CompanionPetSpecies;
+  xp: number;
+  level: number;
+  stage: CompanionPetStage;
+  happiness: number;
+  energy: number;
+  equippedAccessory: CompanionPetAccessoryId;
+  unlockedAccessories: CompanionPetAccessoryId[];
+  thoughtTopic: CompanionThoughtTopic;
+  totalInteractionsCount: number;
+  totalPatsCount: number;
+  totalFeedsCount: number;
+  totalPlaysCount: number;
+  dailyCareByDate?: Record<string, CompanionDailyCare>;
+  recentActivities?: CompanionActivityEntry[];
+  lastCareByUserId?: string;
+  lastInteractionAt?: number;
+  lastFedAt?: number;
+  lastPlayedAt?: number;
+  moodOverride?: CompanionPetMood;
+  moodOverrideUntil?: number;
   updatedAt?: number;
 }
 
@@ -452,6 +569,8 @@ export interface SocialConversation {
   typingUserName?: string;
   typingUserId?: string;
   chatStreak?: ChatStreakState;
+  petState?: ChatPetState;
+  companionPet?: ConversationCompanionState;
 }
 
 export interface NotificationItem {

@@ -1,0 +1,699 @@
+{
+  "conversations": [
+    {
+      "id": "conv-1",
+      "type": "direct",
+      "memberIds": [
+        "user-me",
+        "user-1"
+      ],
+      "participants": [
+        {
+          "id": "user-1",
+          "name": "Elena Rostova",
+          "username": "elena_sound",
+          "avatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
+          "isVerified": true,
+          "isOnline": false,
+          "lastSeen": "Active recently"
+        }
+      ],
+      "unreadCount": 0,
+      "isPinned": true,
+      "isRequest": false,
+      "messages": [
+        {
+          "id": "msg-1-1",
+          "conversationId": "conv-1",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "",
+          "text": "Hey Elena! Loved your studio story preview today. That bassline sounds monstrous!",
+          "timestamp": 1797755020443,
+          "status": "read",
+          "seenAt": 1797755320443
+        },
+        {
+          "id": "msg-1-2",
+          "conversationId": "conv-1",
+          "senderId": "user-1",
+          "senderName": "Elena Rostova",
+          "senderUsername": "elena_sound",
+          "senderAvatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
+          "text": "Thank you Alex! We spent 4 hours routing the tape delay pedals. Totally worth it 😊",
+          "timestamp": 1797756820443,
+          "status": "read",
+          "reactions": {
+            "user-me": "❤️"
+          }
+        },
+        {
+          "id": "msg-1-3",
+          "conversationId": "conv-1",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "",
+          "text": "Are you going to showcase it during the live set this weekend?",
+          "timestamp": 1797759520443,
+          "status": "read",
+          "seenAt": 1797759820443
+        },
+        {
+          "id": "msg-1-4",
+          "conversationId": "conv-1",
+          "senderId": "user-1",
+          "senderName": "Elena Rostova",
+          "senderUsername": "elena_sound",
+          "senderAvatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
+          "text": "Sent you the new master audio stems! Check the synth lead track on 1:42 🎧",
+          "timestamp": 1797761320443,
+          "status": "read",
+          "reactions": {
+            "user-me": "🔥"
+          }
+        }
+      ],
+      "lastMessage": {
+        "id": "msg-1-4",
+        "conversationId": "conv-1",
+        "senderId": "user-1",
+        "senderName": "Elena Rostova",
+        "senderUsername": "elena_sound",
+        "senderAvatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
+        "text": "Sent you the new master audio stems! Check the synth lead track on 1:42 🎧",
+        "timestamp": 1797761320443,
+        "status": "read",
+        "reactions": {
+          "user-me": "🔥"
+        }
+      }
+    },
+    {
+      "id": "conv-2",
+      "type": "direct",
+      "memberIds": [
+        "user-me",
+        "user-3"
+      ],
+      "participants": [
+        {
+          "id": "user-3",
+          "name": "Chloe Kim",
+          "username": "chloe_art",
+          "avatar": "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
+          "isVerified": true,
+          "isOnline": false,
+          "lastSeen": "Active recently"
+        }
+      ],
+      "unreadCount": 1,
+      "isPinned": false,
+      "isRequest": false,
+      "messages": [
+        {
+          "id": "msg-2-1",
+          "conversationId": "conv-2",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "",
+          "text": "Hey Chloe, the glass refraction render is unbelievable!",
+          "timestamp": 1797751420443,
+          "status": "read",
+          "seenAt": 1797752320443
+        },
+        {
+          "id": "msg-2-2",
+          "conversationId": "conv-2",
+          "senderId": "user-3",
+          "senderName": "Chloe Kim",
+          "senderUsername": "chloe_art",
+          "senderAvatar": "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
+          "text": "Would love your feedback on the 3D typography layout for enmmoe Creator Summit! 🎨",
+          "timestamp": 1797760420443,
+          "status": "delivered"
+        }
+      ],
+      "lastMessage": {
+        "id": "msg-2-2",
+        "conversationId": "conv-2",
+        "senderId": "user-3",
+        "senderName": "Chloe Kim",
+        "senderUsername": "chloe_art",
+        "senderAvatar": "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
+        "text": "Would love your feedback on the 3D typography layout for enmmoe Creator Summit! 🎨",
+        "timestamp": 1797760420443,
+        "status": "delivered"
+      }
+    },
+    {
+      "id": "conv-3",
+      "type": "group",
+      "title": "Global Creators Hub 🚀",
+      "memberIds": [
+        "user-me",
+        "user-1",
+        "user-2",
+        "user-5"
+      ],
+      "participants": [
+        {
+          "id": "user-1",
+          "name": "Elena Rostova",
+          "username": "elena_sound",
+          "avatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
+          "isVerified": true,
+          "isOnline": false
+        },
+        {
+          "id": "user-2",
+          "name": "Marcus Vance",
+          "username": "marcus_lens",
+          "avatar": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
+          "isVerified": true,
+          "isOnline": false
+        },
+        {
+          "id": "user-5",
+          "name": "Selamawit Bekele",
+          "username": "selam_vibe",
+          "avatar": "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150&auto=format&fit=crop&q=80",
+          "isVerified": true,
+          "isOnline": false
+        }
+      ],
+      "unreadCount": 0,
+      "isRequest": false,
+      "messages": [
+        {
+          "id": "msg-3-1",
+          "conversationId": "conv-3",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "",
+          "text": "Sounds amazing! Let me send the stage concept art 🎨",
+          "timestamp": 1797759700443,
+          "status": "read",
+          "seenAt": 1797759940443
+        }
+      ],
+      "lastMessage": {
+        "id": "msg-3-1",
+        "conversationId": "conv-3",
+        "senderId": "user-me",
+        "senderName": "Alex",
+        "senderUsername": "alex_creator",
+        "senderAvatar": "",
+        "text": "Sounds amazing! Let me send the stage concept art 🎨",
+        "timestamp": 1797759700443,
+        "status": "read",
+        "seenAt": 1797759940443
+      }
+    },
+    {
+      "id": "conv-4",
+      "type": "direct",
+      "memberIds": [
+        "user-me",
+        "user-2"
+      ],
+      "participants": [
+        {
+          "id": "user-2",
+          "name": "Marcus Vance",
+          "username": "marcus_lens",
+          "avatar": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
+          "isVerified": true,
+          "isOnline": false,
+          "lastSeen": "Active recently"
+        }
+      ],
+      "unreadCount": 0,
+      "isRequest": false,
+      "messages": [
+        {
+          "id": "msg-4-1",
+          "conversationId": "conv-4",
+          "senderId": "user-me",
+          "senderName": "Alex",
+          "senderUsername": "alex_creator",
+          "senderAvatar": "",
+          "text": "Hey Marcus, are you free for a quick live session tomorrow?",
+          "timestamp": 1797761740443,
+          "status": "sent"
+        }
+      ],
+      "lastMessage": {
+        "id": "msg-4-1",
+        "conversationId": "conv-4",
+        "senderId": "user-me",
+        "senderName": "Alex",
+        "senderUsername": "alex_creator",
+        "senderAvatar": "",
+        "text": "Hey Marcus, are you free for a quick live session tomorrow?",
+        "timestamp": 1797761740443,
+        "status": "sent"
+      }
+    },
+    {
+      "id": "conv-req-1",
+      "type": "direct",
+      "memberIds": [
+        "user-me",
+        "user-6"
+      ],
+      "isRequest": true,
+      "requestStatus": "pending",
+      "participants": [
+        {
+          "id": "user-6",
+          "name": "Mina Park",
+          "username": "mina_sketch",
+          "avatar": "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80",
+          "isVerified": false,
+          "isOnline": false,
+          "lastSeen": "Active recently"
+        }
+      ],
+      "unreadCount": 1,
+      "messages": [
+        {
+          "id": "msg-req-1",
+          "conversationId": "conv-req-1",
+          "senderId": "user-6",
+          "senderName": "Mina Park",
+          "senderUsername": "mina_sketch",
+          "senderAvatar": "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80",
+          "text": "Hi Alex! I loved your latest series banner — would you be open to an illustration collab?",
+          "timestamp": 1797759220443,
+          "status": "delivered"
+        }
+      ],
+      "lastMessage": {
+        "id": "msg-req-1",
+        "conversationId": "conv-req-1",
+        "senderId": "user-6",
+        "senderName": "Mina Park",
+        "senderUsername": "mina_sketch",
+        "senderAvatar": "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80",
+        "text": "Hi Alex! I loved your latest series banner — would you be open to an illustration collab?",
+        "timestamp": 1797759220443,
+        "status": "delivered"
+      }
+    }
+  ],
+  "userDirectory": [
+    [
+      "user-me",
+      {
+        "id": "user-me",
+        "name": "Alex",
+        "username": "alex_creator",
+        "avatar": "/src/assets/images/enmmoe_avatar_1_1795107200008.jpg",
+        "isVerified": false
+      }
+    ],
+    [
+      "user-1",
+      {
+        "id": "user-1",
+        "name": "Elena Rostova",
+        "username": "elena_sound",
+        "avatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=300&auto=format&fit=crop&q=80",
+        "isVerified": true
+      }
+    ],
+    [
+      "user-2",
+      {
+        "id": "user-2",
+        "name": "Marcus Vance",
+        "username": "marcus_lens",
+        "avatar": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80",
+        "isVerified": true
+      }
+    ],
+    [
+      "user-3",
+      {
+        "id": "user-3",
+        "name": "Chloe Kim",
+        "username": "chloe_art",
+        "avatar": "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300&auto=format&fit=crop&q=80",
+        "isVerified": true
+      }
+    ],
+    [
+      "user-4",
+      {
+        "id": "user-4",
+        "name": "Tariq Al-Mansoor",
+        "username": "tariq_tech",
+        "avatar": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80",
+        "isVerified": true
+      }
+    ],
+    [
+      "user-5",
+      {
+        "id": "user-5",
+        "name": "Selamawit Bekele",
+        "username": "selam_vibe",
+        "avatar": "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=300&auto=format&fit=crop&q=80",
+        "isVerified": true
+      }
+    ],
+    [
+      "user-6",
+      {
+        "id": "user-6",
+        "name": "Mina Park",
+        "username": "mina_sketch",
+        "avatar": "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=300&auto=format&fit=crop&q=80",
+        "isVerified": false
+      }
+    ],
+    [
+      "author-pookie-senpai",
+      {
+        "id": "author-pookie-senpai",
+        "name": "Pookie Senpai",
+        "username": "pookie_senpai",
+        "avatar": "",
+        "isVerified": false
+      }
+    ]
+  ],
+  "privacyByUser": [
+    [
+      "user-me",
+      {
+        "userId": "user-me",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [
+          "user-1",
+          "user-2",
+          "user-3",
+          "user-4",
+          "user-5"
+        ],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [
+          "user-1",
+          "user-3"
+        ],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": [],
+        "quietHoursEnabled": false,
+        "quietHoursStart": "22:00",
+        "quietHoursEnd": "07:00",
+        "readingStreakNotifs": true,
+        "chatStreakNotifs": true,
+        "soundEffectsEnabled": false,
+        "hapticsEnabled": true,
+        "reduceMotion": false,
+        "reduceTransparency": false,
+        "showStreakBadges": true
+      }
+    ],
+    [
+      "user-1",
+      {
+        "userId": "user-1",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": []
+      }
+    ],
+    [
+      "user-3",
+      {
+        "userId": "user-3",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": []
+      }
+    ],
+    [
+      "user-2",
+      {
+        "userId": "user-2",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": []
+      }
+    ],
+    [
+      "user-5",
+      {
+        "userId": "user-5",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": []
+      }
+    ],
+    [
+      "user-6",
+      {
+        "userId": "user-6",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": []
+      }
+    ],
+    [
+      "author-pookie-senpai",
+      {
+        "userId": "author-pookie-senpai",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": []
+      }
+    ],
+    [
+      "ws-intruder-999",
+      {
+        "userId": "ws-intruder-999",
+        "showActivityStatus": true,
+        "readReceiptsEnabled": true,
+        "typingIndicatorsEnabled": true,
+        "allowMessagesFrom": "everyone",
+        "storyDefaultAudience": "everyone",
+        "storyReplyPermission": "everyone",
+        "saveStoriesToArchive": true,
+        "followingIds": [],
+        "blockedUserIds": [],
+        "mutedUserIds": [],
+        "closeFriendIds": [],
+        "hiddenStoryUserIds": [],
+        "mutedStoryAuthorIds": []
+      }
+    ]
+  ],
+  "readingStreaksByUser": [
+    [
+      "user-me",
+      {
+        "currentStreak": 1,
+        "longestStreak": 1,
+        "dailyCompletedKeys": {
+          "2026-12-19": [
+            "dte:dte-1"
+          ]
+        },
+        "totalEpisodesCompleted": 1,
+        "totalReadingSeconds": 540,
+        "updatedAt": 1797668294691,
+        "lastCompletedDate": "2026-12-19"
+      }
+    ],
+    [
+      "spoof-test-u",
+      {
+        "currentStreak": 1,
+        "longestStreak": 1,
+        "dailyCompletedKeys": {
+          "2026-12-19": [
+            "w1:e1",
+            "w1:e2"
+          ]
+        },
+        "totalEpisodesCompleted": 2,
+        "totalReadingSeconds": 0,
+        "updatedAt": 1797668172730,
+        "lastCompletedDate": "2026-12-19"
+      }
+    ],
+    [
+      "spoof-test-u2",
+      {
+        "currentStreak": 1,
+        "longestStreak": 1,
+        "dailyCompletedKeys": {
+          "2026-12-19": [
+            "w1:e1",
+            "w1:e2"
+          ]
+        },
+        "totalEpisodesCompleted": 2,
+        "totalReadingSeconds": 0,
+        "updatedAt": 1797668233762,
+        "lastCompletedDate": "2026-12-19"
+      }
+    ]
+  ],
+  "reports": [],
+  "authCredentials": [],
+  "activeSessions": [
+    [
+      "2106ed79401aeda069847f03ceed41d8d749",
+      {
+        "jti": "2106ed79401aeda069847f03ceed41d8d749",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765233165,
+        "expiresAt": 1798370033165
+      }
+    ],
+    [
+      "92e0c6b2fcefb3aabadc505226af0f981673",
+      {
+        "jti": "92e0c6b2fcefb3aabadc505226af0f981673",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765246534,
+        "expiresAt": 1798370046534
+      }
+    ],
+    [
+      "183c0e1b2d88e4d3146ec3bb7786417c13bb",
+      {
+        "jti": "183c0e1b2d88e4d3146ec3bb7786417c13bb",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765254411,
+        "expiresAt": 1798370054411
+      }
+    ],
+    [
+      "e64d420b9570c089ed43450da6041c245dc7",
+      {
+        "jti": "e64d420b9570c089ed43450da6041c245dc7",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765286247,
+        "expiresAt": 1798370086247
+      }
+    ],
+    [
+      "9ae1b679bd6219fb780e9559aaca9a12f2b1",
+      {
+        "jti": "9ae1b679bd6219fb780e9559aaca9a12f2b1",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765289053,
+        "expiresAt": 1798370089053
+      }
+    ],
+    [
+      "78855075d7536aa7e87927758a82f78042f4",
+      {
+        "jti": "78855075d7536aa7e87927758a82f78042f4",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765306055,
+        "expiresAt": 1798370106055
+      }
+    ],
+    [
+      "a7ee7a34f4bc853fa596cc149c32f7945efe",
+      {
+        "jti": "a7ee7a34f4bc853fa596cc149c32f7945efe",
+        "userId": "user-me",
+        "username": "alex_creator",
+        "role": "user",
+        "issuedAt": 1797765357552,
+        "expiresAt": 1798370157552
+      }
+    ]
+  ],
+  "dailyRewardByUser": [],
+  "storeHeartsByUser": [],
+  "telegramVerifiedAtByUser": []
+}

@@ -1,7 +1,15 @@
-import { ChatStreakState, ReadingStreakState } from '../types';
+import {
+  ChatPetAccessoryId,
+  ChatPetMood,
+  ChatPetStage,
+  ChatPetState,
+  ChatStreakState,
+  ReadingStreakState,
+} from '../types';
 import { safeStorage } from './storage';
 
 const READING_STREAK_KEY = 'enmmoe_reading_streak_v1';
+const READING_STREAK_ARCHIVE_KEY = 'enmmoe_reading_streak_migrated_v1';
 const QUIET_PREFS_KEY = 'enmmoe_quiet_and_sensory_prefs_v1';
 
 export type TextSizeOption = 'small' | 'default' | 'large' | 'xlarge';
@@ -65,12 +73,27 @@ export function getPreviousDateKey(dateKey: string): string {
   return `${y}-${m}-${d}`;
 }
 
+export function getNextDateKey(dateKey: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!parts) return getLocalDateKey(new Date(Date.now() + 86400000));
+  const ms = Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12, 0, 0);
+  const next = new Date(ms + 86400000);
+  const y = next.getUTCFullYear();
+  const m = String(next.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(next.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 /**
- * Checks whether a streak's lastCompletedDate is still active (today or yesterday).
+ * Checks whether a streak's lastCompletedDate is still active (today, yesterday, or 1-day-ahead cross-timezone).
  */
 export function isStreakActive(lastCompletedDate?: string, todayKey = getLocalDateKey()): boolean {
   if (!lastCompletedDate) return false;
-  return lastCompletedDate === todayKey || lastCompletedDate === getPreviousDateKey(todayKey);
+  return (
+    lastCompletedDate === todayKey ||
+    lastCompletedDate === getPreviousDateKey(todayKey) ||
+    lastCompletedDate === getNextDateKey(todayKey)
+  );
 }
 
 /**
@@ -406,9 +429,12 @@ export function getChatStreakStatus(
 ): ChatStreakDetailInfo {
   const todayKey = getLocalDateKey(now);
   const yesterdayKey = getPreviousDateKey(todayKey);
+  const nextKey = getNextDateKey(todayKey);
   const sentMap = streak?.lastSentDateByUser || {};
-  const mySentToday = sentMap[myUserId] === todayKey;
-  const partnerSentToday = partnerUserId ? sentMap[partnerUserId] === todayKey : false;
+  const mySentToday = sentMap[myUserId] === todayKey || sentMap[myUserId] === nextKey;
+  const partnerSentToday = partnerUserId
+    ? sentMap[partnerUserId] === todayKey || sentMap[partnerUserId] === nextKey
+    : false;
   const lastCount = streak?.currentStreak || 0;
   const longestStreak = Math.max(streak?.longestStreak || 0, lastCount);
 
@@ -429,7 +455,7 @@ export function getChatStreakStatus(
     };
   }
 
-  if (streak.lastCompletedDate === todayKey && lastCount > 0) {
+  if ((streak.lastCompletedDate === todayKey || streak.lastCompletedDate === nextKey) && lastCount > 0) {
     return {
       status: 'active',
       displayCount: lastCount,
@@ -465,4 +491,182 @@ export function getChatStreakStatus(
     hoursUntilReset,
     restoreAvailable: false, // Server-side restore flow is not yet enabled
   };
+}
+
+export interface PetAccessoryDefinition {
+  id: ChatPetAccessoryId;
+  unlockLevel: number;
+  unlockStreak?: number;
+}
+
+export const PET_ACCESSORY_DEFS: PetAccessoryDefinition[] = [
+  { id: 'none', unlockLevel: 1 },
+  { id: 'blue_collar', unlockLevel: 2, unlockStreak: 2 },
+  { id: 'star_tag', unlockLevel: 3, unlockStreak: 5 },
+  { id: 'tiny_glasses', unlockLevel: 4, unlockStreak: 7 },
+  { id: 'cozy_scarf', unlockLevel: 5, unlockStreak: 14 },
+  { id: 'royal_crown', unlockLevel: 6, unlockStreak: 30 },
+];
+
+export const PET_LEVEL_XP_THRESHOLDS = [0, 50, 130, 250, 420, 650, 950, 1350];
+
+export function getPetStageForLevel(level: number): ChatPetStage {
+  if (level >= 6) return 'guardian';
+  if (level === 5) return 'guardian';
+  if (level === 4) return 'companion';
+  if (level === 3) return 'playful';
+  if (level === 2) return 'curious';
+  return 'kitten';
+}
+
+export function getPetProgressSummary(xp: number = 0): {
+  xp: number;
+  level: number;
+  stage: ChatPetStage;
+  currentLevelFloorXp: number;
+  nextLevelXp: number;
+  progressPercent: number;
+  xpIntoLevel: number;
+  xpForNextLevel: number;
+} {
+  const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+  let level = 1;
+  for (let i = 0; i < PET_LEVEL_XP_THRESHOLDS.length; i++) {
+    if (safeXp >= PET_LEVEL_XP_THRESHOLDS[i]) {
+      level = i + 1;
+    } else {
+      break;
+    }
+  }
+  const extraLevels =
+    safeXp >= PET_LEVEL_XP_THRESHOLDS[PET_LEVEL_XP_THRESHOLDS.length - 1]
+      ? Math.floor((safeXp - PET_LEVEL_XP_THRESHOLDS[PET_LEVEL_XP_THRESHOLDS.length - 1]) / 500)
+      : 0;
+  if (extraLevels > 0) {
+    level = PET_LEVEL_XP_THRESHOLDS.length + extraLevels;
+  }
+
+  const baseIdx = level - 1;
+  const currentLevelFloorXp =
+    baseIdx < PET_LEVEL_XP_THRESHOLDS.length
+      ? PET_LEVEL_XP_THRESHOLDS[baseIdx]
+      : PET_LEVEL_XP_THRESHOLDS[PET_LEVEL_XP_THRESHOLDS.length - 1] +
+        (baseIdx - (PET_LEVEL_XP_THRESHOLDS.length - 1)) * 500;
+  const nextLevelXp =
+    baseIdx + 1 < PET_LEVEL_XP_THRESHOLDS.length
+      ? PET_LEVEL_XP_THRESHOLDS[baseIdx + 1]
+      : currentLevelFloorXp + 500;
+
+  const span = Math.max(1, nextLevelXp - currentLevelFloorXp);
+  const xpIntoLevel = Math.max(0, safeXp - currentLevelFloorXp);
+  const progressPercent = Math.min(100, Math.max(0, Math.round((xpIntoLevel / span) * 100)));
+
+  return {
+    xp: safeXp,
+    level,
+    stage: getPetStageForLevel(level),
+    currentLevelFloorXp,
+    nextLevelXp,
+    progressPercent,
+    xpIntoLevel,
+    xpForNextLevel: Math.max(0, nextLevelXp - safeXp),
+  };
+}
+
+export function getUnlockedPetAccessories(
+  level: number,
+  longestStreak: number = 0
+): ChatPetAccessoryId[] {
+  const unlocked: ChatPetAccessoryId[] = [];
+  for (const def of PET_ACCESSORY_DEFS) {
+    if (level >= def.unlockLevel || (def.unlockStreak && longestStreak >= def.unlockStreak)) {
+      unlocked.push(def.id);
+    }
+  }
+  return unlocked.length > 0 ? unlocked : ['none'];
+}
+
+export function createDefaultPetState(name = 'Mochi'): ChatPetState {
+  return {
+    name,
+    xp: 0,
+    level: 1,
+    stage: 'kitten',
+    equippedAccessory: 'none',
+    unlockedAccessories: ['none'],
+    totalMessagesCount: 0,
+    totalMediaSharedCount: 0,
+    totalMutualDays: 0,
+    dailyXpByDate: {},
+    updatedAt: Date.now(),
+  };
+}
+
+export function normalizeChatPetState(
+  raw: Partial<ChatPetState> | undefined | null,
+  longestStreak: number = 0
+): ChatPetState {
+  const progress = getPetProgressSummary(raw?.xp || 0);
+  const computedUnlocked = getUnlockedPetAccessories(progress.level, longestStreak);
+  const existingUnlocked = Array.isArray(raw?.unlockedAccessories) ? raw.unlockedAccessories : [];
+  const unlockedSet = new Set<ChatPetAccessoryId>(['none', ...computedUnlocked, ...existingUnlocked]);
+  const unlockedAccessories = PET_ACCESSORY_DEFS.map((d) => d.id).filter((id) =>
+    unlockedSet.has(id)
+  );
+  const equippedAccessory: ChatPetAccessoryId =
+    raw?.equippedAccessory && unlockedSet.has(raw.equippedAccessory)
+      ? raw.equippedAccessory
+      : 'none';
+
+  return {
+    name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 24) : 'Mochi',
+    xp: progress.xp,
+    level: progress.level,
+    stage: progress.stage,
+    equippedAccessory,
+    unlockedAccessories,
+    totalMessagesCount: Math.max(0, Number(raw?.totalMessagesCount || 0)),
+    totalMediaSharedCount: Math.max(0, Number(raw?.totalMediaSharedCount || 0)),
+    totalMutualDays: Math.max(0, Number(raw?.totalMutualDays || 0)),
+    dailyXpByDate: raw?.dailyXpByDate || {},
+    lastInteractionAt: raw?.lastInteractionAt,
+    lastPettedBy: raw?.lastPettedBy,
+    lastPettedAt: raw?.lastPettedAt,
+    moodOverrideUntil: raw?.moodOverrideUntil,
+    updatedAt: raw?.updatedAt || Date.now(),
+  };
+}
+
+export function getEffectiveChatPetMood(
+  pet: ChatPetState | undefined | null,
+  streakStatus: ChatStreakDetailInfo['status'],
+  nowMs: number = Date.now()
+): ChatPetMood {
+  if (streakStatus === 'at_risk') return 'at_risk';
+  if (pet?.moodOverrideUntil && pet.moodOverrideUntil > nowMs) return 'excited';
+  if (streakStatus === 'active') return 'happy';
+  if (pet?.lastInteractionAt && nowMs - pet.lastInteractionAt > 36 * 3600 * 1000) {
+    return 'sleepy';
+  }
+  return 'cozy';
+}
+
+/**
+ * Preserves any legacy Profile reading-streak snapshot in an archive key
+ * so no user streak history is lost when the Profile UI moves to Messages.
+ */
+export function archiveLegacyReadingStreakSnapshot(): ReadingStreakState | null {
+  const current = loadReadingStreakState();
+  if (
+    current.currentStreak > 0 ||
+    current.longestStreak > 0 ||
+    current.totalEpisodesCompleted > 0 ||
+    current.totalReadingSeconds > 0
+  ) {
+    safeStorage.setJSON(READING_STREAK_ARCHIVE_KEY, {
+      ...current,
+      archivedAt: Date.now(),
+    });
+  }
+  return current;
 }

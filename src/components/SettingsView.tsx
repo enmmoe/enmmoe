@@ -5,7 +5,6 @@ import {
   Bookmark,
   CheckCircle2,
   ChevronRight,
-  Flame,
   Globe,
   HelpCircle,
   Info,
@@ -28,6 +27,7 @@ import { AccountInformationScreen } from './AccountInformationScreen';
 import { BlockedAccountsScreen } from './BlockedAccountsScreen';
 import { CloseFriendsScreen } from './CloseFriendsScreen';
 import { ProfilePrivacyModal } from './ProfilePrivacyModal';
+import { EnmmoeFlame } from './EnmmoeFlame';
 import { SocialPost, User } from '../types';
 import { SUPPORTED_LANGUAGES, formatLocalizedTime, useLanguage } from '../utils/i18n';
 import {
@@ -50,6 +50,7 @@ import {
   Button,
   Dialog,
   EmptyState,
+  IosSettingIcon,
   TextField,
   Toggle,
 } from './ui';
@@ -66,21 +67,6 @@ interface SettingsViewProps {
   onOpenAuthModal?: () => void;
   onOpenEditProfile?: () => void;
 }
-
-interface IosSettingIconProps {
-  icon: React.ComponentType<{ className?: string }>;
-  bg: string;
-}
-
-const IosSettingIcon: React.FC<IosSettingIconProps> = ({ icon: Icon, bg }) => (
-  <div
-    className="w-[30px] h-[30px] rounded-[7px] flex items-center justify-center shrink-0 text-white"
-    style={{ backgroundColor: bg }}
-    aria-hidden="true"
-  >
-    <Icon className="w-[17px] h-[17px] stroke-[2]" />
-  </div>
-);
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUser,
@@ -921,7 +907,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Streak Notifications */}
           <div className="space-y-2">
             <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 text-[#0A84FF]" />
+              <EnmmoeFlame status="active" size="xs" />
               <span>{t('streak_notifications', 'Streak Notifications')}</span>
             </p>
             <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -930,15 +916,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <Toggle
                   checked={quietPrefs.showStreakBadges}
                   onChange={(v) => updateQuietAndSensory({ showStreakBadges: v })}
-                  ariaLabel="Show Streak Badges"
-                />
-              </div>
-              <div className="p-3.5 flex items-center justify-between">
-                <span className="text-[16px]">{t('reading_streak_alerts', 'Reading Streak Alerts')}</span>
-                <Toggle
-                  checked={quietPrefs.readingStreakNotifs}
-                  onChange={(v) => updateQuietAndSensory({ readingStreakNotifs: v })}
-                  ariaLabel="Reading Streak Alerts"
+                  ariaLabel={t('show_streak_badges', 'Show Streak Badges')}
                 />
               </div>
               <div className="p-3.5 flex items-center justify-between">
@@ -946,7 +924,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <Toggle
                   checked={quietPrefs.chatStreakNotifs}
                   onChange={(v) => updateQuietAndSensory({ chatStreakNotifs: v })}
-                  ariaLabel="Chat Streak Alerts"
+                  ariaLabel={t('chat_streak_alerts', 'Chat Streak Alerts')}
                 />
               </div>
             </div>

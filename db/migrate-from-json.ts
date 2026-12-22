@@ -67,6 +67,7 @@ function main() {
   const conversations: any[] = Array.isArray(data.conversations) ? data.conversations : [];
   const reports: any[] = Array.isArray(data.reports) ? data.reports : [];
   const authCredentials: Array<[string, any]> = Array.isArray(data.authCredentials) ? data.authCredentials : [];
+  const profileViewRows: Array<[string, any[]]> = Array.isArray(data.profileViewsByOwner) ? data.profileViewsByOwner : [];
 
   const knownUserIds = new Set<string>();
   const sqlLines: string[] = [
@@ -92,6 +93,8 @@ function main() {
 
   let totalMessages = 0;
   let totalReactions = 0;
+  let totalChatPets = 0;
+  let totalCompanions = 0;
   let inlineMediaWarnings = 0;
   const orphanMessages: string[] = [];
 
@@ -110,7 +113,7 @@ function main() {
   for (const [, p] of privacyRows) {
     if (!p?.userId) continue;
     sqlLines.push(
-      `INSERT INTO user_privacy (user_id, show_activity_status, read_receipts_enabled, typing_indicators_enabled, allow_messages_from, story_default_audience, story_reply_permission, save_stories_to_archive, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, reading_streak_notifs, chat_streak_notifs, sound_effects_enabled, haptics_enabled, reduce_motion, reduce_transparency, show_streak_badges) VALUES (${sqlLit(p.userId)}, ${sqlLit(p.showActivityStatus !== false)}, ${sqlLit(p.readReceiptsEnabled !== false)}, ${sqlLit(p.typingIndicatorsEnabled !== false)}, ${sqlLit(p.allowMessagesFrom || 'everyone')}, ${sqlLit(p.storyDefaultAudience || 'everyone')}, ${sqlLit(p.storyReplyPermission || 'everyone')}, ${sqlLit(p.saveStoriesToArchive !== false)}, ${sqlLit(Boolean(p.quietHoursEnabled))}, ${sqlLit(p.quietHoursStart || '22:00')}, ${sqlLit(p.quietHoursEnd || '07:00')}, ${sqlLit(p.readingStreakNotifs !== false)}, ${sqlLit(p.chatStreakNotifs !== false)}, ${sqlLit(Boolean(p.soundEffectsEnabled))}, ${sqlLit(p.hapticsEnabled !== false)}, ${sqlLit(Boolean(p.reduceMotion))}, ${sqlLit(Boolean(p.reduceTransparency))}, ${sqlLit(p.showStreakBadges !== false)}) ON CONFLICT (user_id) DO UPDATE SET updated_at = NOW();`
+      `INSERT INTO user_privacy (user_id, show_activity_status, read_receipts_enabled, typing_indicators_enabled, allow_messages_from, story_default_audience, story_reply_permission, save_stories_to_archive, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, reading_streak_notifs, chat_streak_notifs, sound_effects_enabled, haptics_enabled, reduce_motion, reduce_transparency, show_streak_badges, profile_views_enabled) VALUES (${sqlLit(p.userId)}, ${sqlLit(p.showActivityStatus !== false)}, ${sqlLit(p.readReceiptsEnabled !== false)}, ${sqlLit(p.typingIndicatorsEnabled !== false)}, ${sqlLit(p.allowMessagesFrom || 'everyone')}, ${sqlLit(p.storyDefaultAudience || 'everyone')}, ${sqlLit(p.storyReplyPermission || 'everyone')}, ${sqlLit(p.saveStoriesToArchive !== false)}, ${sqlLit(Boolean(p.quietHoursEnabled))}, ${sqlLit(p.quietHoursStart || '22:00')}, ${sqlLit(p.quietHoursEnd || '07:00')}, ${sqlLit(p.readingStreakNotifs !== false)}, ${sqlLit(p.chatStreakNotifs !== false)}, ${sqlLit(Boolean(p.soundEffectsEnabled))}, ${sqlLit(p.hapticsEnabled !== false)}, ${sqlLit(Boolean(p.reduceMotion))}, ${sqlLit(Boolean(p.reduceTransparency))}, ${sqlLit(p.showStreakBadges !== false)}, ${sqlLit(p.profileViewsEnabled !== false)}) ON CONFLICT (user_id) DO UPDATE SET updated_at = NOW();`
     );
   }
 
@@ -145,6 +148,26 @@ function main() {
         `INSERT INTO chat_streaks (conversation_id, current_streak, longest_streak, last_completed_date, last_sent_by_user, updated_at) VALUES (${sqlLit(c.id)}, ${sqlLit(c.chatStreak.currentStreak || 0)}, ${sqlLit(c.chatStreak.longestStreak || 0)}, ${sqlDate(c.chatStreak.lastCompletedDate)}, ${sqlLit(c.chatStreak.lastSentDateByUser || {})}, ${sqlTs(c.chatStreak.updatedAt)}) ON CONFLICT (conversation_id) DO NOTHING;`
       );
     }
+    if (c.petState) {
+      totalChatPets++;
+      const unlockedArr = Array.isArray(c.petState.unlockedAccessories) && c.petState.unlockedAccessories.length > 0
+        ? c.petState.unlockedAccessories
+        : ['none'];
+      const unlockedSql = `ARRAY[${unlockedArr.map((a: unknown) => sqlLit(String(a))).join(', ')}]::TEXT[]`;
+      sqlLines.push(
+        `INSERT INTO chat_pets (conversation_id, name, xp, level, stage, equipped_accessory, unlocked_accessories, total_messages_count, total_media_shared_count, total_mutual_days, daily_xp_by_date, last_petted_by, last_petted_at, mood_override_until, last_interaction_at, updated_at) VALUES (${sqlLit(c.id)}, ${sqlLit(c.petState.name || 'Mochi')}, ${sqlLit(c.petState.xp || 0)}, ${sqlLit(c.petState.level || 1)}, ${sqlLit(c.petState.stage || 'kitten')}, ${sqlLit(c.petState.equippedAccessory || 'none')}, ${unlockedSql}, ${sqlLit(c.petState.totalMessagesCount || 0)}, ${sqlLit(c.petState.totalMediaSharedCount || 0)}, ${sqlLit(c.petState.totalMutualDays || 0)}, ${sqlLit(c.petState.dailyXpByDate || {})}, ${sqlLit(c.petState.lastPettedBy || null)}, ${c.petState.lastPettedAt ? sqlTs(c.petState.lastPettedAt) : 'NULL'}, ${c.petState.moodOverrideUntil ? sqlTs(c.petState.moodOverrideUntil) : 'NULL'}, ${c.petState.lastInteractionAt ? sqlTs(c.petState.lastInteractionAt) : 'NULL'}, ${sqlTs(c.petState.updatedAt)}) ON CONFLICT (conversation_id) DO UPDATE SET xp = GREATEST(chat_pets.xp, EXCLUDED.xp), level = GREATEST(chat_pets.level, EXCLUDED.level), updated_at = NOW();`
+      );
+    }
+    if (c.companionPet) {
+      totalCompanions++;
+      const cUnlocked = Array.isArray(c.companionPet.unlockedAccessories) && c.companionPet.unlockedAccessories.length > 0
+        ? c.companionPet.unlockedAccessories
+        : ['none'];
+      const cUnlockedSql = `ARRAY[${cUnlocked.map((a: unknown) => sqlLit(String(a))).join(', ')}]::TEXT[]`;
+      sqlLines.push(
+        `INSERT INTO conversation_companions (conversation_id, name, species, xp, level, stage, happiness, energy, equipped_accessory, unlocked_accessories, thought_topic, total_interactions_count, total_pats_count, total_feeds_count, total_plays_count, daily_care_by_date, recent_activities, last_care_by_user_id, last_interaction_at, last_fed_at, last_played_at, mood_override, mood_override_until, updated_at) VALUES (${sqlLit(c.id)}, ${sqlLit(c.companionPet.name || 'Pip')}, ${sqlLit(c.companionPet.species || 'lumi_sprite')}, ${sqlLit(c.companionPet.xp || 0)}, ${sqlLit(c.companionPet.level || 1)}, ${sqlLit(c.companionPet.stage || 'hatchling')}, ${sqlLit(c.companionPet.happiness ?? 78)}, ${sqlLit(c.companionPet.energy ?? 85)}, ${sqlLit(c.companionPet.equippedAccessory || 'none')}, ${cUnlockedSql}, ${sqlLit(c.companionPet.thoughtTopic || 'chat')}, ${sqlLit(c.companionPet.totalInteractionsCount || 0)}, ${sqlLit(c.companionPet.totalPatsCount || 0)}, ${sqlLit(c.companionPet.totalFeedsCount || 0)}, ${sqlLit(c.companionPet.totalPlaysCount || 0)}, ${sqlLit(c.companionPet.dailyCareByDate || {})}, ${sqlLit(c.companionPet.recentActivities || [])}, ${sqlLit(c.companionPet.lastCareByUserId || null)}, ${c.companionPet.lastInteractionAt ? sqlTs(c.companionPet.lastInteractionAt) : 'NULL'}, ${c.companionPet.lastFedAt ? sqlTs(c.companionPet.lastFedAt) : 'NULL'}, ${c.companionPet.lastPlayedAt ? sqlTs(c.companionPet.lastPlayedAt) : 'NULL'}, ${sqlLit(c.companionPet.moodOverride || null)}, ${c.companionPet.moodOverrideUntil ? sqlTs(c.companionPet.moodOverrideUntil) : 'NULL'}, ${sqlTs(c.companionPet.updatedAt)}) ON CONFLICT (conversation_id) DO UPDATE SET xp = GREATEST(conversation_companions.xp, EXCLUDED.xp), level = GREATEST(conversation_companions.level, EXCLUDED.level), updated_at = NOW();`
+      );
+    }
     for (const m of c.messages || []) {
       if (!m?.id || !m?.senderId) {
         orphanMessages.push(`${c.id}:unknown`);
@@ -177,6 +200,20 @@ function main() {
     );
   }
 
+  let totalProfileViews = 0;
+  for (const [ownerId, views] of profileViewRows) {
+    if (!ownerId || !Array.isArray(views)) continue;
+    upsertUser(ownerId);
+    for (const v of views) {
+      if (!v?.viewerId || String(v.viewerId) === String(ownerId)) continue;
+      upsertUser(String(v.viewerId));
+      totalProfileViews++;
+      sqlLines.push(
+        `INSERT INTO profile_views (profile_owner_id, viewer_id, last_viewed_at) VALUES (${sqlLit(ownerId)}, ${sqlLit(v.viewerId)}, ${sqlTs(v.lastViewedAt)}) ON CONFLICT (profile_owner_id, viewer_id) DO UPDATE SET last_viewed_at = GREATEST(profile_views.last_viewed_at, EXCLUDED.last_viewed_at);`
+      );
+    }
+  }
+
   sqlLines.push('COMMIT;', '');
 
   if (emitPath) {
@@ -196,9 +233,12 @@ function main() {
       readingStreaks: streakRows.length,
       authCredentials: authCredentials.length,
       conversations: conversations.length,
+      chatPets: totalChatPets,
+      conversationCompanions: totalCompanions,
       messages: totalMessages,
       messageReactions: totalReactions,
       reports: reports.length,
+      profileViews: totalProfileViews,
       orphanMessages: orphanMessages.length,
       inlineDataUriMediaToMoveToObjectStorage: inlineMediaWarnings,
     },

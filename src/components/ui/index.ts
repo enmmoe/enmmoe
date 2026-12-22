@@ -10,3 +10,5 @@ export * from './ProgressIndicator';
 export * from './States';
 export * from './Overlay';
 export * from './BookCover';
+export * from './IosSettingIcon';
+

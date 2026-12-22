@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import {
   User,
   SocialPost,
@@ -7,6 +7,9 @@ import {
   StoryAudience,
   StoryReplyPermission,
   ShortVideo,
+  ChatPetAccessoryId,
+  CompanionPetAccessoryId,
+  CompanionPetSpecies,
   SocialConversation,
   SocialMessage,
   NotificationItem,
@@ -46,6 +49,7 @@ import { AuthModal } from './components/AuthModal';
 import { ForwardModal, ForwardMessagePayload } from './components/ForwardModal';
 import { WebtoonReaderModal } from './components/WebtoonReaderModal';
 import { EnmmoeIntro } from './components/EnmmoeIntro';
+import { EnmmoeInlineLoader } from './components/EnmmoeLogo';
 import { OfflineBanner, ToastProvider, useToast } from './components/ui';
 import { ensureAuthSession, getAuthToken, socialApi } from './utils/socialSync';
 import { resolvePublicUser } from './utils/profileResolver';
@@ -67,6 +71,7 @@ import { safeStorage } from './utils/storage';
 import {
   addReadingSeconds,
   applyTextSizeToDocument,
+  archiveLegacyReadingStreakSnapshot,
   getLocalDateKey,
   isWithinQuietHours,
   loadQuietPrefs,
@@ -89,6 +94,12 @@ import {
   toggleWebtoonLike,
   toggleWebtoonSubscription,
 } from './utils/webtoonInteractions';
+
+const WebtoonGameModal = React.lazy(() =>
+  import('./game/WebtoonGameModal').then((m) => ({
+    default: m.WebtoonGameModal,
+  }))
+);
 
 const USER_STORAGE_KEY = 'enmmoe_social_user_v1';
 const LEGACY_USER_STORAGE_KEY = 'flirthubx_social_user_v3';
@@ -223,7 +234,7 @@ function AppContent() {
         loaded = { ...loaded, avatar: ENMMOE_AVATARS[0].src };
       }
     }
-    const storedStreak = loadReadingStreakState();
+    const storedStreak = archiveLegacyReadingStreakSnapshot() || loadReadingStreakState();
     const quietPrefs = loadQuietPrefs();
     return {
       ...loaded,
@@ -398,6 +409,7 @@ function AppContent() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [messageToForward, setMessageToForward] = useState<SocialMessage | null>(null);
   const [storyToShare, setStoryToShare] = useState<Story | null>(null);
+  const [gameOpen, setGameOpen] = useState(false);
 
   // Android / browser hardware back integration for global overlays & modals
   useBackLayer(
@@ -415,6 +427,7 @@ function AppContent() {
   useBackLayer(showEditProfileModal, () => setShowEditProfileModal(false), 'global-edit-profile');
   useBackLayer(Boolean(reportingTargetId), () => setReportingTargetId(null), 'global-report');
   useBackLayer(showAuthModal, () => setShowAuthModal(false), 'global-auth');
+  useBackLayer(gameOpen, () => setGameOpen(false), 'global-game-modal');
   useBackLayer(
     Boolean(messageToForward || storyToShare),
     () => {
@@ -551,6 +564,10 @@ function AppContent() {
                   data.privacy.reduceTransparency ?? prev.reduceTransparency,
                 showStreakBadges:
                   data.privacy.showStreakBadges ?? prev.showStreakBadges,
+                profileViewsEnabled:
+                  typeof data.privacy.profileViewsEnabled === 'boolean'
+                    ? data.privacy.profileViewsEnabled
+                    : prev.profileViewsEnabled,
                 preferredLanguage:
                   data.privacy.preferredLanguage ?? prev.preferredLanguage,
               }
@@ -601,6 +618,9 @@ function AppContent() {
           reduceMotion: Boolean(user.reduceMotion),
           reduceTransparency: Boolean(user.reduceTransparency),
           showStreakBadges: user.showStreakBadges !== false,
+          ...(typeof user.profileViewsEnabled === 'boolean'
+            ? { profileViewsEnabled: user.profileViewsEnabled }
+            : {}),
         });
       } catch {}
       if (!cancelled) {
@@ -735,6 +755,8 @@ function AppContent() {
                       : c.unreadCount || 0,
                   lastMessage: incomingMsg,
                   messages: [...existing, incomingMsg],
+                  chatStreak: data.chatStreak || c.chatStreak,
+                  petState: data.petState || c.petState,
                 };
               })
             );
@@ -839,10 +861,34 @@ function AppContent() {
             return;
           }
 
-          if (data.type === 'dm:streak' && data.conversationId && data.chatStreak) {
+          if (data.type === 'dm:streak' && data.conversationId && (data.chatStreak || data.petState)) {
             setConversations((prev) =>
               prev.map((c) =>
-                c.id === data.conversationId ? { ...c, chatStreak: data.chatStreak } : c
+                c.id === data.conversationId
+                  ? {
+                      ...c,
+                      chatStreak: data.chatStreak || c.chatStreak,
+                      petState: data.petState || c.petState,
+                    }
+                  : c
+              )
+            );
+            return;
+          }
+
+          if (data.type === 'dm:pet' && data.conversationId && data.petState) {
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === data.conversationId ? { ...c, petState: data.petState } : c
+              )
+            );
+            return;
+          }
+
+          if (data.type === 'dm:companion' && data.conversationId && data.companionPet) {
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === data.conversationId ? { ...c, companionPet: data.companionPet } : c
               )
             );
             return;
@@ -1003,6 +1049,9 @@ function AppContent() {
           reduceMotion: Boolean(next.reduceMotion),
           reduceTransparency: Boolean(next.reduceTransparency),
           showStreakBadges: next.showStreakBadges !== false,
+          ...(typeof next.profileViewsEnabled === 'boolean'
+            ? { profileViewsEnabled: next.profileViewsEnabled }
+            : {}),
         })
         .catch(() => {});
       return next;
@@ -1740,7 +1789,7 @@ function AppContent() {
         bubbleStyle: currentBubbleStyle,
         clientDateKey: getLocalDateKey(),
       });
-      if (res.message || res.chatStreak) {
+      if (res.message || res.chatStreak || res.petState) {
         setConversations((prev) =>
           prev.map((c) => {
             if (c.id !== convId) return c;
@@ -1757,6 +1806,7 @@ function AppContent() {
               messages: nextList,
               lastMessage: nextList[nextList.length - 1],
               chatStreak: res.chatStreak || c.chatStreak,
+              petState: res.petState || c.petState,
             };
           })
         );
@@ -1769,13 +1819,102 @@ function AppContent() {
         !isWithinQuietHours(loadQuietPrefs())
       ) {
         playSubtleChime('streak');
-        showToast(`🔥 ${res.chatStreak.currentStreak}-day chat streak!`, {
-          type: 'success',
-          durationMs: 2400,
-        });
+        showToast(
+          t('streak_continued_banner', '{days}-day streak continued!', {
+            days: res.chatStreak.currentStreak,
+          }),
+          {
+            type: 'success',
+            durationMs: 2400,
+          }
+        );
+      } else if (
+        res.leveledUp &&
+        res.petState &&
+        userRef.current.chatStreakNotifs !== false &&
+        !isWithinQuietHours(loadQuietPrefs())
+      ) {
+        playSubtleChime('streak');
+        showToast(
+          t('pet_level_up_banner', '{name} reached Level {level}!', {
+            name: res.petState.name,
+            level: res.petState.level,
+          }),
+          {
+            type: 'success',
+            durationMs: 2400,
+          }
+        );
       }
     } catch (err: any) {
       showToast(err?.message || 'Could not send message', { type: 'error' });
+    }
+  };
+
+  const handleInteractWithChatPet = async (payload: {
+    conversationId: string;
+    action: 'pet' | 'equip' | 'rename';
+    accessoryId?: ChatPetAccessoryId;
+    name?: string;
+  }) => {
+    try {
+      const res = await socialApi.interactWithChatPet({
+        conversationId: payload.conversationId,
+        userId: user.id,
+        action: payload.action,
+        accessoryId: payload.accessoryId,
+        name: payload.name,
+      });
+      if (res.petState) {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === payload.conversationId ? { ...c, petState: res.petState } : c
+          )
+        );
+      }
+      if (payload.action === 'rename') {
+        showToast(t('pet_renamed', 'Pet renamed'), { type: 'success', durationMs: 1600 });
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Could not update shared pet', { type: 'error' });
+    }
+  };
+
+  const handleInteractWithCompanionPet = async (payload: {
+    conversationId: string;
+    action: 'pat' | 'feed' | 'play' | 'nap' | 'equip' | 'rename' | 'species';
+    accessoryId?: CompanionPetAccessoryId;
+    name?: string;
+    species?: CompanionPetSpecies;
+  }) => {
+    try {
+      const res = await socialApi.interactWithCompanionPet({
+        conversationId: payload.conversationId,
+        userId: user.id,
+        action: payload.action,
+        accessoryId: payload.accessoryId,
+        name: payload.name,
+        species: payload.species,
+        clientDateKey: getLocalDateKey(),
+      });
+      if (res.companionPet) {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === payload.conversationId ? { ...c, companionPet: res.companionPet } : c
+          )
+        );
+      }
+      if (payload.action === 'rename') {
+        showToast(t('companion_renamed', 'Companion renamed'), {
+          type: 'success',
+          durationMs: 1600,
+        });
+      }
+    } catch (err: any) {
+      showToast(
+        err?.message || t('comp_action_error', 'Could not update companion pet'),
+        { type: 'error' }
+      );
     }
   };
 
@@ -1880,9 +2019,40 @@ function AppContent() {
             messages: nextList,
             lastMessage: nextList[nextList.length - 1],
             chatStreak: res.chatStreak || c.chatStreak,
+            petState: res.petState || c.petState,
           };
         })
       );
+
+      if (
+        res.streakExtendedToday &&
+        res.chatStreak &&
+        res.chatStreak.currentStreak > 0 &&
+        userRef.current.chatStreakNotifs !== false &&
+        !isWithinQuietHours(loadQuietPrefs())
+      ) {
+        playSubtleChime('streak');
+        showToast(
+          t('streak_continued_banner', '{days}-day streak continued!', {
+            days: res.chatStreak.currentStreak,
+          }),
+          { type: 'success', durationMs: 2400 }
+        );
+      } else if (
+        res.leveledUp &&
+        res.petState &&
+        userRef.current.chatStreakNotifs !== false &&
+        !isWithinQuietHours(loadQuietPrefs())
+      ) {
+        playSubtleChime('streak');
+        showToast(
+          t('pet_level_up_banner', '{name} reached Level {level}!', {
+            name: res.petState.name,
+            level: res.petState.level,
+          }),
+          { type: 'success', durationMs: 2400 }
+        );
+      }
 
       return true;
     } catch (err: any) {
@@ -1991,7 +2161,7 @@ function AppContent() {
   const handleEpisodeCompleted = useCallback(
     (webtoonId: string, episodeId: string) => {
       const todayKey = getLocalDateKey();
-      const { state, streakExtendedToday } = recordChapterCompletion(
+      const { state } = recordChapterCompletion(
         webtoonId,
         episodeId,
         todayKey
@@ -2010,19 +2180,8 @@ function AppContent() {
           dateKey: todayKey,
         })
         .catch(() => {});
-      if (
-        streakExtendedToday &&
-        userRef.current.readingStreakNotifs !== false &&
-        !isWithinQuietHours(loadQuietPrefs())
-      ) {
-        playSubtleChime('streak');
-        showToast(`🔥 ${state.currentStreak}-day reading streak!`, {
-          type: 'success',
-          durationMs: 2400,
-        });
-      }
     },
-    [showToast]
+    []
   );
 
   const handleReadingTimeTick = useCallback((deltaSeconds: number) => {
@@ -2133,7 +2292,22 @@ function AppContent() {
       );
       showToast('Message request accepted', { type: 'success' });
       try {
-        await socialApi.handleRequestAction(convId, user.id, 'accept');
+        const res = await socialApi.handleRequestAction(convId, user.id, 'accept');
+        if (res?.conversation) {
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === convId
+                ? {
+                    ...c,
+                    isRequest: false,
+                    requestStatus: 'accepted',
+                    chatStreak: res.conversation.chatStreak || c.chatStreak,
+                    petState: res.conversation.petState || c.petState,
+                  }
+                : c
+            )
+          );
+        }
         if (isViewingNow) {
           await socialApi.markConversationRead(convId, user.id);
         }
@@ -2237,6 +2411,7 @@ function AppContent() {
         senderUsername: user.username,
         senderAvatar: user.avatar,
         replyText,
+        clientDateKey: getLocalDateKey(),
       });
       if (res.conversationId && res.message) {
         const exists = conversations.some((c) => c.id === res.conversationId);
@@ -2246,11 +2421,46 @@ function AppContent() {
               if (c.id !== res.conversationId) return c;
               const list = c.messages || [];
               if (list.some((m) => m.id === res.message.id)) return c;
-              return { ...c, lastMessage: res.message, messages: [...list, res.message] };
+              return {
+                ...c,
+                lastMessage: res.message,
+                messages: [...list, res.message],
+                chatStreak: res.chatStreak || c.chatStreak,
+                petState: res.petState || c.petState,
+              };
             })
           );
         } else {
           hydrateFromServer(user.id);
+        }
+        if (
+          res.streakExtendedToday &&
+          res.chatStreak &&
+          res.chatStreak.currentStreak > 0 &&
+          userRef.current.chatStreakNotifs !== false &&
+          !isWithinQuietHours(loadQuietPrefs())
+        ) {
+          playSubtleChime('streak');
+          showToast(
+            t('streak_continued_banner', '{days}-day streak continued!', {
+              days: res.chatStreak.currentStreak,
+            }),
+            { type: 'success', durationMs: 2400 }
+          );
+        } else if (
+          res.leveledUp &&
+          res.petState &&
+          userRef.current.chatStreakNotifs !== false &&
+          !isWithinQuietHours(loadQuietPrefs())
+        ) {
+          playSubtleChime('streak');
+          showToast(
+            t('pet_level_up_banner', '{name} reached Level {level}!', {
+              name: res.petState.name,
+              level: res.petState.level,
+            }),
+            { type: 'success', durationMs: 2400 }
+          );
         }
         return;
       }
@@ -2568,6 +2778,7 @@ function AppContent() {
               onOpenCreate={() => setShowCreateModal(true)}
               onOpenCreateStory={() => setShowStoryCreatorModal(true)}
               onOpenNotifications={() => setShowNotificationsModal(true)}
+              onOpenSearch={() => openDiscover()}
               unreadNotificationsCount={unreadNotifsCount}
               onReactPost={handleReactPost}
               onOpenComments={(pId) => setActiveCommentPostId(pId)}
@@ -2626,6 +2837,8 @@ function AppContent() {
               onReportTarget={handleReportTarget}
               onUpdatePrivacy={handleUpdateUserAndSync}
               onCreateGroupConversation={handleCreateGroupConversation}
+              onInteractWithPet={handleInteractWithChatPet}
+              onInteractWithCompanionPet={handleInteractWithCompanionPet}
               onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
               isTabActive={showMessagesTab && !isDeepScreen}
             />
@@ -2989,13 +3202,15 @@ function AppContent() {
           <BottomNav
             activeTab={isMyProfileRoute ? 'profile' : navActiveTab}
             onTabChange={(tab) => {
+              if (tab === 'discover') {
+                setGameOpen(true);
+                return;
+              }
               if (tab === navActiveTab && !isDeepScreen) {
                 return;
               }
               if (tab === 'home') {
                 openHome();
-              } else if (tab === 'discover') {
-                openDiscover();
               } else if (tab === 'messages') {
                 setActiveConversationId('');
                 openMessages();
@@ -3145,6 +3360,34 @@ function AppContent() {
             if (id) handleReportTarget('account', id, reason);
           }}
         />
+
+        {gameOpen && (
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-[70] bg-white dark:bg-black flex items-center justify-center">
+                <EnmmoeInlineLoader label={t('open_game', 'Opening game...')} />
+              </div>
+            }
+          >
+            <WebtoonGameModal
+              isOpen={gameOpen}
+              initialMode="explore"
+              playerDefaultName={user.name}
+              onClose={() => setGameOpen(false)}
+              onSelectAvatar={(avatarUrl) => {
+                handleUpdateUserAndSync({ avatar: avatarUrl });
+              }}
+              onPublishStory={(storyData) => {
+                handlePublishStory(storyData);
+                setGameOpen(false);
+              }}
+              onPublishPost={(postData) => {
+                handlePublishPost(postData);
+                setGameOpen(false);
+              }}
+            />
+          </Suspense>
+        )}
       </div>
     </div>
   );

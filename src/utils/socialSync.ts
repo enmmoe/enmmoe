@@ -1,5 +1,10 @@
 import {
+  ChatPetAccessoryId,
+  ChatPetState,
   ChatStreakState,
+  CompanionPetAccessoryId,
+  CompanionPetSpecies,
+  ConversationCompanionState,
   ReadingStreakState,
   ReportItem,
   SocialConversation,
@@ -18,6 +23,23 @@ export interface BootstrapResponse {
   stories: Story[];
   archiveStories: Story[];
   highlights: StoryHighlight[];
+}
+
+export interface ProfileVisitorItem {
+  id: string;
+  name: string;
+  username: string;
+  avatar: string;
+  isVerified: boolean;
+  lastViewedAt: number;
+}
+
+export interface ProfileViewsResponse {
+  success: boolean;
+  enabled: boolean;
+  retentionDays: number;
+  totalVisitors: number;
+  visitors: ProfileVisitorItem[];
 }
 
 // Session token stored strictly in JS memory (never localStorage/sessionStorage).
@@ -192,8 +214,45 @@ export const socialApi = {
       success: boolean;
       message: SocialMessage;
       chatStreak?: ChatStreakState;
+      petState?: ChatPetState;
       streakExtendedToday?: boolean;
+      xpGained?: number;
+      leveledUp?: boolean;
     }>('/api/messages/send', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  interactWithChatPet: (payload: {
+    conversationId: string;
+    userId: string;
+    action: 'pet' | 'equip' | 'rename';
+    accessoryId?: ChatPetAccessoryId;
+    name?: string;
+  }) =>
+    apiJson<{
+      success: boolean;
+      petState: ChatPetState;
+    }>('/api/messages/pet/interact', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  interactWithCompanionPet: (payload: {
+    conversationId: string;
+    userId: string;
+    action: 'pat' | 'feed' | 'play' | 'nap' | 'equip' | 'rename' | 'species';
+    accessoryId?: CompanionPetAccessoryId;
+    name?: string;
+    species?: CompanionPetSpecies;
+    clientDateKey?: string;
+  }) =>
+    apiJson<{
+      success: boolean;
+      companionPet: ConversationCompanionState;
+      xpGained?: number;
+      leveledUp?: boolean;
+    }>('/api/messages/companion/interact', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -395,9 +454,19 @@ export const socialApi = {
       senderUsername: string;
       senderAvatar: string;
       replyText: string;
+      clientDateKey?: string;
     }
   ) =>
-    apiJson<{ success: boolean; conversationId: string; message: SocialMessage }>(
+    apiJson<{
+      success: boolean;
+      conversationId: string;
+      message: SocialMessage;
+      chatStreak?: ChatStreakState;
+      petState?: ChatPetState;
+      streakExtendedToday?: boolean;
+      xpGained?: number;
+      leveledUp?: boolean;
+    }>(
       `/api/stories/${encodeURIComponent(storyId)}/reply`,
       {
         method: 'POST',
@@ -445,4 +514,12 @@ export const socialApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  recordProfileView: (profileId: string) =>
+    apiJson<{ success: boolean; recorded: boolean; reason?: string; lastViewedAt?: number }>(
+      `/api/profiles/${encodeURIComponent(profileId)}/view`,
+      { method: 'POST' }
+    ),
+
+  getProfileViews: () => apiJson<ProfileViewsResponse>('/api/profiles/views'),
 };

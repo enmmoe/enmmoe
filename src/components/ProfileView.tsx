@@ -10,7 +10,7 @@ import {
   Clock,
   ExternalLink,
   Flag,
-  Flame,
+  Footprints,
   Heart,
   Info,
   Link2,
@@ -50,15 +50,10 @@ import {
 import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
 import { getAuthoredWebtoons, resolvePublicUser } from '../utils/profileResolver';
 import {
-  applyLocalGraceRestore,
-  canRestoreReadingStreak,
   formatReadingDuration,
-  getEffectiveStreakCount,
-  getLast7DaysReadingHistory,
-  getLocalDateKey,
   loadReadingStreakState,
 } from '../utils/streaks';
-import { socialApi } from '../utils/socialSync';
+import { ensureAuthSession, getAuthToken, socialApi } from '../utils/socialSync';
 import { triggerHaptic } from '../utils/telegram';
 import {
   getLikedWebtoonItems,
@@ -68,9 +63,11 @@ import {
 } from '../utils/webtoonInteractions';
 import { EmojiText } from './AppleEmoji';
 import { BackButton } from './BackButton';
+import { EnmmoeLogo } from './EnmmoeLogo';
 import { HamburgerButton } from './HamburgerButton';
 import { useBackLayer, useOptionalNavigation } from '../navigation/NavigationContext';
 import { SettingsView } from './SettingsView';
+import { ProfileViewsScreen } from './ProfileViewsScreen';
 import {
   BadgesExplanationModal,
   BlueVerifiedBadge,
@@ -113,6 +110,7 @@ export interface ProfileViewProps {
   onOpenSettings?: () => void;
   onDeleteAccount?: () => void;
   onOpenEditProfile?: () => void;
+  onOpenProfileViews?: () => void;
   onReactPost?: (postId: string, reaction: unknown) => void;
   onOpenComments?: (postId: string) => void;
   onToggleSave?: (postId: string) => void;
@@ -178,6 +176,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenSettings,
   onDeleteAccount,
   onOpenEditProfile,
+  onOpenProfileViews,
   onReactPost,
   onOpenComments,
   onToggleSave,
@@ -254,9 +253,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
 
   const [showSettingsPage, setShowSettingsPage] = useState(false);
+  const [showProfileViewsPage, setShowProfileViewsPage] = useState(false);
+  const lastRecordedVisitRef = useRef<string | null>(null);
   useBackLayer(libraryTab !== null, () => setLibraryTab(null), `profile-lib-${displayUser.id}`);
   useBackLayer(showSettingsPage, () => setShowSettingsPage(false), `profile-settings-${displayUser.id}`);
+  useBackLayer(showProfileViewsPage, () => setShowProfileViewsPage(false), `profile-views-${displayUser.id}`);
   useBackLayer(Boolean(selectedPostId), () => setSelectedPostId(null), `profile-post-${displayUser.id}`);
+
+  useEffect(() => {
+    if (!isOtherUser || !displayUser.id || displayUser.id === currentUser.id) return;
+    if (isBlocked || currentUser.profileViewsEnabled === false) return;
+    const visitKey = `${currentUser.id}->${displayUser.id}`;
+    if (lastRecordedVisitRef.current === visitKey) return;
+    lastRecordedVisitRef.current = visitKey;
+
+    let cancelled = false;
+    (async () => {
+      if (!getAuthToken()) {
+        await ensureAuthSession(currentUser.id);
+      }
+      if (cancelled || !getAuthToken()) return;
+      try {
+        await socialApi.recordProfileView(displayUser.id);
+      } catch {
+        // Non-blocking background tracking; never disrupt profile viewing
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOtherUser, isBlocked, currentUser.id, currentUser.profileViewsEnabled, displayUser.id]);
   const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
@@ -541,22 +568,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     [safePosts, selectedPostId]
   );
 
-  if (showSettingsPage) {
-    return (
-      <SettingsView
-        currentUser={currentUser}
-        creators={creators}
-        posts={safePosts}
-        onBack={() => setShowSettingsPage(false)}
-        onUpdateUser={(updated) => onUpdateUser?.(updated)}
-        onToggleBlockUser={onToggleBlockUser}
-        onToggleSavePost={onToggleSave}
-        onDeleteAccount={onDeleteAccount}
-        onOpenEditProfile={onOpenEditProfile}
-      />
-    );
-  }
-
   const renderBadge = () => {
     if (displayUser.isVerified) {
       return <VerifiedBadge size={17} />;
@@ -616,10 +627,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const totalSavedCount = scopedSavedStories.length + savedPostsList.length;
 
   const localReadingStreak = !isOtherUser ? loadReadingStreakState() : null;
-  const activeReadingStreakState = isOtherUser
-    ? displayUser.readingStreak
-    : currentUser.readingStreak ?? localReadingStreak;
-  const displayReadingStreak = getEffectiveStreakCount(activeReadingStreakState);
   const readingSeconds = isOtherUser
     ? displayUser.totalReadingSeconds ?? 0
     : Math.max(
@@ -689,24 +696,105 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     currentUser.followersIds,
   ]);
 
+  if (showSettingsPage) {
+    return (
+      <SettingsView
+        currentUser={currentUser}
+        creators={creators}
+        posts={safePosts}
+        onBack={() => setShowSettingsPage(false)}
+        onUpdateUser={(updated) => onUpdateUser?.(updated)}
+        onToggleBlockUser={onToggleBlockUser}
+        onToggleSavePost={onToggleSave}
+        onDeleteAccount={onDeleteAccount}
+        onOpenEditProfile={onOpenEditProfile}
+      />
+    );
+  }
+
+  if (showProfileViewsPage && !isOtherUser) {
+    return (
+      <ProfileViewsScreen
+        currentUser={currentUser}
+        onBack={() => setShowProfileViewsPage(false)}
+        onUpdateUser={(updated) => onUpdateUser?.(updated)}
+        onOpenUserProfile={(target) => {
+          setShowProfileViewsPage(false);
+          onOpenUserProfile?.(target);
+        }}
+      />
+    );
+  }
+
   return (
     <div
       id="webtoon-profile-root"
       className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-12 select-none overflow-x-clip"
     >
       {/* Unified Instagram-Style Borderless Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
-        <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
-            {(isOtherUser || showBackButton) && (
+      <header
+        id="profile-top-bar"
+        className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe"
+      >
+        {isOtherUser || showBackButton ? (
+          <div className="max-w-3xl mx-auto h-[48px] px-4 flex items-center justify-between gap-2">
+            <div className="min-w-[76px] shrink-0 flex items-center justify-start">
               <BackButton id="profile-top-back-btn" onClick={onBack} />
-            )}
+            </div>
+
+            <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1" />
+
+            <div className="min-w-[76px] shrink-0 flex items-center justify-end">
+              {!isOtherUser ? (
+                <HamburgerButton
+                  id="profile-top-more-button"
+                  ariaLabel={t('settings_title', 'Settings')}
+                  onClick={() => {
+                    if (onOpenSettings) onOpenSettings();
+                    else setShowSettingsPage(true);
+                  }}
+                />
+              ) : (
+                <HamburgerButton
+                  id="other-profile-top-menu-btn"
+                  ariaLabel={t('more_options', 'More options')}
+                  ariaExpanded={isOtherProfileMenuOpen}
+                  ariaHaspopup="menu"
+                  onClick={() => {
+                    setIsOtherAccountInfoOpen(false);
+                    setIsOtherProfileMenuOpen(true);
+                  }}
+                />
+              )}
+            </div>
           </div>
+        ) : (
+          <div className="h-[48px] px-4 flex items-center justify-between gap-3">
+            <h1
+              aria-label="enmmoe"
+              className="shrink-0 flex items-center select-none pointer-events-none"
+            >
+              <EnmmoeLogo
+                height={29}
+                className="h-[27px] sm:h-[30px] w-auto"
+                ariaLabel="enmmoe"
+              />
+            </h1>
 
-          <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1" />
-
-          <div className="min-w-[76px] shrink-0 flex items-center justify-end">
-            {!isOtherUser ? (
+            <div className="flex items-center justify-end gap-1 shrink-0">
+              <button
+                id="profile-top-views-btn"
+                type="button"
+                onClick={() => {
+                  if (onOpenProfileViews) onOpenProfileViews();
+                  else setShowProfileViewsPage(true);
+                }}
+                aria-label={t('profile_views', 'Profile Views')}
+                title={t('profile_views', 'Profile Views')}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+              >
+                <Footprints className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
+              </button>
               <HamburgerButton
                 id="profile-top-more-button"
                 ariaLabel={t('settings_title', 'Settings')}
@@ -715,20 +803,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   else setShowSettingsPage(true);
                 }}
               />
-            ) : (
-              <HamburgerButton
-                id="other-profile-top-menu-btn"
-                ariaLabel={t('more_options', 'More options')}
-                ariaExpanded={isOtherProfileMenuOpen}
-                ariaHaspopup="menu"
-                onClick={() => {
-                  setIsOtherAccountInfoOpen(false);
-                  setIsOtherProfileMenuOpen(true);
-                }}
-              />
-            )}
+            </div>
           </div>
-        </div>
+        )}
       </header>
 
       <div className="max-w-3xl mx-auto">
@@ -767,19 +844,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <p className="text-[14px] sm:text-[15px] text-[#8E8E93] truncate leading-snug">
                   @{cleanUsername}
                 </p>
-                {displayReadingStreak > 0 &&
-                  (isOtherUser || currentUser.showStreakBadges !== false) && (
-                    <span
-                      data-testid="profile-reading-streak"
-                      title={`Reading streak: ${displayReadingStreak} ${
-                        displayReadingStreak === 1 ? 'day' : 'days'
-                      }`}
-                      className="inline-flex items-center gap-0.5 text-[13px] font-medium text-[#FF9500] tabular-nums shrink-0"
-                    >
-                      <Flame className="w-3.5 h-3.5 fill-[#FF9500]/25 shrink-0" strokeWidth={2} aria-hidden="true" />
-                      <span>{displayReadingStreak}</span>
-                    </span>
-                  )}
               </div>
 
               {/* Clean Tabular 3-Stat Row (Always Visible & Responsive Across Mobile Widths) */}
@@ -1972,7 +2036,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                   <ProgressBar value={earnedAchievements.length} max={57} heightClass="h-1.5" />
 
-                  <div className="grid grid-cols-3 gap-4 pt-2 tabular-nums">
+                  <div className="grid grid-cols-2 gap-4 pt-2 tabular-nums">
                     <div>
                       <p className="text-[20px] font-bold text-black dark:text-white">
                         {totalSeriesCount}
@@ -1985,91 +2049,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </p>
                       <p className="text-[12px] text-[#8E8E93]">{t('episodes', 'Episodes')}</p>
                     </div>
-                    <div>
-                      <p
-                        data-testid="profile-achievements-streak"
-                        className="text-[20px] font-bold text-[#0A84FF]"
-                      >
-                        {displayReadingStreak}d
-                      </p>
-                      <p className="text-[12px] text-[#8E8E93]">{t('streak', 'Streak')}</p>
-                    </div>
                   </div>
-
-                  {/* Calm 7-Day Reading History Strip */}
-                  {!isOtherUser && (
-                    <div
-                      data-testid="profile-streak-history"
-                      className="pt-2 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between text-[13px]">
-                        <span className="font-medium text-[#8E8E93]">{t('last_7_days', 'Last 7 days')}</span>
-                        <span className="text-[#8E8E93] tabular-nums">
-                          Best: {activeReadingStreakState?.longestStreak || 0}d
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-7 gap-2">
-                        {getLast7DaysReadingHistory(activeReadingStreakState).map((day) => {
-                          const active = day.completedCount > 0;
-                          return (
-                            <div
-                              key={day.dateKey}
-                              title={`${day.dateKey}: ${day.completedCount} episode${
-                                day.completedCount === 1 ? '' : 's'
-                              }`}
-                              className="flex flex-col items-center gap-1"
-                            >
-                              <div
-                                className={`w-full h-7 rounded-lg flex items-center justify-center text-[12px] font-semibold tabular-nums transition-colors ${
-                                  active
-                                    ? 'bg-[#0A84FF] text-white'
-                                    : day.isToday
-                                    ? 'bg-[#F2F2F7] dark:bg-[#1C1C1E] ring-1 ring-[#0A84FF]/45 text-[#8E8E93]'
-                                    : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93]'
-                                }`}
-                              >
-                                {active ? day.completedCount : '·'}
-                              </div>
-                              <span
-                                className={`text-[11px] font-medium ${
-                                  day.isToday
-                                    ? 'text-[#0A84FF]'
-                                    : 'text-[#8E8E93]'
-                                }`}
-                              >
-                                {day.label}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {canRestoreReadingStreak(activeReadingStreakState) && (
-                        <button
-                          type="button"
-                          data-testid="restore-reading-streak-btn"
-                          onClick={async () => {
-                            const restored = applyLocalGraceRestore();
-                            if (restored) {
-                              setProgressTick((t) => t + 1);
-                              socialApi
-                                .restoreReadingStreak({
-                                  userId: currentUser.id,
-                                  dateKey: getLocalDateKey(),
-                                })
-                                .catch(() => {});
-                              showToast('Reading streak restored with grace day', {
-                                type: 'success',
-                              });
-                            }
-                          }}
-                          className="w-full min-h-[44px] px-4 rounded-xl bg-[#0A84FF]/12 text-[#0A84FF] text-[14px] font-semibold ios-press cursor-pointer"
-                        >
-                          Restore yesterday&apos;s streak (free grace day)
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
 
                 {/* Clean Achievements Grid */}

@@ -14,8 +14,8 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  Eye,
   Flag,
-  Flame,
   FolderInput,
   Heart,
   Inbox,
@@ -44,14 +44,36 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { SocialConversation, SocialMessage, Story, User } from '../types';
+import {
+  ChatPetAccessoryId,
+  CompanionPetAccessoryId,
+  CompanionPetSpecies,
+  SocialConversation,
+  SocialMessage,
+  Story,
+  User,
+} from '../types';
 import { INITIAL_CREATORS } from '../data/socialMockData';
 import { formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { translateMessageText } from '../utils/translator';
 import { triggerHaptic } from '../utils/telegram';
 import { safeStorage } from '../utils/storage';
-import { getChatStreakStatus, getEffectiveStreakCount } from '../utils/streaks';
+import {
+  getChatStreakStatus,
+  getEffectiveChatPetMood,
+  getEffectiveStreakCount,
+  normalizeChatPetState,
+} from '../utils/streaks';
+import { normalizeCompanionPetState } from '../utils/companionPet';
 import { ChatStreakDetailSheet } from './ChatStreakDetailSheet';
+import { EnmmoeFlame } from './EnmmoeFlame';
+import { ChatCatMascot } from './ChatCatMascot';
+import {
+  CompanionMoveTarget,
+  ConversationCompanionMascot,
+  FloatingRoamingCompanionCat,
+} from './ConversationCompanionMascot';
+import { ConversationCompanionSheet } from './ConversationCompanionSheet';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import {
   Avatar,
@@ -59,6 +81,7 @@ import {
   Button,
   Dialog,
   EmptyState,
+  IosSettingIcon,
   SearchBar,
   TextField,
   Toggle,
@@ -123,6 +146,19 @@ interface MessagesHubViewProps {
   onReportTarget?: (targetType: 'conversation' | 'message' | 'account', targetId: string, reason: string) => void;
   onUpdatePrivacy?: (updates: Partial<User>) => void;
   onCreateGroupConversation?: (title: string, memberIds: string[]) => void;
+  onInteractWithPet?: (payload: {
+    conversationId: string;
+    action: 'pet' | 'equip' | 'rename';
+    accessoryId?: ChatPetAccessoryId;
+    name?: string;
+  }) => Promise<void> | void;
+  onInteractWithCompanionPet?: (payload: {
+    conversationId: string;
+    action: 'pat' | 'feed' | 'play' | 'nap' | 'equip' | 'rename' | 'species';
+    accessoryId?: CompanionPetAccessoryId;
+    name?: string;
+    species?: CompanionPetSpecies;
+  }) => Promise<void> | void;
   onOpenUserProfile?: (user: {
     id: string;
     name: string;
@@ -356,6 +392,8 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   onReportTarget,
   onUpdatePrivacy,
   onCreateGroupConversation,
+  onInteractWithPet,
+  onInteractWithCompanionPet,
   onOpenUserProfile,
   isTabActive = true,
 }) => {
@@ -379,6 +417,18 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   } | null>(null);
   const [isDeletingRequests, setIsDeletingRequests] = useState(false);
   const [streakDetailConv, setStreakDetailConv] = useState<SocialConversation | null>(null);
+  const [companionDetailConv, setCompanionDetailConv] = useState<SocialConversation | null>(null);
+  const [companionRemotePulse, setCompanionRemotePulse] = useState<{
+    nonce: number;
+    type: 'happy' | 'playful' | 'pet';
+  }>({ nonce: 0, type: 'happy' });
+  const [companionMoveTarget, setCompanionMoveTarget] = useState<CompanionMoveTarget | null>(null);
+  const lastCompanionSyncRef = useRef<Record<string, number>>({});
+  const [minimizedCompanionByConv, setMinimizedCompanionByConv] = useState<Record<string, boolean>>(() =>
+    safeStorage.getJSON('social_conv_companion_hidden', {})
+  );
+  const [petCelebrationText, setPetCelebrationText] = useState<string | null>(null);
+  const lastPetSnapshotRef = useRef<Record<string, { streak: number; level: number }>>({});
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [composeSearch, setComposeSearch] = useState('');
   const [customUsername, setCustomUsername] = useState('');
@@ -563,6 +613,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   useEffect(() => safeStorage.setJSON('social_conv_chat_themes', chatThemes), [chatThemes]);
   useEffect(() => safeStorage.setJSON('social_conv_disappearing', disappearingByConv), [disappearingByConv]);
   useEffect(() => safeStorage.setJSON('social_conv_categories', convCategories), [convCategories]);
+  useEffect(() => safeStorage.setJSON('social_conv_companion_hidden', minimizedCompanionByConv), [minimizedCompanionByConv]);
 
   const activeConversation = allConversations.find((c) => c.id === activeConversationId);
   const activeConvId = activeConversation?.id || '';
@@ -594,6 +645,75 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
       (!activeConversation?.typingUserName || activeConversation.typingUserName !== currentUser.name)
   );
 
+  // Track celebratory streak / pet level-up reaction banner inside active chat
+  const activeStreakVal = getEffectiveStreakCount(activeConversation?.chatStreak);
+  const activePetLevelVal = activeConversation?.petState?.level || 1;
+  const activePetNameVal = activeConversation?.petState?.name || 'Mochi';
+
+  // React live when the partner interacts with the new shared cat companion (skip initial hydration)
+  const activeCompanionTs = activeConversation?.companionPet?.lastInteractionAt || 0;
+  const activeCompanionActorId = activeConversation?.companionPet?.lastCareByUserId || '';
+  const activeCompanionLastAction =
+    activeConversation?.companionPet?.recentActivities?.[0]?.action || 'pat';
+
+  useEffect(() => {
+    if (!activeConvId) return;
+    const prevTs = lastCompanionSyncRef.current[activeConvId];
+    if (prevTs === undefined) {
+      lastCompanionSyncRef.current[activeConvId] = activeCompanionTs;
+      return;
+    }
+    if (activeCompanionTs > prevTs) {
+      lastCompanionSyncRef.current[activeConvId] = activeCompanionTs;
+      if (activeCompanionActorId && activeCompanionActorId !== currentUser.id) {
+        const nextType: 'happy' | 'playful' | 'pet' =
+          activeCompanionLastAction === 'play'
+            ? 'playful'
+            : activeCompanionLastAction === 'pat'
+            ? 'pet'
+            : 'happy';
+        setCompanionRemotePulse((prev) => ({ nonce: prev.nonce + 1, type: nextType }));
+      }
+    }
+  }, [
+    activeConvId,
+    activeCompanionTs,
+    activeCompanionActorId,
+    activeCompanionLastAction,
+    currentUser.id,
+  ]);
+
+  useEffect(() => {
+    if (!activeConvId || !activeConversation) return;
+    const prev = lastPetSnapshotRef.current[activeConvId];
+    if (prev) {
+      if (activeStreakVal > prev.streak && activeStreakVal > 0) {
+        setPetCelebrationText(
+          t('streak_continued_banner', '{days}-day streak continued!', {
+            days: activeStreakVal,
+          })
+        );
+      } else if (activePetLevelVal > prev.level) {
+        setPetCelebrationText(
+          t('pet_level_up_banner', '{name} reached Level {level}!', {
+            name: activePetNameVal,
+            level: activePetLevelVal,
+          })
+        );
+      }
+    }
+    lastPetSnapshotRef.current[activeConvId] = {
+      streak: activeStreakVal,
+      level: activePetLevelVal,
+    };
+  }, [activeConvId, activeConversation, activeStreakVal, activePetLevelVal, activePetNameVal, t]);
+
+  useEffect(() => {
+    if (!petCelebrationText) return;
+    const timer = setTimeout(() => setPetCelebrationText(null), 3800);
+    return () => clearTimeout(timer);
+  }, [petCelebrationText]);
+
   // Reset sub-panels on conversation switch
   useEffect(() => {
     setIsDetailsOpen(false);
@@ -603,6 +723,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
     setPinnedBannerIdx(0);
     setHighlightedMsgId(null);
     setShowScrollBottomBtn(false);
+    setPetCelebrationText(null);
     if (typingTimeoutRef.current) {
       clearTimeout(typingTimeoutRef.current);
       typingTimeoutRef.current = null;
@@ -1612,32 +1733,34 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
           {/* Header: Official Left Logo + Right Compose Action */}
           <header
             id="messages-top-bar"
-            className="px-4 pt-safe pt-2.5 pb-1.5 flex items-center justify-between gap-3 bg-white/95 dark:bg-black/95 backdrop-blur-2xl shrink-0"
+            className="sticky top-0 z-30 bg-white/95 dark:bg-black/95 backdrop-blur-2xl pt-safe shrink-0"
           >
-            <h1
-              aria-label="enmmoe"
-              className="shrink-0 flex items-center select-none pointer-events-none"
-            >
-              <EnmmoeLogo
-                height={29}
-                className="h-[27px] sm:h-[30px] w-auto"
-                ariaLabel="enmmoe"
-              />
-            </h1>
-
-            <div className="flex items-center justify-end gap-1 shrink-0">
-              <button
-                id="messages-compose-btn"
-                type="button"
-                onClick={() => {
-                  setIsComposeOpen(true);
-                }}
-                aria-label={t('new_message', 'New Message')}
-                title={t('new_message', 'New Message')}
-                className="min-w-[44px] min-h-[44px] -mr-2 inline-flex items-center justify-center text-black dark:text-white transition-opacity hover:opacity-70 ios-press cursor-pointer"
+            <div className="h-[48px] px-4 flex items-center justify-between gap-3">
+              <h1
+                aria-label="enmmoe"
+                className="shrink-0 flex items-center select-none pointer-events-none"
               >
-                <SquarePen className="w-[22px] h-[22px] stroke-[1.85]" />
-              </button>
+                <EnmmoeLogo
+                  height={29}
+                  className="h-[27px] sm:h-[30px] w-auto"
+                  ariaLabel="enmmoe"
+                />
+              </h1>
+
+              <div className="flex items-center justify-end gap-1 shrink-0 -mr-2.5">
+                <button
+                  id="messages-compose-btn"
+                  type="button"
+                  onClick={() => {
+                    setIsComposeOpen(true);
+                  }}
+                  aria-label={t('new_message', 'New Message')}
+                  title={t('new_message', 'New Message')}
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-black dark:text-white transition-opacity hover:opacity-70 ios-press cursor-pointer"
+                >
+                  <SquarePen className="w-[22px] h-[22px] stroke-[1.85]" />
+                </button>
+              </div>
             </div>
           </header>
 
@@ -1915,13 +2038,25 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   const isPartnerTyping =
                     !isPartnerBlocked && conv.isTyping && conv.typingUserId !== currentUser.id;
                   const rowStreakCount =
-                    !conv.isRequest && currentUser.showStreakBadges !== false
+                    (!conv.isRequest || conv.requestStatus === 'accepted') &&
+                    currentUser.showStreakBadges !== false
                       ? getEffectiveStreakCount(conv.chatStreak)
                       : 0;
                   const rowStreakStatus =
                     rowStreakCount > 0
                       ? getChatStreakStatus(conv.chatStreak, currentUser.id, p?.id).status
                       : 'none';
+                  const rowPet =
+                    rowStreakCount > 0
+                      ? normalizeChatPetState(
+                          conv.petState,
+                          Math.max(conv.chatStreak?.longestStreak || 0, rowStreakCount)
+                        )
+                      : null;
+                  const rowPetMood =
+                    rowPet && rowStreakCount > 0
+                      ? getEffectiveChatPetMood(rowPet, rowStreakStatus)
+                      : 'cozy';
 
                   return (
                     <div
@@ -1958,30 +2093,42 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                             {conv.type !== 'group' && p?.isVerified && (
                               <VerifiedBadge size={14} className="shrink-0" />
                             )}
-                            {rowStreakCount > 0 && (
+                            {rowStreakCount > 0 && rowPet && (
                               <button
                                 type="button"
                                 data-testid={`inbox-streak-${conv.id}`}
-                                aria-label={`Chat streak: ${rowStreakCount} ${rowStreakCount === 1 ? 'day' : 'days'}. Tap for details.`}
-                                title={`Chat streak: ${rowStreakCount} ${rowStreakCount === 1 ? 'day' : 'days'}`}
+                                aria-label={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
+                                  level: rowPet.level,
+                                  days: rowStreakCount,
+                                })}
+                                title={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
+                                  level: rowPet.level,
+                                  days: rowStreakCount,
+                                })}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setStreakDetailConv(conv);
                                 }}
-                                className={`inline-flex items-center gap-0.5 text-[12px] font-medium tabular-nums shrink-0 ml-0.5 px-1 py-0.5 rounded-md cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ${
+                                className={`inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ml-0.5 px-1.5 py-0.5 rounded-full cursor-pointer bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] transition-colors ${
                                   rowStreakStatus === 'active'
                                     ? 'text-[#FF9500]'
                                     : 'text-[#8E8E93]'
                                 }`}
                               >
-                                <Flame
-                                  className={`w-3.5 h-3.5 shrink-0 ${
-                                    rowStreakStatus === 'active' ? 'fill-[#FF9500]/25' : ''
-                                  }`}
-                                  strokeWidth={2}
-                                  aria-hidden="true"
+                                <ChatCatMascot
+                                  stage={rowPet.stage}
+                                  mood={rowPetMood}
+                                  accessory={rowPet.equippedAccessory}
+                                  size={20}
+                                  compact
                                 />
-                                <span>{rowStreakCount}</span>
+                                <span className="inline-flex items-center gap-0.5 pr-0.5">
+                                  <EnmmoeFlame
+                                    status={rowStreakStatus === 'active' ? 'active' : 'at_risk'}
+                                    size="xs"
+                                  />
+                                  <span>{rowStreakCount}</span>
+                                </span>
                               </button>
                             )}
                             {isPinned && (
@@ -2080,8 +2227,8 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
         <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden bg-white dark:bg-black">
           {isDetailsOpen ? (
             /* -------------------- CONVERSATION DETAILS SUBSCREEN -------------------- */
-            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-[#F2F2F7] dark:bg-black pb-10">
-              <header className="sticky top-0 z-20 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
+            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-white dark:bg-black pb-10">
+              <header className="sticky top-0 z-20 bg-white/95 dark:bg-black/95 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
                 <div className="h-12 px-4 flex items-center justify-between gap-2">
                   <div className="min-w-[76px] shrink-0 flex items-center justify-start">
                     <BackButton
@@ -2089,15 +2236,15 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       onClick={() => setIsDetailsOpen(false)}
                     />
                   </div>
-                  <span className="text-[17px] font-semibold truncate text-center">
+                  <span className="text-[17px] font-semibold tracking-tight truncate text-center">
                     {t('details', 'Details')}
                   </span>
                   <div className="min-w-[76px] shrink-0" />
                 </div>
               </header>
 
-              {/* Contact Summary */}
-              <div className="px-4 pt-6 pb-5 flex flex-col items-center text-center">
+              {/* Compact Contact Summary */}
+              <div className="px-4 pt-5 pb-4 flex flex-col items-center text-center border-b border-black/[0.06] dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => !isGroup && handleOpenUserProfile(partner)}
@@ -2106,29 +2253,24 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   <Avatar
                     src={partner?.avatar}
                     name={displayName}
-                    size="xl"
+                    size="lg"
                     isOnline={!isGroup && partner?.isOnline}
                   />
                 </button>
                 <button
                   type="button"
                   onClick={() => !isGroup && handleOpenUserProfile(partner)}
-                  className={`mt-3 text-center ${isGroup ? 'cursor-default' : 'cursor-pointer ios-press'}`}
+                  className={`mt-2.5 text-center ${isGroup ? 'cursor-default' : 'cursor-pointer ios-press'}`}
                 >
                   <div className="flex items-center justify-center gap-1.5">
-                    <h2 className="text-[22px] font-bold tracking-tight">{displayName}</h2>
-                    {!isGroup && partner?.isVerified && <VerifiedBadge size={16} />}
+                    <h2 className="text-[20px] font-semibold tracking-tight">{displayName}</h2>
+                    {!isGroup && partner?.isVerified && <VerifiedBadge size={15} />}
                   </div>
-                  <p className="text-[15px] text-[#8E8E93] mt-0.5">
-                    {isGroup
-                      ? `${activeConversation.participants.length} members`
-                      : `@${partner?.username || 'creator'}`}
-                  </p>
                 </button>
 
                 {/* Primary Profile Actions */}
                 {!isGroup && (
-                  <div className="flex items-center justify-center gap-6 mt-5">
+                  <div className="flex items-center justify-center gap-6 mt-3.5">
                     <button
                       id="tiktok-action-create-group"
                       type="button"
@@ -2137,9 +2279,9 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         setNewGroupName('');
                         setIsGroupCreateOpen(true);
                       }}
-                      className="flex flex-col items-center gap-1.5 cursor-pointer ios-press"
+                      className="flex flex-col items-center gap-1 cursor-pointer ios-press"
                     >
-                      <div className="w-12 h-12 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center">
+                      <div className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center">
                         <Users className="w-5 h-5 text-[#0A84FF]" />
                       </div>
                       <span className="text-[12px] font-medium text-[#8E8E93]">{t('create_group', 'Create Group')}</span>
@@ -2149,9 +2291,9 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       id="tiktok-action-view-profile"
                       type="button"
                       onClick={() => handleOpenUserProfile(partner)}
-                      className="flex flex-col items-center gap-1.5 cursor-pointer ios-press"
+                      className="flex flex-col items-center gap-1 cursor-pointer ios-press"
                     >
-                      <div className="w-12 h-12 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center">
+                      <div className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center">
                         <UserIcon className="w-5 h-5 text-[#0A84FF]" />
                       </div>
                       <span className="text-[12px] font-medium text-[#8E8E93]">{t('nav_profile', 'Profile')}</span>
@@ -2160,269 +2302,295 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 )}
               </div>
 
-              {/* Grouped iOS Settings Cards */}
-              <div className="px-4 space-y-5">
-                {isGroup && activeConversation.participants.length > 0 && (
-                  <section>
-                    <p className="px-3 pb-1.5 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider">
-                      Members ({activeConversation.participants.length})
-                    </p>
-                    <div className="rounded-[18px] bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
-                      {activeConversation.participants.map((member) => (
-                        <button
-                          key={member.id}
-                          type="button"
-                          onClick={() => {
-                            setIsDetailsOpen(false);
-                            handleOpenUserProfile(member);
-                          }}
-                          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <Avatar src={member.avatar} name={member.name} size="sm" />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1">
-                                <span className="text-[15px] font-semibold truncate">{member.name}</span>
-                                {member.isVerified && <VerifiedBadge size={14} />}
-                              </div>
-                              <p className="text-[13px] text-[#8E8E93] truncate">@{member.username}</p>
-                            </div>
-                          </div>
-                          <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0" />
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                <section>
-                  <p className="px-3 pb-1.5 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider">
-                    {t('appear_naming', 'Appearance & Naming')}
-                  </p>
-                  <div className="rounded-[18px] bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
+              {/* Compact continuous iPhone Settings list matching Profile → Settings */}
+              <div className="w-full max-w-2xl mx-auto bg-white dark:bg-black divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                {isGroup &&
+                  activeConversation.participants.length > 0 &&
+                  activeConversation.participants.map((member) => (
                     <button
-                      type="button"
-                      onClick={() => setIsThemeSheetOpen(true)}
-                      className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Palette className="w-5 h-5 text-[#0A84FF]" />
-                        <span className="text-[16px]">{t('chat_theme', 'Chat Theme')}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-[15px] text-[#8E8E93]">
-                        <span>{currentThemeName}</span>
-                        <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
-                      </div>
-                    </button>
-
-                    <button
-                      id="tiktok-opt-chat-bubble"
-                      type="button"
-                      onClick={() => setIsBubbleStyleModalOpen(true)}
-                      className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Sparkles className="w-5 h-5 text-[#0A84FF]" />
-                        <span className="text-[16px]">{t('bubble_style', 'Bubble Style')}</span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTempNickname(customNickname || '');
-                        setIsNicknameSheetOpen(true);
-                      }}
-                      className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <PenLine className="w-5 h-5 text-[#0A84FF]" />
-                        <span className="text-[16px]">{t('nickname', 'Nickname')}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-[15px] text-[#8E8E93]">
-                        <span className="truncate max-w-[120px]">
-                          {customNickname || t('set_name', 'Set name')}
-                        </span>
-                        <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
-                      </div>
-                    </button>
-                  </div>
-                </section>
-
-                <section>
-                  <p className="px-3 pb-1.5 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider">
-                    {t('notifs_controls', 'Notifications & Chat Controls')}
-                  </p>
-                  <div className="rounded-[18px] bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
-                    <button
-                      id="chat-details-search-btn"
+                      key={member.id}
                       type="button"
                       onClick={() => {
                         setIsDetailsOpen(false);
-                        setIsInChatSearchOpen(true);
-                        setTimeout(() => inChatSearchInputRef.current?.focus(), 60);
+                        handleOpenUserProfile(member);
                       }}
-                      className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
+                      className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center gap-3">
-                        <Search className="w-5 h-5 text-[#0A84FF]" />
-                        <span className="text-[16px]">
-                          {t('search_in_conversation', 'Search in Conversation')}
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
-                    </button>
-
-                    <div className="px-4 py-3 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <BellOff className="w-5 h-5 text-[#8E8E93]" />
-                        <span className="text-[16px]">{t('mute_messages', 'Mute Messages')}</span>
-                      </div>
-                      <Toggle
-                        checked={isCurrentMuted}
-                        onChange={(next) => {
-                          setMutedConvs((prev) => ({ ...prev, [activeConvId]: next }));
-                          showToast(next ? t('muted', 'Muted') : t('mute_messages', 'Mute Messages'), {
-                            type: 'info',
-                            durationMs: 1800,
-                          });
-                        }}
-                        ariaLabel={t('mute_messages', 'Mute Messages')}
-                      />
-                    </div>
-
-                    <div className="px-4 py-3 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <ArrowUpToLine className="w-5 h-5 text-[#0A84FF]" />
-                        <span className="text-[16px]">{t('pin_to_top', 'Pin to Top')}</span>
-                      </div>
-                      <Toggle
-                        checked={isCurrentPinned}
-                        onChange={(next) => {
-                          setPinnedConvs((prev) => ({ ...prev, [activeConvId]: next }));
-                          showToast(t('pin_to_top', 'Pin to Top'), {
-                            type: 'info',
-                            durationMs: 1800,
-                          });
-                        }}
-                        ariaLabel={t('pin_to_top', 'Pin to Top')}
-                      />
-                    </div>
-
-                    {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const currentCat =
-                            convCategories[activeConvId] ||
-                            activeConversation.inboxCategory ||
-                            (isCurrentMuted ? 'general' : 'primary');
-                          const nextCat: 'primary' | 'general' =
-                            currentCat === 'general' ? 'primary' : 'general';
-                          setConvCategories((prev) => ({ ...prev, [activeConvId]: nextCat }));
-                          showToast(
-                            nextCat === 'general'
-                              ? t('moved_to_general', 'Moved to General')
-                              : t('moved_to_primary', 'Moved to Primary'),
-                            { type: 'info', durationMs: 1800 }
-                          );
-                        }}
-                        className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3">
-                          <FolderInput className="w-5 h-5 text-[#0A84FF]" />
-                          <span className="text-[16px]">
-                            {(convCategories[activeConvId] ||
-                              activeConversation.inboxCategory ||
-                              (isCurrentMuted ? 'general' : 'primary')) === 'general'
-                              ? t('move_to_primary', 'Move to Primary')
-                              : t('move_to_general', 'Move to General')}
-                          </span>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar src={member.avatar} name={member.name} size="sm" />
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-[17px] truncate">{member.name}</span>
+                          {member.isVerified && <VerifiedBadge size={14} />}
                         </div>
-                        <span className="text-[14px] text-[#8E8E93]">
-                          {(convCategories[activeConvId] ||
-                            activeConversation.inboxCategory ||
-                            (isCurrentMuted ? 'general' : 'primary')) === 'general'
-                            ? t('general', 'General')
-                            : t('primary', 'Primary')}
-                        </span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setIsChatControlsOpen(true)}
-                      className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Clock className="w-5 h-5 text-[#0A84FF]" />
-                        <span className="text-[16px]">{t('disappearing_messages', 'Disappearing Messages')}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-[15px] text-[#8E8E93]">
-                        <span>
-                          {currentDisappearing === 'off'
-                            ? t('off', 'Off')
-                            : currentDisappearing === '24h'
-                            ? t('hours_24', '24 hours')
-                            : currentDisappearing === '7d'
-                            ? t('days_7', '7 days')
-                            : t('days_90', '90 days')}
-                        </span>
-                        <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
-                      </div>
+                      <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
                     </button>
+                  ))}
 
-                    <button
-                      type="button"
-                      onClick={() => setIsPrivacySheetOpen(true)}
-                      className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7]/50 dark:hover:bg-[#2C2C2E]/40 cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Lock className="w-5 h-5 text-[#0A84FF]" />
-                        <span className="text-[16px]">{t('privacy_safety', 'Privacy & Safety')}</span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
-                    </button>
+                {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') &&
+                  !isCurrentBlocked &&
+                  (() => {
+                    const detailsCompanion = normalizeCompanionPetState(activeConversation.companionPet);
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          data-testid="details-companion-row"
+                          onClick={() => setCompanionDetailConv(activeConversation)}
+                          className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className="w-[30px] h-[30px] rounded-[7px] bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center shrink-0"
+                              aria-hidden="true"
+                            >
+                              <ConversationCompanionMascot size={22} compact />
+                            </div>
+                            <span className="text-[17px] text-black dark:text-white truncate">
+                              {detailsCompanion.name}
+                            </span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                        </button>
+
+                        <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <IosSettingIcon icon={Eye} bg="#5856D6" />
+                            <span className="text-[17px] text-black dark:text-white truncate">
+                              {t('show_companion_in_chat', 'Show companion in chat')}
+                            </span>
+                          </div>
+                          <Toggle
+                            checked={!minimizedCompanionByConv[activeConvId]}
+                            onChange={(checked) =>
+                              setMinimizedCompanionByConv((prev) => ({
+                                ...prev,
+                                [activeConvId]: !checked,
+                              }))
+                            }
+                            ariaLabel={t('show_companion_in_chat', 'Show companion in chat')}
+                          />
+                        </div>
+                      </>
+                    );
+                  })()}
+
+                <button
+                  type="button"
+                  onClick={() => setIsThemeSheetOpen(true)}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={Palette} bg="#FF2D55" />
+                    <span className="text-[17px] truncate">{t('chat_theme', 'Chat Theme')}</span>
                   </div>
-                </section>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[15px] text-[#8E8E93] truncate max-w-[110px]">
+                      {currentThemeName}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                  </div>
+                </button>
 
-                <section>
-                  <div className="rounded-[18px] bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isCurrentBlocked) {
-                          setBlockedConvs((prev) => ({ ...prev, [activeConvId]: false }));
-                          if (partner?.id) onToggleBlockUser?.(partner.id, false);
-                          showToast(t('account_unblocked', 'Account unblocked'), { type: 'success' });
-                        } else {
-                          setIsBlockDialogOpen(true);
-                        }
-                      }}
-                      className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
-                    >
-                      <Ban className="w-5 h-5" />
-                      <span className="text-[16px] font-semibold">
-                        {isCurrentBlocked ? `${t('unblock', 'Unblock')} ${displayName}` : `${t('block', 'Block')} ${displayName}`}
+                <button
+                  id="tiktok-opt-chat-bubble"
+                  type="button"
+                  onClick={() => setIsBubbleStyleModalOpen(true)}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={Sparkles} bg="#5856D6" />
+                    <span className="text-[17px] truncate">{t('bubble_style', 'Bubble Style')}</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTempNickname(customNickname || '');
+                    setIsNicknameSheetOpen(true);
+                  }}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={PenLine} bg="#FF9500" />
+                    <span className="text-[17px] truncate">{t('nickname', 'Nickname')}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {customNickname && (
+                      <span className="text-[15px] text-[#8E8E93] truncate max-w-[120px]">
+                        {customNickname}
                       </span>
-                    </button>
-
-                    <button
-                      id="tiktok-opt-report"
-                      type="button"
-                      onClick={() => {
-                        setReportTargetType('conversation');
-                        setReportTargetId(activeConvId);
-                        setIsReportSheetOpen(true);
-                      }}
-                      className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
-                    >
-                      <Flag className="w-5 h-5" />
-                      <span className="text-[16px] font-semibold">{t('report_conversation', 'Report Conversation')}</span>
-                    </button>
+                    )}
+                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
                   </div>
-                </section>
+                </button>
+
+                <button
+                  id="chat-details-search-btn"
+                  type="button"
+                  onClick={() => {
+                    setIsDetailsOpen(false);
+                    setIsInChatSearchOpen(true);
+                    setTimeout(() => inChatSearchInputRef.current?.focus(), 60);
+                  }}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={Search} bg="#0A84FF" />
+                    <span className="text-[17px] truncate">
+                      {t('search_in_conversation', 'Search in Conversation')}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                </button>
+
+                <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={BellOff} bg="#8E8E93" />
+                    <span className="text-[17px] truncate">{t('mute_messages', 'Mute Messages')}</span>
+                  </div>
+                  <Toggle
+                    checked={isCurrentMuted}
+                    onChange={(next) => {
+                      setMutedConvs((prev) => ({ ...prev, [activeConvId]: next }));
+                      showToast(next ? t('muted', 'Muted') : t('mute_messages', 'Mute Messages'), {
+                        type: 'info',
+                        durationMs: 1800,
+                      });
+                    }}
+                    ariaLabel={t('mute_messages', 'Mute Messages')}
+                  />
+                </div>
+
+                <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={ArrowUpToLine} bg="#0A84FF" />
+                    <span className="text-[17px] truncate">{t('pin_to_top', 'Pin to Top')}</span>
+                  </div>
+                  <Toggle
+                    checked={isCurrentPinned}
+                    onChange={(next) => {
+                      setPinnedConvs((prev) => ({ ...prev, [activeConvId]: next }));
+                      showToast(t('pin_to_top', 'Pin to Top'), {
+                        type: 'info',
+                        durationMs: 1800,
+                      });
+                    }}
+                    ariaLabel={t('pin_to_top', 'Pin to Top')}
+                  />
+                </div>
+
+                {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const currentCat =
+                        convCategories[activeConvId] ||
+                        activeConversation.inboxCategory ||
+                        (isCurrentMuted ? 'general' : 'primary');
+                      const nextCat: 'primary' | 'general' =
+                        currentCat === 'general' ? 'primary' : 'general';
+                      setConvCategories((prev) => ({ ...prev, [activeConvId]: nextCat }));
+                      showToast(
+                        nextCat === 'general'
+                          ? t('moved_to_general', 'Moved to General')
+                          : t('moved_to_primary', 'Moved to Primary'),
+                        { type: 'info', durationMs: 1800 }
+                      );
+                    }}
+                    className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <IosSettingIcon icon={FolderInput} bg="#0A84FF" />
+                      <span className="text-[17px] truncate">
+                        {(convCategories[activeConvId] ||
+                          activeConversation.inboxCategory ||
+                          (isCurrentMuted ? 'general' : 'primary')) === 'general'
+                          ? t('move_to_primary', 'Move to Primary')
+                          : t('move_to_general', 'Move to General')}
+                      </span>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsChatControlsOpen(true)}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={Clock} bg="#FF9500" />
+                    <span className="text-[17px] truncate">{t('disappearing_messages', 'Disappearing Messages')}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[15px] text-[#8E8E93]">
+                      {currentDisappearing === 'off'
+                        ? t('off', 'Off')
+                        : currentDisappearing === '24h'
+                        ? t('hours_24', '24 hours')
+                        : currentDisappearing === '7d'
+                        ? t('days_7', '7 days')
+                        : t('days_90', '90 days')}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPrivacySheetOpen(true)}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={Lock} bg="#30B0C7" />
+                    <span className="text-[17px] truncate">{t('privacy_safety', 'Privacy & Safety')}</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isCurrentBlocked) {
+                      setBlockedConvs((prev) => ({ ...prev, [activeConvId]: false }));
+                      if (partner?.id) onToggleBlockUser?.(partner.id, false);
+                      showToast(t('account_unblocked', 'Account unblocked'), { type: 'success' });
+                    } else {
+                      setIsBlockDialogOpen(true);
+                    }
+                  }}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={Ban} bg="#FF3B30" />
+                    <span className="text-[17px] font-medium text-[#FF3B30] dark:text-[#FF453A] truncate">
+                      {isCurrentBlocked ? `${t('unblock', 'Unblock')} ${displayName}` : `${t('block', 'Block')} ${displayName}`}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                </button>
+
+                <button
+                  id="tiktok-opt-report"
+                  type="button"
+                  onClick={() => {
+                    setReportTargetType('conversation');
+                    setReportTargetId(activeConvId);
+                    setIsReportSheetOpen(true);
+                  }}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={Flag} bg="#FF3B30" />
+                    <span className="text-[17px] font-medium text-[#FF3B30] dark:text-[#FF453A] truncate">
+                      {t('report_conversation', 'Report Conversation')}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                </button>
               </div>
             </div>
           ) : (
@@ -2464,65 +2632,107 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       />
                     </button>
 
-                    <button
-                      id="chat-topbar-profile-btn"
-                      type="button"
-                      onClick={() => {
-                        if (isGroup) {
-                          setIsDetailsOpen(true);
-                        } else if (partner) {
-                          handleOpenUserProfile(partner);
-                        } else {
-                          setIsDetailsOpen(true);
-                        }
-                      }}
-                      className="flex flex-col items-start min-w-0 text-left cursor-pointer ios-press"
-                    >
+                    <div className="flex flex-col items-start min-w-0">
                       <div className="flex items-center gap-1 min-w-0 max-w-full">
-                        <span className="text-[15px] font-semibold leading-tight truncate">
-                          {displayName}
-                        </span>
-                        {!isGroup && partner?.isVerified && (
-                          <VerifiedBadge size={14} className="shrink-0" />
-                        )}
-                        {!activeConversation.isRequest &&
+                        <button
+                          id="chat-topbar-profile-btn"
+                          type="button"
+                          onClick={() => {
+                            if (isGroup) {
+                              setIsDetailsOpen(true);
+                            } else if (partner) {
+                              handleOpenUserProfile(partner);
+                            } else {
+                              setIsDetailsOpen(true);
+                            }
+                          }}
+                          className="flex items-center gap-1 min-w-0 text-left cursor-pointer ios-press"
+                        >
+                          <span className="text-[15px] font-semibold leading-tight truncate">
+                            {displayName}
+                          </span>
+                          {!isGroup && partner?.isVerified && (
+                            <VerifiedBadge size={14} className="shrink-0" />
+                          )}
+                        </button>
+                        {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') &&
                           currentUser.showStreakBadges !== false &&
-                          getEffectiveStreakCount(activeConversation.chatStreak) > 0 && (() => {
+                          (() => {
                             const headerStreakCount = getEffectiveStreakCount(activeConversation.chatStreak);
-                            const headerStreakActive =
-                              getChatStreakStatus(
-                                activeConversation.chatStreak,
-                                currentUser.id,
-                                partner?.id
-                              ).status === 'active';
+                            const headerStreakInfo = getChatStreakStatus(
+                              activeConversation.chatStreak,
+                              currentUser.id,
+                              partner?.id
+                            );
+                            const headerPet = normalizeChatPetState(
+                              activeConversation.petState,
+                              Math.max(
+                                activeConversation.chatStreak?.longestStreak || 0,
+                                headerStreakCount
+                              )
+                            );
+                            const headerPetMood = getEffectiveChatPetMood(
+                              headerPet,
+                              headerStreakInfo.status
+                            );
                             return (
                               <button
                                 type="button"
                                 data-testid="chat-header-streak"
-                                aria-label={`Chat streak: ${headerStreakCount} days. Tap for details.`}
-                                title={`Chat streak: ${headerStreakCount} days`}
+                                aria-label={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
+                                  level: headerPet.level,
+                                  days: headerStreakCount,
+                                })}
+                                title={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
+                                  level: headerPet.level,
+                                  days: headerStreakCount,
+                                })}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setStreakDetailConv(activeConversation);
                                 }}
-                                className={`inline-flex items-center gap-0.5 text-[12px] font-medium tabular-nums shrink-0 px-1 py-0.5 rounded-md cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ${
-                                  headerStreakActive ? 'text-[#FF9500]' : 'text-[#8E8E93]'
+                                className={`inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ml-0.5 px-1.5 py-0.5 rounded-full cursor-pointer bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] transition-colors ${
+                                  headerStreakInfo.status === 'active'
+                                    ? 'text-[#FF9500]'
+                                    : 'text-[#8E8E93]'
                                 }`}
                               >
-                                <Flame
-                                  className={`w-3.5 h-3.5 shrink-0 ${
-                                    headerStreakActive ? 'fill-[#FF9500]/25' : ''
-                                  }`}
-                                  strokeWidth={2}
-                                  aria-hidden="true"
+                                <ChatCatMascot
+                                  stage={headerPet.stage}
+                                  mood={headerPetMood}
+                                  accessory={headerPet.equippedAccessory}
+                                  size={20}
+                                  compact
                                 />
-                                <span>{headerStreakCount}</span>
+                                {headerStreakCount > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 pr-0.5">
+                                    <EnmmoeFlame
+                                      status={
+                                        headerStreakInfo.status === 'active'
+                                          ? 'active'
+                                          : 'at_risk'
+                                      }
+                                      size="xs"
+                                    />
+                                    <span>{headerStreakCount}</span>
+                                  </span>
+                                )}
                               </button>
                             );
                           })()}
                       </div>
-                      <p
-                        className={`text-[12px] leading-tight truncate max-w-full flex items-center gap-1 ${
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isGroup) {
+                            setIsDetailsOpen(true);
+                          } else if (partner) {
+                            handleOpenUserProfile(partner);
+                          } else {
+                            setIsDetailsOpen(true);
+                          }
+                        }}
+                        className={`text-[12px] leading-tight truncate max-w-full flex items-center gap-1 text-left cursor-pointer ${
                           isCurrentBlocked
                             ? 'text-black dark:text-white font-medium'
                             : isOtherUserTyping
@@ -2537,13 +2747,17 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         ) : isCurrentMuted ? (
                           <span>{t('muted', 'Muted')}</span>
                         ) : isGroup ? (
-                          <span>{activeConversation.participants.length} members</span>
+                          <span>
+                            {t('members_count', '{count} members', {
+                              count: activeConversation.participants.length,
+                            })}
+                          </span>
                         ) : (
                           <span>@{partner?.username || 'creator'}</span>
                         )}
                         {currentDisappearing !== 'off' ? ` · ${currentDisappearing}` : ''}
-                      </p>
-                    </button>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Far Right: In-Chat Search + Hamburger Menu */}
@@ -2734,19 +2948,85 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     </div>
                   </div>
                 )}
+                {/* Subtle Non-Obstructive Shared Pet Celebration Bar */}
+                <AnimatePresence>
+                  {petCelebrationText && (
+                    <motion.button
+                      type="button"
+                      data-testid="pet-celebration-banner"
+                      initial={{ opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      onClick={() => {
+                        setPetCelebrationText(null);
+                        setStreakDetailConv(activeConversation);
+                      }}
+                      className="w-full px-4 py-1.5 bg-[#0A84FF]/10 border-b border-[#0A84FF]/15 flex items-center justify-center gap-2 text-[12px] font-semibold text-[#0A84FF] cursor-pointer"
+                    >
+                      <ChatCatMascot
+                        stage={activeConversation.petState?.stage || 'kitten'}
+                        mood="excited"
+                        accessory={activeConversation.petState?.equippedAccessory || 'none'}
+                        size={20}
+                        compact
+                        tapBurst
+                      />
+                      <EnmmoeFlame status="active" size="xs" />
+                      <span className="truncate">{petCelebrationText}</span>
+                    </motion.button>
+                  )}
+                </AnimatePresence>
               </header>
 
-              {/* Messages Stream */}
-              <div
-                ref={messagesStreamRef}
-                onScroll={(e) => {
-                  const el = e.currentTarget;
-                  const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-                  setShowScrollBottomBtn(distFromBottom > 180);
-                }}
-                className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3.5 py-3 relative"
-              >
-                <div className="min-h-full flex flex-col justify-end space-y-2">
+              {/* Messages Stream + Floating Roaming Companion */}
+              <div className="relative flex-1 min-h-0 flex flex-col">
+                <div
+                  ref={messagesStreamRef}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                    setShowScrollBottomBtn(distFromBottom > 180);
+                  }}
+                  onClick={(e) => {
+                    if (
+                      (activeConversation.isRequest &&
+                        activeConversation.requestStatus !== 'accepted') ||
+                      isCurrentBlocked ||
+                      minimizedCompanionByConv[activeConvId] ||
+                      selectedMenuMessage
+                    ) {
+                      return;
+                    }
+                    const target = e.target as HTMLElement | null;
+                    if (
+                      target?.closest(
+                        'button, a, input, textarea, select, video, audio, [role="button"], [data-msg-bubble="true"]'
+                      )
+                    ) {
+                      return;
+                    }
+                    if (typeof window !== 'undefined' && window.getSelection()?.toString()) {
+                      return;
+                    }
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setCompanionMoveTarget((prev) => ({
+                      x: e.clientX - rect.left,
+                      y: e.clientY - rect.top,
+                      nonce: (prev?.nonce || 0) + 1,
+                    }));
+                  }}
+                  className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3.5 py-3 relative"
+                >
+                  <div
+                    className={`min-h-full flex flex-col justify-end space-y-2 ${
+                      (!activeConversation.isRequest ||
+                        activeConversation.requestStatus === 'accepted') &&
+                      !isCurrentBlocked &&
+                      !minimizedCompanionByConv[activeConvId]
+                        ? 'pb-24'
+                        : ''
+                    }`}
+                  >
                 {(activeConversation.messages || []).length === 0 ? (
                   <div className="my-auto py-8">
                     <EmptyState
@@ -2887,6 +3167,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
 
                           <div className="max-w-[74%] flex flex-col">
                             <div
+                              data-msg-bubble="true"
                               onClick={(e) => handleMessageBubbleClick(e, msg)}
                               onTouchStart={(e) => {
                                 const touch = e.touches[0];
@@ -3072,6 +3353,26 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 </div>
               </div>
 
+              {/* Floating Roaming Shared Cat Companion (inside conversation area, below header & above composer) */}
+              {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') &&
+                !isCurrentBlocked &&
+                !minimizedCompanionByConv[activeConvId] && (
+                  <FloatingRoamingCompanionCat
+                    key={activeConvId}
+                    testId="corner-companion-tap-btn"
+                    ariaLabel={t('tap_to_pat', 'Tap to pat')}
+                    externalReactionNonce={companionRemotePulse.nonce}
+                    externalReactionType={companionRemotePulse.type}
+                    moveTarget={companionMoveTarget}
+                    onSyncAction={(action) => {
+                      onInteractWithCompanionPet?.({
+                        conversationId: activeConversation.id,
+                        action,
+                      });
+                    }}
+                  />
+                )}
+
               {/* Floating Scroll-to-Bottom Button */}
               <AnimatePresence>
                 {showScrollBottomBtn && (
@@ -3084,12 +3385,13 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
                     }
                     aria-label={t('scroll_to_latest', 'Scroll to latest message')}
-                    className="absolute right-4 bottom-24 z-20 w-10 h-10 rounded-full bg-white dark:bg-[#2C2C2E] shadow-md flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
+                    className="absolute right-4 bottom-3 z-20 w-10 h-10 rounded-full bg-white dark:bg-[#2C2C2E] shadow-md flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
                   >
                     <ArrowDown className="w-5 h-5" />
                   </motion.button>
                 )}
               </AnimatePresence>
+              </div>
 
               {/* Reply Context Strip */}
               {replyingMessage && (
@@ -4314,7 +4616,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
         )}
       </AnimatePresence>
 
-      {/* ==================== CHAT STREAK DETAIL SHEET ==================== */}
+      {/* ==================== SHARED CAT PET & FRIENDSHIP STREAK SHEET ==================== */}
       <ChatStreakDetailSheet
         isOpen={Boolean(streakDetailConv)}
         onClose={() => setStreakDetailConv(null)}
@@ -4334,6 +4636,22 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             ? (enabled) => onUpdatePrivacy({ showStreakBadges: enabled })
             : undefined
         }
+        onPetInteract={onInteractWithPet}
+      />
+
+      {/* ==================== NEW SHARED CONVERSATION PET SHEET ==================== */}
+      <ConversationCompanionSheet
+        isOpen={Boolean(companionDetailConv)}
+        onClose={() => setCompanionDetailConv(null)}
+        conversation={
+          companionDetailConv
+            ? allConversations.find((c) => c.id === companionDetailConv.id) || companionDetailConv
+            : null
+        }
+        currentUser={currentUser}
+        externalReactionNonce={companionRemotePulse.nonce}
+        externalReactionType={companionRemotePulse.type}
+        onInteract={onInteractWithCompanionPet}
       />
     </div>
   );

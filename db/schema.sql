@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS user_privacy (
   reduce_motion               BOOLEAN NOT NULL DEFAULT FALSE,
   reduce_transparency         BOOLEAN NOT NULL DEFAULT FALSE,
   show_streak_badges          BOOLEAN NOT NULL DEFAULT TRUE,
+  profile_views_enabled       BOOLEAN NOT NULL DEFAULT TRUE,
   updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -131,6 +132,54 @@ CREATE TABLE IF NOT EXISTS chat_streaks (
   updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS chat_pets (
+  conversation_id          TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+  name                     TEXT NOT NULL DEFAULT 'Mochi',
+  xp                       INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0),
+  level                    INTEGER NOT NULL DEFAULT 1 CHECK (level >= 1),
+  stage                    TEXT NOT NULL DEFAULT 'kitten' CHECK (stage IN ('kitten', 'curious', 'playful', 'companion', 'guardian')),
+  equipped_accessory       TEXT NOT NULL DEFAULT 'none',
+  unlocked_accessories     TEXT[] NOT NULL DEFAULT ARRAY['none']::TEXT[],
+  total_messages_count     INTEGER NOT NULL DEFAULT 0,
+  total_media_shared_count INTEGER NOT NULL DEFAULT 0,
+  total_mutual_days        INTEGER NOT NULL DEFAULT 0,
+  daily_xp_by_date         JSONB NOT NULL DEFAULT '{}'::jsonb,
+  last_petted_by           TEXT REFERENCES users(id) ON DELETE SET NULL,
+  last_petted_at           TIMESTAMPTZ,
+  mood_override_until      TIMESTAMPTZ,
+  last_interaction_at      TIMESTAMPTZ,
+  updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS chat_pets_xp_idx ON chat_pets (xp DESC);
+
+CREATE TABLE IF NOT EXISTS conversation_companions (
+  conversation_id          TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+  name                     TEXT NOT NULL DEFAULT 'Pip',
+  species                  TEXT NOT NULL DEFAULT 'lumi_sprite' CHECK (species IN ('lumi_sprite', 'mochi_fox', 'boba_bear', 'astro_bunny')),
+  xp                       INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0),
+  level                    INTEGER NOT NULL DEFAULT 1 CHECK (level >= 1),
+  stage                    TEXT NOT NULL DEFAULT 'hatchling' CHECK (stage IN ('hatchling', 'sprout', 'buddy', 'guardian', 'legend')),
+  happiness                INTEGER NOT NULL DEFAULT 78 CHECK (happiness BETWEEN 0 AND 100),
+  energy                   INTEGER NOT NULL DEFAULT 85 CHECK (energy BETWEEN 0 AND 100),
+  equipped_accessory       TEXT NOT NULL DEFAULT 'none',
+  unlocked_accessories     TEXT[] NOT NULL DEFAULT ARRAY['none']::TEXT[],
+  thought_topic            TEXT NOT NULL DEFAULT 'chat',
+  total_interactions_count INTEGER NOT NULL DEFAULT 0,
+  total_pats_count         INTEGER NOT NULL DEFAULT 0,
+  total_feeds_count        INTEGER NOT NULL DEFAULT 0,
+  total_plays_count        INTEGER NOT NULL DEFAULT 0,
+  daily_care_by_date       JSONB NOT NULL DEFAULT '{}'::jsonb,
+  recent_activities        JSONB NOT NULL DEFAULT '[]'::jsonb,
+  last_care_by_user_id     TEXT REFERENCES users(id) ON DELETE SET NULL,
+  last_interaction_at      TIMESTAMPTZ,
+  last_fed_at              TIMESTAMPTZ,
+  last_played_at           TIMESTAMPTZ,
+  mood_override            TEXT,
+  mood_override_until      TIMESTAMPTZ,
+  updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS conversation_companions_xp_idx ON conversation_companions (xp DESC);
+
 CREATE TABLE IF NOT EXISTS messages (
   id                TEXT PRIMARY KEY,
   conversation_id   TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -189,6 +238,18 @@ CREATE TABLE IF NOT EXISTS story_views (
   viewed_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (story_id, viewer_id)
 );
+
+CREATE TABLE IF NOT EXISTS profile_views (
+  profile_owner_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  viewer_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_viewed_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (profile_owner_id <> viewer_id),
+  PRIMARY KEY (profile_owner_id, viewer_id)
+);
+CREATE INDEX IF NOT EXISTS profile_views_owner_recent_idx
+  ON profile_views (profile_owner_id, last_viewed_at DESC);
+CREATE INDEX IF NOT EXISTS profile_views_viewer_idx
+  ON profile_views (viewer_id);
 
 CREATE TABLE IF NOT EXISTS highlights (
   id                TEXT PRIMARY KEY,

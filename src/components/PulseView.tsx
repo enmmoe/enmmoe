@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Bookmark,
   ExternalLink,
-  Gamepad2,
   Heart,
   Image as ImageIcon,
   MessageCircle,
   Plus,
   Repeat2,
+  Search,
   X,
 } from 'lucide-react';
 import { ReactionType, SocialPost, Story, User } from '../types';
@@ -15,16 +15,10 @@ import { ALL_WEBTOONS } from '../data/webtoonData';
 import { useLanguage } from '../utils/i18n';
 import { triggerHaptic } from '../utils/telegram';
 import { EmojiText } from './AppleEmoji';
-import { EnmmoeLogo, EnmmoeInlineLoader } from './EnmmoeLogo';
+import { EnmmoeLogo } from './EnmmoeLogo';
 import { Avatar, SmartImage, VerifiedBadge, useToast } from './ui';
 import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
-
-const WebtoonGameModal = React.lazy(() =>
-  import('../game/WebtoonGameModal').then((m) => ({
-    default: m.WebtoonGameModal,
-  }))
-);
 
 export interface PulseViewProps {
   currentUser: User;
@@ -38,6 +32,7 @@ export interface PulseViewProps {
   onOpenCreate?: () => void;
   onOpenCreateStory?: () => void;
   onOpenNotifications?: () => void;
+  onOpenSearch?: () => void;
   unreadNotificationsCount?: number;
   onReactPost?: (postId: string, reaction: ReactionType) => void;
   onOpenComments?: (postId: string) => void;
@@ -57,14 +52,13 @@ export const PulseView: React.FC<PulseViewProps> = ({
   currentUser,
   stories,
   posts,
-  onUpdateUser,
-  onPublishStory,
   onPublishPost,
   onOpenStory,
   onOpenAuthorStory,
   onOpenCreate,
   onOpenCreateStory,
   onOpenNotifications,
+  onOpenSearch,
   onReactPost,
   onOpenComments,
   onToggleSave,
@@ -83,8 +77,6 @@ export const PulseView: React.FC<PulseViewProps> = ({
   const [composerMediaUrl, setComposerMediaUrl] = useState('');
   const [showMediaTray, setShowMediaTray] = useState<'none' | 'artwork'>('none');
 
-  // Dedicated Game modal state
-  const [gameOpen, setGameOpen] = useState(false);
   const [heartPopPostId, setHeartPopPostId] = useState<string | null>(null);
   const lastPostTapRef = useRef<{ postId: string; ts: number; x: number; y: number } | null>(null);
   const heartPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,10 +110,6 @@ export const PulseView: React.FC<PulseViewProps> = ({
     }
   };
 
-  const handleOpenGame = () => {
-    setGameOpen(true);
-  };
-
   const handlePublishInlinePost = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = composerText.trim();
@@ -153,7 +141,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
       id="enmmoe-pulse-view"
       className="w-full bg-white dark:bg-black text-black dark:text-white pb-12 select-none"
     >
-      {/* Shared Borderless App Header (Left enmmoe Logo — Right Game & Notifications) */}
+      {/* Shared Borderless App Header (Left enmmoe Logo — Right Search & Notifications) */}
       <header
         id="enmmoe-plus-top-bar"
         className="sticky top-0 z-30 bg-white dark:bg-black pt-safe"
@@ -171,17 +159,17 @@ export const PulseView: React.FC<PulseViewProps> = ({
             />
           </h1>
 
-          {/* Far Right: Game Entry & Clean Outline Heart */}
+          {/* Far Right: Search Entry & Clean Outline Heart */}
           <div className="flex items-center justify-end gap-1 shrink-0 -mr-2.5">
             <button
-              id="enmmoe-plus-game-btn"
+              id="enmmoe-plus-search-btn"
               type="button"
-              onClick={handleOpenGame}
-              aria-label={t('open_game', 'Open Game')}
-              title={t('webtoon_life_game', 'Webtoon Life Game')}
+              onClick={onOpenSearch}
+              aria-label={t('search', 'Search')}
+              title={t('search', 'Search')}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
-              <Gamepad2 className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
+              <Search className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
             </button>
 
             <button
@@ -610,43 +598,6 @@ export const PulseView: React.FC<PulseViewProps> = ({
           })()}
         </section>
       </div>
-
-      {/* Dedicated Webtoon Life Game Section */}
-      {gameOpen && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-[70] bg-white dark:bg-black flex items-center justify-center">
-              <EnmmoeInlineLoader label="Opening game..." />
-            </div>
-          }
-        >
-          <WebtoonGameModal
-            isOpen={gameOpen}
-            initialMode="explore"
-            playerDefaultName={currentUser.name}
-            onClose={() => setGameOpen(false)}
-            onSelectAvatar={(avatarUrl) => {
-              onUpdateUser({ avatar: avatarUrl });
-            }}
-            onPublishStory={
-              onPublishStory
-                ? (storyData) => {
-                    onPublishStory(storyData);
-                    setGameOpen(false);
-                  }
-                : undefined
-            }
-            onPublishPost={
-              onPublishPost
-                ? (postData) => {
-                    onPublishPost(postData);
-                    setGameOpen(false);
-                  }
-                : undefined
-            }
-          />
-        </Suspense>
-      )}
     </div>
   );
 };
