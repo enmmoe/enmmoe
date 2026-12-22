@@ -2037,25 +2037,24 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   const hasUnread = conv.unreadCount > 0;
                   const isPartnerTyping =
                     !isPartnerBlocked && conv.isTyping && conv.typingUserId !== currentUser.id;
-                  const rowStreakCount =
+                  const canShowRowStreak =
                     (!conv.isRequest || conv.requestStatus === 'accepted') &&
-                    currentUser.showStreakBadges !== false
-                      ? getEffectiveStreakCount(conv.chatStreak)
-                      : 0;
-                  const rowStreakStatus =
-                    rowStreakCount > 0
-                      ? getChatStreakStatus(conv.chatStreak, currentUser.id, p?.id).status
-                      : 'none';
-                  const rowPet =
-                    rowStreakCount > 0
-                      ? normalizeChatPetState(
-                          conv.petState,
-                          Math.max(conv.chatStreak?.longestStreak || 0, rowStreakCount)
-                        )
-                      : null;
+                    currentUser.showStreakBadges !== false;
+                  const rowStreakCount = canShowRowStreak
+                    ? getEffectiveStreakCount(conv.chatStreak)
+                    : 0;
+                  const rowStreakInfo = canShowRowStreak
+                    ? getChatStreakStatus(conv.chatStreak, currentUser.id, p?.id)
+                    : null;
+                  const rowPet = canShowRowStreak
+                    ? normalizeChatPetState(
+                        conv.petState,
+                        Math.max(conv.chatStreak?.longestStreak || 0, rowStreakCount)
+                      )
+                    : null;
                   const rowPetMood =
-                    rowPet && rowStreakCount > 0
-                      ? getEffectiveChatPetMood(rowPet, rowStreakStatus)
+                    canShowRowStreak && rowPet && rowStreakInfo
+                      ? getEffectiveChatPetMood(rowPet, rowStreakInfo.status)
                       : 'cozy';
 
                   return (
@@ -2093,7 +2092,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                             {conv.type !== 'group' && p?.isVerified && (
                               <VerifiedBadge size={14} className="shrink-0" />
                             )}
-                            {rowStreakCount > 0 && rowPet && (
+                            {canShowRowStreak && rowPet && rowStreakInfo && (
                               <button
                                 type="button"
                                 data-testid={`inbox-streak-${conv.id}`}
@@ -2110,7 +2109,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                                   setStreakDetailConv(conv);
                                 }}
                                 className={`inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ml-0.5 px-1.5 py-0.5 rounded-full cursor-pointer bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] transition-colors ${
-                                  rowStreakStatus === 'active'
+                                  rowStreakInfo.status === 'active'
                                     ? 'text-[#FF9500]'
                                     : 'text-[#8E8E93]'
                                 }`}
@@ -2122,13 +2121,19 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                                   size={20}
                                   compact
                                 />
-                                <span className="inline-flex items-center gap-0.5 pr-0.5">
-                                  <EnmmoeFlame
-                                    status={rowStreakStatus === 'active' ? 'active' : 'at_risk'}
-                                    size="xs"
-                                  />
-                                  <span>{rowStreakCount}</span>
-                                </span>
+                                {rowStreakCount > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 pr-0.5">
+                                    <EnmmoeFlame
+                                      status={
+                                        rowStreakInfo.status === 'active'
+                                          ? 'active'
+                                          : 'at_risk'
+                                      }
+                                      size="xs"
+                                    />
+                                    <span>{rowStreakCount}</span>
+                                  </span>
+                                )}
                               </button>
                             )}
                             {isPinned && (
