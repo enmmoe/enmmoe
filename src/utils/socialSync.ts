@@ -84,12 +84,47 @@ export interface AuthSessionResponse {
   previewOnly?: boolean;
 }
 
+const RAW_API_BASE_URL =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
+    ? String(import.meta.env.VITE_API_BASE_URL).trim().replace(/\/+$/, '')
+    : '';
+
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return RAW_API_BASE_URL ? `${RAW_API_BASE_URL}${normalizedPath}` : normalizedPath;
+}
+
+export function getWebSocketUrl(token?: string | null): string {
+  const qs = token ? `?token=${encodeURIComponent(token)}` : '';
+  if (RAW_API_BASE_URL) {
+    try {
+      const parsed = new URL(RAW_API_BASE_URL);
+      const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${wsProto}//${parsed.host}${qs}`;
+    } catch {
+      // Fall back to same-origin below
+    }
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}${qs}`;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 export async function ensureAuthSession(userId: string): Promise<string | null> {
   if (inMemoryAuthToken) return inMemoryAuthToken;
   if (pendingDevSessionPromise) return pendingDevSessionPromise;
   pendingDevSessionPromise = (async () => {
     try {
-      const res = await fetch('/api/auth/dev-session', {
+      const res = await fetch(resolveApiUrl('/api/auth/dev-session'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId }),
@@ -118,13 +153,13 @@ async function apiJson<T>(url: string, options?: RequestInit): Promise<T> {
   if (inMemoryAuthToken && !headers.Authorization) {
     headers.Authorization = `Bearer ${inMemoryAuthToken}`;
   }
-  const res = await fetch(url, {
+  const res = await fetch(resolveApiUrl(url), {
     ...options,
     headers,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    throw new ApiError(data?.error || `Request failed (${res.status})`, res.status);
   }
   return data as T;
 }

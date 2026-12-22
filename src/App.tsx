@@ -51,7 +51,8 @@ import { WebtoonReaderModal } from './components/WebtoonReaderModal';
 import { EnmmoeIntro } from './components/EnmmoeIntro';
 import { EnmmoeInlineLoader } from './components/EnmmoeLogo';
 import { OfflineBanner, ToastProvider, useToast } from './components/ui';
-import { ensureAuthSession, getAuthToken, socialApi } from './utils/socialSync';
+import { ensureAuthSession, getAuthToken, getWebSocketUrl, socialApi } from './utils/socialSync';
+import { initTelegramWebApp } from './utils/telegram';
 import { resolvePublicUser } from './utils/profileResolver';
 import {
   StoryAuthorGroup,
@@ -583,6 +584,13 @@ function AppContent() {
     }
   }, []);
 
+  // Initialize Telegram Mini App WebView safely when embedded in Telegram
+  useEffect(() => {
+    try {
+      initTelegramWebApp();
+    } catch {}
+  }, []);
+
   // Bootstrap social & real-time state on mount / user change
   useEffect(() => {
     pruneExpiredStoryCaches(stories.map((s) => s.id));
@@ -660,9 +668,7 @@ function AppContent() {
       const u = userRef.current;
       const token = getAuthToken() || (await ensureAuthSession(u.id));
       if (unmounted) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-      const ws = new WebSocket(`${protocol}//${window.location.host}${qs}`);
+      const ws = new WebSocket(getWebSocketUrl(token));
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -1762,7 +1768,7 @@ function AppContent() {
       senderAvatar: user.avatar,
       text,
       timestamp: Date.now(),
-      status: 'sent',
+      status: 'sending',
       replyTo,
       storyReply,
       bubbleStyle: currentBubbleStyle,
@@ -1777,6 +1783,7 @@ function AppContent() {
     );
 
     try {
+      await ensureAuthSession(user.id);
       const res = await socialApi.sendMessage({
         conversationId: convId,
         senderId: user.id,
@@ -1789,28 +1796,26 @@ function AppContent() {
         bubbleStyle: currentBubbleStyle,
         clientDateKey: getLocalDateKey(),
       });
-      if (res.message || res.chatStreak || res.petState) {
-        setConversations((prev) =>
-          prev.map((c) => {
-            if (c.id !== convId) return c;
-            const list = c.messages || [];
-            let nextList = list;
-            if (res.message) {
-              const alreadyHasServer = list.some((m) => m.id === res.message.id);
-              nextList = alreadyHasServer
-                ? list.filter((m) => m.id !== tempId)
-                : list.map((m) => (m.id === tempId ? res.message : m));
-            }
-            return {
-              ...c,
-              messages: nextList,
-              lastMessage: nextList[nextList.length - 1],
-              chatStreak: res.chatStreak || c.chatStreak,
-              petState: res.petState || c.petState,
-            };
-          })
-        );
+      if (!res.message) {
+        throw new Error('Could not send message');
       }
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const list = c.messages || [];
+          const alreadyHasServer = list.some((m) => m.id === res.message.id);
+          const nextList = alreadyHasServer
+            ? list.filter((m) => m.id !== tempId)
+            : list.map((m) => (m.id === tempId ? res.message : m));
+          return {
+            ...c,
+            messages: nextList,
+            lastMessage: nextList[nextList.length - 1],
+            chatStreak: res.chatStreak || c.chatStreak,
+            petState: res.petState || c.petState,
+          };
+        })
+      );
       if (
         res.streakExtendedToday &&
         res.chatStreak &&
@@ -1847,7 +1852,131 @@ function AppContent() {
         );
       }
     } catch (err: any) {
-      showToast(err?.message || 'Could not send message', { type: 'error' });
+      const errorMsg = err?.message || 'Could not send message';
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const nextList = (c.messages || []).map((m) =>
+            m.id === tempId
+              ? { ...m, status: 'failed' as const, sendError: errorMsg }
+              : m
+          );
+          return {
+            ...c,
+            messages: nextList,
+            lastMessage: nextList[nextList.length - 1],
+          };
+        })
+      );
+      showToast(errorMsg, { type: 'error' });
+    }
+  };
+
+  const handleRetryMessage = async (convId: string, messageId: string) => {
+    const conv = conversationsRef.current.find((c) => c.id === convId);
+    const failedMsg = (conv?.messages || []).find((m) => m.id === messageId);
+    if (!failedMsg || failedMsg.status !== 'failed') return;
+
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id !== convId) return c;
+        const nextList = (c.messages || []).map((m) =>
+          m.id === messageId ? { ...m, status: 'sending' as const, sendError: undefined } : m
+        );
+        return {
+          ...c,
+          messages: nextList,
+          lastMessage: nextList[nextList.length - 1],
+        };
+      })
+    );
+
+    try {
+      await ensureAuthSession(user.id);
+      const res = await socialApi.sendMessage({
+        conversationId: convId,
+        senderId: user.id,
+        senderName: user.name,
+        senderUsername: user.username,
+        senderAvatar: user.avatar,
+        text: failedMsg.text,
+        mediaType: failedMsg.mediaType,
+        mediaUrl: failedMsg.mediaUrl,
+        voiceDuration: failedMsg.voiceDuration,
+        replyTo: failedMsg.replyTo,
+        storyReply: failedMsg.storyReply,
+        isForwarded: failedMsg.isForwarded,
+        forwardedFrom: failedMsg.forwardedFrom,
+        bubbleStyle: failedMsg.bubbleStyle || 'default',
+        clientDateKey: getLocalDateKey(),
+      });
+      if (!res.message) {
+        throw new Error('Could not send message');
+      }
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const list = c.messages || [];
+          const alreadyHasServer = list.some((m) => m.id === res.message.id);
+          const nextList = alreadyHasServer
+            ? list.filter((m) => m.id !== messageId)
+            : list.map((m) => (m.id === messageId ? res.message : m));
+          return {
+            ...c,
+            messages: nextList,
+            lastMessage: nextList[nextList.length - 1],
+            chatStreak: res.chatStreak || c.chatStreak,
+            petState: res.petState || c.petState,
+          };
+        })
+      );
+      if (
+        res.streakExtendedToday &&
+        res.chatStreak &&
+        res.chatStreak.currentStreak > 0 &&
+        userRef.current.chatStreakNotifs !== false &&
+        !isWithinQuietHours(loadQuietPrefs())
+      ) {
+        playSubtleChime('streak');
+        showToast(
+          t('streak_continued_banner', '{days}-day streak continued!', {
+            days: res.chatStreak.currentStreak,
+          }),
+          { type: 'success', durationMs: 2400 }
+        );
+      } else if (
+        res.leveledUp &&
+        res.petState &&
+        userRef.current.chatStreakNotifs !== false &&
+        !isWithinQuietHours(loadQuietPrefs())
+      ) {
+        playSubtleChime('streak');
+        showToast(
+          t('pet_level_up_banner', '{name} reached Level {level}!', {
+            name: res.petState.name,
+            level: res.petState.level,
+          }),
+          { type: 'success', durationMs: 2400 }
+        );
+      }
+    } catch (err: any) {
+      const errorMsg = err?.message || 'Could not send message';
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const nextList = (c.messages || []).map((m) =>
+            m.id === messageId
+              ? { ...m, status: 'failed' as const, sendError: errorMsg }
+              : m
+          );
+          return {
+            ...c,
+            messages: nextList,
+            lastMessage: nextList[nextList.length - 1],
+          };
+        })
+      );
+      showToast(errorMsg, { type: 'error' });
     }
   };
 
@@ -2464,7 +2593,17 @@ function AppContent() {
         }
         return;
       }
-    } catch {}
+    } catch (err: any) {
+      const targetConv = conversations.find((c) =>
+        (c.participants || []).some((p) => p.id === story.authorId)
+      );
+      if (targetConv) {
+        handleSendMessage(targetConv.id, replyText, undefined, storyReplyPayload);
+        return;
+      }
+      showToast(err?.message || 'Could not send story reply', { type: 'error' });
+      return;
+    }
 
     const targetConv = conversations.find((c) =>
       (c.participants || []).some((p) => p.id === story.authorId)
@@ -2474,24 +2613,29 @@ function AppContent() {
       return;
     }
     const creator = creators.find((c) => c.id === story.authorId);
-    const newConv: SocialConversation = {
-      id: `conv-${Date.now()}`,
-      type: 'direct',
-      participants: [
-        {
+    try {
+      await ensureAuthSession(user.id);
+      const convRes = await socialApi.createOrGetConversation({
+        userId: user.id,
+        targetUserId: story.authorId,
+        targetUserData: {
           id: story.authorId,
           name: story.authorName || creator?.name || 'Creator',
           username: story.authorUsername || creator?.username || 'creator',
           avatar: story.authorAvatar || creator?.avatar || '',
           isVerified: story.authorVerified ?? creator?.isVerified,
-          isOnline: creator?.isOnline || false,
         },
-      ],
-      unreadCount: 0,
-      messages: [],
-    };
-    setConversations((prev) => [newConv, ...prev]);
-    handleSendMessage(newConv.id, replyText, undefined, storyReplyPayload);
+      });
+      if (convRes.conversation) {
+        setConversations((prev) =>
+          prev.some((c) => c.id === convRes.conversation.id) ? prev : [convRes.conversation, ...prev]
+        );
+        handleSendMessage(convRes.conversation.id, replyText, undefined, storyReplyPayload);
+        return;
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Could not send story reply', { type: 'error' });
+    }
   };
 
   const handleCreateGroupConversation = async (title: string, memberIds: string[]) => {
@@ -2508,26 +2652,11 @@ function AppContent() {
         showToast(`Created "${title}"`, { type: 'success' });
         return;
       }
-    } catch {}
-    const members = creators.filter((c) => memberIds.includes(c.id));
-    const newGroup: SocialConversation = {
-      id: `group-${Date.now()}`,
-      type: 'group',
-      title,
-      participants: members.map((m) => ({
-        id: m.id,
-        name: m.name,
-        username: m.username,
-        avatar: m.avatar,
-        isOnline: m.isOnline,
-      })),
-      unreadCount: 0,
-      messages: [],
-    };
-    setConversations((prev) => [newGroup, ...prev]);
-    setActiveConversationId(newGroup.id);
-    openMessages(newGroup.id);
-    showToast(`Created "${title}"`, { type: 'success' });
+    } catch (err: any) {
+      showToast(err?.message || 'Could not create conversation', { type: 'error' });
+      return;
+    }
+    showToast('Could not create conversation', { type: 'error' });
   };
 
   const handleStartConversationWithUser = async (
@@ -2589,27 +2718,13 @@ function AppContent() {
           );
         }
       } catch (err: any) {
-        if (err?.message) {
-          showToast(err.message, { type: 'error' });
-          return;
-        }
+        showToast(err?.message || 'Could not start conversation', { type: 'error' });
+        return;
       }
 
       if (!conv) {
-        const fallbackConv: SocialConversation = {
-          id: `conv-${Date.now()}`,
-          type: 'direct',
-          participants: [
-            {
-              ...userData,
-              isOnline: resolvedTarget.isOnline || false,
-            },
-          ],
-          unreadCount: 0,
-          messages: [],
-        };
-        setConversations((prev) => [fallbackConv, ...prev]);
-        conv = fallbackConv;
+        showToast('Could not start conversation', { type: 'error' });
+        return;
       }
     }
 
@@ -2817,6 +2932,7 @@ function AppContent() {
               onOpenAuthorStory={handleOpenAuthorStory}
               onOpenCreateStory={() => setShowStoryCreatorModal(true)}
               onSendMessage={handleSendMessage}
+              onRetryMessage={handleRetryMessage}
               onReactMessage={handleReactMessage}
               onPinMessage={handlePinMessage}
               onDeleteMessage={handleDeleteMessage}

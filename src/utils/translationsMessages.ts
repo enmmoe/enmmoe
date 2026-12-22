@@ -346,6 +346,14 @@ export const MESSAGES_AUDIT_TRANSLATIONS: Record<string, Record<LanguageCode, st
     so: 'Waa la dirayaa...', sw: 'Inatuma...', th: 'กำลังส่ง...', ti: 'ኣብ ምልኣኽ...',
     tr: 'Gönderiliyor...', uk: 'Надсилання…', ur: 'بھیجا جا رہا ہے...', vi: 'Đang gửi...', zh: '发送中…',
   },
+  message_not_sent: {
+    en: 'Not sent', am: 'አልተላከም', ar: 'لم يتم الإرسال', bn: 'পাঠানো যায়নি', de: 'Nicht gesendet',
+    es: 'No enviado', fa: 'ارسال نشد', fil: 'Hindi naipadala', fr: 'Non envoyé', hi: 'नहीं भेजा गया',
+    id: 'Tidak terkirim', it: 'Non inviato', ja: '未送信', ko: '전송되지 않음', my: 'မပို့ရသေးပါ',
+    nl: 'Niet verzonden', om: 'Hin ergamne', pl: 'Nie wysłano', pt: 'Não enviado', ru: 'Не отправлено',
+    so: 'Lama dirin', sw: 'Haijatumwa', th: 'ส่งไม่สำเร็จ', ti: 'ኣይተላእኸን',
+    tr: 'Gönderilemedi', uk: 'Не надіслано', ur: 'بھیجا نہیں گیا', vi: 'Chưa gửi được', zh: '未发送',
+  },
   you_forwarded_message: {
     en: 'You forwarded a message', am: 'መልዕክት አስተላልፈዋል', ar: 'أعدت توجيه رسالة', bn: 'আপনি একটি বার্তা ফরওয়ার্ড করেছেন',
     de: 'Du hast eine Nachricht weitergeleitet', es: 'Reenviaste un mensaje', fa: 'یک پیام را فوروارد کردید', fil: 'Nag-forward ka ng mensahe',

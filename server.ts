@@ -4903,6 +4903,13 @@ app.get('/api/email/logs', requireAuth, (req, res) => {
 });
 
 async function start() {
+  // Always return JSON 404 for unmatched /api/* routes instead of falling through to SPA index.html
+  app.use('/api', (req, res) => {
+    res.status(404).json({
+      error: `API route not found: ${req.method} ${req.originalUrl}`,
+    });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const disableHmr =
       process.env.DISABLE_HMR === 'true' ||

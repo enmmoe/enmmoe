@@ -119,6 +119,7 @@ interface MessagesHubViewProps {
   onOpenAuthorStory?: (authorId: string, group?: StoryAuthorGroup) => void;
   onOpenCreateStory?: () => void;
   onSendMessage: (convId: string, text: string, replyTo?: any) => void;
+  onRetryMessage?: (convId: string, messageId: string) => void;
   onReactMessage: (convId: string, messageId: string, emoji: string) => void;
   onPinMessage?: (convId: string, messageId: string, pinned: boolean) => void;
   onDeleteMessage: (
@@ -379,6 +380,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
   onOpenAuthorStory,
   onOpenCreateStory,
   onSendMessage,
+  onRetryMessage,
   onReactMessage,
   onPinMessage,
   onDeleteMessage,
@@ -2177,12 +2179,20 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                               t('typing', 'Typing...')
                             ) : isLastMsgMine && conv.lastMessage ? (
                               <>
-                                <span className="text-[#8E8E93] font-normal">
-                                  {isSeen
+                                <span
+                                  className={
+                                    conv.lastMessage.status === 'failed'
+                                      ? 'text-[#FF3B30] font-normal'
+                                      : 'text-[#8E8E93] font-normal'
+                                  }
+                                >
+                                  {conv.lastMessage.status === 'failed'
+                                    ? t('message_not_sent', 'Not sent')
+                                    : isSeen
                                     ? t('seen', 'Seen')
                                     : conv.lastMessage.status === 'delivered'
                                     ? t('delivered', 'Delivered')
-                                    : (conv.lastMessage.status as string) === 'sending'
+                                    : conv.lastMessage.status === 'sending'
                                     ? t('sending', 'Sending...')
                                     : t('sent', 'Sent')}{' '}
                                   ·{' '}
@@ -3315,19 +3325,40 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                               </div>
                             )}
 
-                            {/* Minimal Neutral Grey Sending / Sent / Delivered / Seen Label on Latest Outgoing Message Only */}
-                            {isLastOutgoing && (
-                              <div className="flex items-center justify-end mt-1 px-1 text-[11px] text-[#8E8E93]">
-                                <span>
-                                  {!activeConversation.isRequest && msg.status === 'read' && readReceipts
-                                    ? t('seen', 'Seen')
-                                    : msg.status === 'delivered'
-                                    ? t('delivered', 'Delivered')
-                                    : (msg.status as string) === 'sending'
-                                    ? t('sending', 'Sending...')
-                                    : t('sent', 'Sent')}
-                                </span>
+                            {/* Minimal Failed Indicator + Retry Action or Neutral Grey Sending / Sent / Delivered / Seen Label */}
+                            {isMine && msg.status === 'failed' ? (
+                              <div className="flex items-center justify-end gap-1.5 mt-1 px-1 text-[11px] text-[#FF3B30]">
+                                <AlertCircle size={12} className="shrink-0" />
+                                <span>{t('message_not_sent', 'Not sent')}</span>
+                                {onRetryMessage && (
+                                  <button
+                                    type="button"
+                                    data-msg-bubble="true"
+                                    data-testid={`retry-message-${msg.id}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onRetryMessage(activeConversation.id, msg.id);
+                                    }}
+                                    className="font-semibold underline underline-offset-2 active:opacity-70 transition-opacity"
+                                  >
+                                    {t('retry', 'Retry')}
+                                  </button>
+                                )}
                               </div>
+                            ) : (
+                              isLastOutgoing && (
+                                <div className="flex items-center justify-end mt-1 px-1 text-[11px] text-[#8E8E93]">
+                                  <span>
+                                    {!activeConversation.isRequest && msg.status === 'read' && readReceipts
+                                      ? t('seen', 'Seen')
+                                      : msg.status === 'delivered'
+                                      ? t('delivered', 'Delivered')
+                                      : msg.status === 'sending'
+                                      ? t('sending', 'Sending...')
+                                      : t('sent', 'Sent')}
+                                  </span>
+                                </div>
+                              )
                             )}
                           </div>
                         </div>

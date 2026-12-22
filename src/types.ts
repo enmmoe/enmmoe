@@ -507,7 +507,8 @@ export interface SocialMessage {
   mediaUrl?: string;
   voiceDuration?: number; // seconds
   timestamp: number;
-  status: 'sent' | 'delivered' | 'read';
+  status: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+  sendError?: string;
   seenAt?: number;
   reactions?: Record<string, string>; // userId -> emoji
   translations?: Record<string, string>; // languageCode -> translatedText
