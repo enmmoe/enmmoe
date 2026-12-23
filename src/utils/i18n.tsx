@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { safeStorage } from './storage';
+import { apiFetch } from './socialSync';
 import {
   LanguageCode,
   SupportedLanguage,
@@ -1203,7 +1204,7 @@ export interface TranslationProviderStatus {
 
 export async function fetchTranslationProviderStatus(): Promise<TranslationProviderStatus | null> {
   try {
-    const res = await fetch('/api/i18n/status');
+    const res = await apiFetch('/api/i18n/status', { suppressSessionExpired: true });
     if (!res.ok) return null;
     const data = await res.json();
     if (data && typeof data.configured === 'boolean') {
@@ -1228,9 +1229,10 @@ export async function requestUiTranslationBatch(params: {
     if (params.authToken) {
       headers.Authorization = `Bearer ${params.authToken}`;
     }
-    const res = await fetch('/api/i18n/translate-batch', {
+    const res = await apiFetch('/api/i18n/translate-batch', {
       method: 'POST',
       headers,
+      suppressSessionExpired: true,
       body: JSON.stringify({
         targetLanguage: params.targetLanguage,
         sourceLanguage: 'en',

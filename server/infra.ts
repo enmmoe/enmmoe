@@ -11,12 +11,18 @@ const REDACTED_KEYS = new Set([
   'apiKey',
 ]);
 
+function redactUrlCredentials(value: string): string {
+  return value.replace(/(postgres(?:ql)?:\/\/)[^@\s]+@/gi, '$1[REDACTED]@');
+}
+
 function sanitizeMeta(meta?: Record<string, unknown>): Record<string, unknown> | undefined {
   if (!meta) return undefined;
   const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(meta)) {
     if (REDACTED_KEYS.has(k) || /secret|password|token|key/i.test(k)) {
       clean[k] = '[REDACTED]';
+    } else if (typeof v === 'string') {
+      clean[k] = redactUrlCredentials(v);
     } else if (v && typeof v === 'object' && !Array.isArray(v)) {
       clean[k] = sanitizeMeta(v as Record<string, unknown>);
     } else {
@@ -45,11 +51,13 @@ export function logEvent(
 }
 
 export function getProductionInfraStatus() {
+  const dbUrl = (process.env.DATABASE_URL || '').trim();
+  const dbConfigured = Boolean(dbUrl && !dbUrl.includes('MY_DATABASE_URL'));
   return {
     nodeEnv: process.env.NODE_ENV || 'development',
     database: {
-      mode: process.env.DATABASE_URL ? 'postgres_configured_pending_cutover' : 'local_json_fallback',
-      configured: Boolean(process.env.DATABASE_URL),
+      mode: dbConfigured ? 'postgres_configured_pending_cutover' : 'local_json_fallback',
+      configured: dbConfigured,
     },
     redis: {
       configured: Boolean(process.env.REDIS_URL),

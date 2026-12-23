@@ -53,7 +53,7 @@ import {
   formatReadingDuration,
   loadReadingStreakState,
 } from '../utils/streaks';
-import { ensureAuthSession, getAuthToken, socialApi } from '../utils/socialSync';
+import { ensureAuthSession, hasAuthenticatedSession, socialApi } from '../utils/socialSync';
 import { triggerHaptic } from '../utils/telegram';
 import {
   getLikedWebtoonItems,
@@ -269,10 +269,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     let cancelled = false;
     (async () => {
-      if (!getAuthToken()) {
+      if (!hasAuthenticatedSession()) {
         await ensureAuthSession(currentUser.id);
       }
-      if (cancelled || !getAuthToken()) return;
+      if (cancelled || !hasAuthenticatedSession()) return;
       try {
         await socialApi.recordProfileView(displayUser.id);
       } catch {
@@ -626,7 +626,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const scopedSavedStories = isOtherUser ? [] : savedStories;
   const totalSavedCount = scopedSavedStories.length + savedPostsList.length;
 
-  const localReadingStreak = !isOtherUser ? loadReadingStreakState() : null;
+  const localReadingStreak = !isOtherUser ? loadReadingStreakState(currentUser.id) : null;
   const readingSeconds = isOtherUser
     ? displayUser.totalReadingSeconds ?? 0
     : Math.max(

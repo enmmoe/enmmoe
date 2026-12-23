@@ -3,7 +3,7 @@ import {
   getAssetFromCache,
   saveAssetToCache,
 } from './assetCache';
-import { getAuthHeaders } from '../utils/socialSync';
+import { apiFetch } from '../utils/socialSync';
 import {
   AssetRecord,
   ArtworkGenerationState,
@@ -22,7 +22,7 @@ export interface GeminiImageStatus {
 
 export async function checkGeminiImageStatus(): Promise<GeminiImageStatus> {
   try {
-    const res = await fetch('/api/game/image-status');
+    const res = await apiFetch('/api/game/image-status', { suppressSessionExpired: true });
     if (!res.ok) {
       return {
         available: false,
@@ -118,9 +118,9 @@ export async function requestArtworkGeneration(params: {
   }
 
   try {
-    const res = await fetch('/api/game/generate-image', {
+    const res = await apiFetch('/api/game/generate-image', {
       method: 'POST',
-      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         assetId,
         prompt,

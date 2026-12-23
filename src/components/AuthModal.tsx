@@ -18,7 +18,12 @@ import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
 import { Avatar, BottomSheet, Button, TextField, useToast } from './ui';
 import { EnmmoeLogo } from './EnmmoeLogo';
 import { useLanguage } from '../utils/i18n';
-import { authApi } from '../utils/socialSync';
+import {
+  TelegramOnboardingProfile,
+  apiFetch,
+  authApi,
+} from '../utils/socialSync';
+import { getTelegramInitData } from '../utils/telegram';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -26,6 +31,9 @@ interface AuthModalProps {
   onSuccess: (user: User) => void;
   initialMode?: 'signup' | 'login';
   sessionExpiredMessage?: string;
+  dismissible?: boolean;
+  telegramOnboarding?: TelegramOnboardingProfile | null;
+  onClearTelegramOnboarding?: () => void;
 }
 
 const COUNTRY_CODES = [
@@ -60,6 +68,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
   initialMode = 'signup',
   sessionExpiredMessage,
+  dismissible = true,
+  telegramOnboarding = null,
+  onClearTelegramOnboarding,
 }) => {
   const { showToast } = useToast();
   const { t } = useLanguage();
@@ -72,6 +83,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [phoneNumber, setPhoneNumber] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
   const [isCodeSent, setIsCodeSent] = useState(false);
+  const [emailVerificationToken, setEmailVerificationToken] = useState<string | null>(null);
+  const [verifiedEmailAddress, setVerifiedEmailAddress] = useState<string | null>(null);
   const [resendTimer, setResendTimer] = useState(0);
 
   const [password, setPassword] = useState('');
@@ -85,6 +98,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
+  const [bio] = useState('Creator & story reader.');
   const [gender, setGender] = useState<Gender>('Girl');
   const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_PRESETS[0] || '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -92,6 +106,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [activeTelegramProfile, setActiveTelegramProfile] =
+    useState<TelegramOnboardingProfile | null>(telegramOnboarding);
 
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
@@ -101,8 +117,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isOpen) {
       setErrorMsg(null);
       setShowForgotPassword(false);
+      setAuthMode(initialMode);
     }
-  }, [isOpen]);
+  }, [isOpen, initialMode]);
+
+  useEffect(() => {
+    setActiveTelegramProfile(telegramOnboarding);
+    if (telegramOnboarding) {
+      setFullName((prev) => prev || telegramOnboarding.suggestedName || '');
+      setUsername((prev) => prev || telegramOnboarding.suggestedUsername || '');
+      setErrorMsg(null);
+    }
+  }, [telegramOnboarding]);
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -136,10 +162,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
       setIsSendingCode(true);
       try {
-        const res = await fetch('/api/email/send-verification', {
+        const res = await apiFetch('/api/email/send-verification', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: email.trim().toLowerCase(), userName: fullName || undefined }),
+          suppressSessionExpired: true,
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -170,6 +197,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleStep1Next = async () => {
     if (isSendingCode || isVerifyingCode) return;
     setErrorMsg(null);
+    if (signupMethod !== 'email') {
+      setErrorMsg('SMS verification requires an external SMS provider. Please sign up with email.');
+      return;
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+    // If already server-verified for this exact email, allow advancing without re-consuming the code.
+    if (emailVerificationToken && verifiedEmailAddress === normalizedEmail) {
+      setStep(2);
+      return;
+    }
     if (!isCodeSent) {
       await handleSendCode();
       return;
@@ -178,30 +219,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setErrorMsg('Please enter the 6-digit verification code.');
       return;
     }
-    if (signupMethod === 'email') {
-      setIsVerifyingCode(true);
-      try {
-        const res = await fetch('/api/email/verify-code', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: email.trim().toLowerCase(),
-            code: verificationCode.trim(),
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setErrorMsg(data?.error || 'Invalid or expired verification code.');
-          return;
-        }
-      } catch {
-        setErrorMsg('Could not verify code. Please try again.');
+    setIsVerifyingCode(true);
+    try {
+      const res = await apiFetch('/api/email/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          code: verificationCode.trim(),
+        }),
+        suppressSessionExpired: true,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data?.error || 'Invalid or expired verification code.');
         return;
-      } finally {
-        setIsVerifyingCode(false);
       }
+      if (!data?.isVerified || typeof data?.emailVerificationToken !== 'string' || !data.emailVerificationToken) {
+        setErrorMsg('Could not confirm email verification with the server. Please request a new code.');
+        return;
+      }
+      setEmailVerificationToken(data.emailVerificationToken);
+      setVerifiedEmailAddress(normalizedEmail);
+      setStep(2);
+    } catch {
+      setErrorMsg('Network error verifying code. Please check your connection and try again.');
+    } finally {
+      setIsVerifyingCode(false);
     }
-    setStep(2);
   };
 
   const handleStep2Next = () => {
@@ -225,17 +270,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setErrorMsg('Please enter your display name.');
       return;
     }
+    const cleanEmail = email.trim().toLowerCase();
+    if (
+      signupMethod !== 'email' ||
+      !emailVerificationToken ||
+      !verifiedEmailAddress ||
+      verifiedEmailAddress !== cleanEmail
+    ) {
+      setErrorMsg('Please verify your email address before creating an account.');
+      setStep(1);
+      return;
+    }
     const cleanUsername =
       username.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '') ||
-      fullName.toLowerCase().replace(/\s+/g, '_');
+      fullName.trim().toLowerCase().replace(/[^a-z0-9_.]+/g, '_').replace(/^_+|_+$/g, '');
+    if (cleanUsername.length < 2 || cleanUsername.length > 32) {
+      setErrorMsg('Username must be between 2 and 32 characters.');
+      return;
+    }
 
     setIsSubmitting(true);
     try {
       const authRes = await authApi.register({
         name: fullName.trim(),
         username: cleanUsername,
-        email: signupMethod === 'email' ? email.trim().toLowerCase() : undefined,
+        email: cleanEmail,
+        emailVerificationToken,
         password,
+        avatar: selectedAvatar,
+        bio,
       });
 
       const newUser: User = {
@@ -243,21 +306,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: authRes.user.name,
         surname: '',
         username: authRes.user.username,
-        email: authRes.user.email || (signupMethod === 'email' ? email.trim().toLowerCase() : undefined),
-        isEmailVerified: false,
+        email: authRes.user.email || cleanEmail,
+        isEmailVerified: Boolean(authRes.user.isEmailVerified),
         age: calculatedAge,
         gender,
-        avatar: selectedAvatar,
-        bio: 'Creator & story reader.',
-        location: 'San Francisco, CA',
+        avatar: authRes.user.avatar ?? selectedAvatar,
+        bio: authRes.user.bio ?? bio,
+        location: '',
         joinDate: 'Just now',
-        isVerified: false,
-        isPremium: false,
+        isVerified: Boolean(authRes.user.isVerified),
+        isPremium: Boolean(authRes.user.isPremium),
         followersCount: 0,
         followingCount: 0,
         postsCount: 0,
         likesCount: 0,
         followingIds: [],
+        blockedUserIds: [],
+        mutedUserIds: [],
+        closeFriendIds: [],
+        hiddenStoryUserIds: [],
+        mutedStoryAuthorIds: [],
         savedPostIds: [],
         hearts: 250,
         moneyPoints: 500,
@@ -280,11 +348,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         theme: 'light',
       };
 
+      setEmailVerificationToken(null);
+      setVerifiedEmailAddress(null);
       showToast(`Welcome, ${newUser.name}`, { type: 'success' });
       onSuccess(newUser);
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not create account. Please try again.');
+      if (err?.status === 403) {
+        setEmailVerificationToken(null);
+        setVerifiedEmailAddress(null);
+        setIsCodeSent(false);
+        setVerificationCode('');
+        setStep(1);
+      }
+      setErrorMsg(
+        err?.message || 'Could not create account. Please check your connection and try again.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -311,19 +390,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: authRes.user.name,
         username: authRes.user.username,
         email: authRes.user.email,
-        avatar: authRes.user.avatar || AVATAR_PRESETS[0] || '',
+        isEmailVerified: Boolean(authRes.user.isEmailVerified),
+        avatar: authRes.user.avatar || '',
         gender: 'Girl',
         age: 22,
-        bio: 'Story reader and creator.',
-        location: 'Los Angeles, CA',
-        joinDate: '2024',
+        bio: authRes.user.bio || '',
+        location: '',
+        joinDate: 'Member',
         isVerified: Boolean(authRes.user.isVerified),
-        isPremium: false,
+        isPremium: Boolean(authRes.user.isPremium),
         followersCount: 0,
         followingCount: 0,
         postsCount: 0,
         likesCount: 0,
         followingIds: [],
+        blockedUserIds: [],
+        mutedUserIds: [],
+        closeFriendIds: [],
+        hiddenStoryUserIds: [],
+        mutedStoryAuthorIds: [],
         savedPostIds: [],
         hearts: 0,
         moneyPoints: 0,
@@ -356,6 +441,142 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const telegramInitData = getTelegramInitData();
+
+  const buildAuthenticatedUser = (
+    srvUser: {
+      id: string;
+      name: string;
+      username: string;
+      email?: string;
+      avatar?: string;
+      bio?: string;
+      isVerified?: boolean;
+      isPremium?: boolean;
+      isEmailVerified?: boolean;
+    },
+    ageValue: number
+  ): User => ({
+    id: srvUser.id,
+    name: srvUser.name,
+    surname: '',
+    username: srvUser.username,
+    email: srvUser.email,
+    isEmailVerified: Boolean(srvUser.isEmailVerified),
+    avatar: srvUser.avatar || '',
+    gender,
+    age: ageValue,
+    bio: srvUser.bio || '',
+    location: '',
+    joinDate: 'Member',
+    isVerified: Boolean(srvUser.isVerified),
+    isPremium: Boolean(srvUser.isPremium),
+    followersCount: 0,
+    followingCount: 0,
+    postsCount: 0,
+    likesCount: 0,
+    followingIds: [],
+    blockedUserIds: [],
+    mutedUserIds: [],
+    closeFriendIds: [],
+    hiddenStoryUserIds: [],
+    mutedStoryAuthorIds: [],
+    savedPostIds: [],
+    hearts: 0,
+    moneyPoints: 0,
+    walletBalance: 0,
+    level: 1,
+    xp: 0,
+    maxXp: 500,
+    kissPoints: 0,
+    emotionPoints: 0,
+    admire: 0,
+    league: 'Bronze',
+    rank: 1,
+    referralCode: '',
+    referralCount: 0,
+    lastClaimTimestamp: Date.now(),
+    isChannelJoined: true,
+    inventory: [],
+    relationships: [],
+    guests: [],
+    theme: 'light',
+  });
+
+  const handleTelegramContinue = async () => {
+    if (isSubmitting) return;
+    setErrorMsg(null);
+    const rawInitData = getTelegramInitData();
+    if (!rawInitData) {
+      setErrorMsg('Open this app inside Telegram to sign in with Telegram.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const res = await authApi.telegram({ initData: rawInitData });
+      if (res.success === true) {
+        if (res.user?.id) {
+          showToast(`Welcome, ${res.user.name}`, { type: 'success' });
+          onSuccess(buildAuthenticatedUser(res.user, 22));
+          onClose();
+        }
+        return;
+      } else if (res.requiresRegistration) {
+        setActiveTelegramProfile(res.telegramProfile);
+        setFullName(res.telegramProfile.suggestedName || '');
+        setUsername(res.telegramProfile.suggestedUsername || '');
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not verify Telegram session. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCompleteTelegramSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setErrorMsg(null);
+    const rawInitData = getTelegramInitData();
+    if (!rawInitData) {
+      setErrorMsg('Telegram authentication data is unavailable. Please reopen inside Telegram.');
+      return;
+    }
+    if (!ageValid) {
+      setErrorMsg('You must be at least 18 years old to create an account.');
+      return;
+    }
+    if (!fullName.trim()) {
+      setErrorMsg('Please enter your display name.');
+      return;
+    }
+    const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
+    if (cleanUsername && cleanUsername.length < 2) {
+      setErrorMsg('Username must be at least 2 characters.');
+      return;
+    }
+    const formattedBirthDate = `${birthYear}-${birthMonth}-${birthDay}`;
+
+    setIsSubmitting(true);
+    try {
+      const res = await authApi.telegram({
+        initData: rawInitData,
+        birthDate: formattedBirthDate,
+        name: fullName.trim(),
+        username: cleanUsername || undefined,
+      });
+      if (res.success && res.user?.id) {
+        showToast(`Welcome, ${res.user.name}`, { type: 'success' });
+        onSuccess(buildAuthenticatedUser(res.user, calculatedAge));
+        onClose();
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not complete Telegram registration.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const pwStrength = getPasswordStrength(password);
   const meetsMinLength = password.length >= 8;
 
@@ -363,14 +584,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title={authMode === 'signup' ? 'Create Account' : 'Sign In'}
+      dismissible={dismissible}
+      showCloseButton={dismissible}
+      title={
+        activeTelegramProfile
+          ? 'Finish Telegram Setup'
+          : authMode === 'signup'
+          ? 'Create Account'
+          : 'Sign In'
+      }
     >
       <div className="px-4 py-3 pb-6 space-y-4">
         {/* Welcome Header */}
         <div className="text-center pt-1 pb-1 flex flex-col items-center">
           <EnmmoeLogo height={32} ariaLabel="enmmoe" />
           <p className="text-[14px] text-[#8E8E93] mt-2">
-            {authMode === 'signup'
+            {activeTelegramProfile
+              ? 'Verify your age and profile details to continue with Telegram.'
+              : authMode === 'signup'
               ? 'Read stories, follow creators, and stay connected.'
               : 'Welcome back. Sign in to continue reading.'}
           </p>
@@ -387,39 +618,54 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {/* Segmented Mode Switcher */}
-        <div className="grid grid-cols-2 p-1 rounded-[12px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-          <button
+        {/* Segmented Mode Switcher (hidden while completing Telegram registration) */}
+        {!activeTelegramProfile && (
+          <div className="grid grid-cols-2 p-1 rounded-[12px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('signup');
+                setShowForgotPassword(false);
+                setErrorMsg(null);
+              }}
+              className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
+                authMode === 'signup'
+                  ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
+                  : 'text-[#8E8E93]'
+              }`}
+            >
+              Create Account
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setShowForgotPassword(false);
+                setErrorMsg(null);
+              }}
+              className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
+                authMode === 'login'
+                  ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
+                  : 'text-[#8E8E93]'
+              }`}
+            >
+              Sign In
+            </button>
+          </div>
+        )}
+
+        {!activeTelegramProfile && telegramInitData && (
+          <Button
             type="button"
-            onClick={() => {
-              setAuthMode('signup');
-              setShowForgotPassword(false);
-              setErrorMsg(null);
-            }}
-            className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
-              authMode === 'signup'
-                ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                : 'text-[#8E8E93]'
-            }`}
+            variant="secondary"
+            size="md"
+            fullWidth
+            loading={isSubmitting}
+            onClick={handleTelegramContinue}
           >
-            Create Account
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode('login');
-              setShowForgotPassword(false);
-              setErrorMsg(null);
-            }}
-            className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
-              authMode === 'login'
-                ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                : 'text-[#8E8E93]'
-            }`}
-          >
-            Sign In
-          </button>
-        </div>
+            Continue with Telegram
+          </Button>
+        )}
 
         {errorMsg && (
           <div
@@ -431,7 +677,128 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {authMode === 'signup' ? (
+        {activeTelegramProfile ? (
+          <form onSubmit={handleCompleteTelegramSignup} className="space-y-4">
+            <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
+              <Avatar
+                src={activeTelegramProfile.avatar || ''}
+                name={activeTelegramProfile.suggestedName}
+                size="md"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-semibold text-black dark:text-white truncate">
+                  {activeTelegramProfile.suggestedName}
+                </p>
+                <p className="text-[12px] text-[#0A84FF] font-medium">
+                  Telegram account verified
+                </p>
+              </div>
+            </div>
+
+            <TextField
+              label="Display name"
+              value={fullName}
+              autoComplete="name"
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder={t('example_name_placeholder', 'Full name')}
+            />
+
+            <TextField
+              label="Username"
+              value={username}
+              autoComplete="username"
+              onChange={(e) =>
+                setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
+              }
+              placeholder={t('username_placeholder', 'username')}
+            />
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5 text-[13px]">
+                <span className="font-medium text-[#8E8E93]">
+                  {t('date_of_birth_18', 'Date of birth (18+)')}
+                </span>
+                <span
+                  className={
+                    ageValid
+                      ? 'text-[#0A84FF] font-medium tabular-nums'
+                      : 'text-black dark:text-white font-semibold tabular-nums'
+                  }
+                >
+                  Age: {calculatedAge}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  aria-label={t('birth_month', 'Birth month')}
+                  value={birthMonth}
+                  onChange={(e) => setBirthMonth(e.target.value)}
+                  className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
+                >
+                  {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(
+                    (m) => (
+                      <option key={m} value={m}>
+                        Month {m}
+                      </option>
+                    )
+                  )}
+                </select>
+                <select
+                  aria-label={t('birth_day', 'Birth day')}
+                  value={birthDay}
+                  onChange={(e) => setBirthDay(e.target.value)}
+                  className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
+                >
+                  {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(
+                    (d) => (
+                      <option key={d} value={d}>
+                        Day {d}
+                      </option>
+                    )
+                  )}
+                </select>
+                <select
+                  aria-label={t('birth_year', 'Birth year')}
+                  value={birthYear}
+                  onChange={(e) => setBirthYear(e.target.value)}
+                  className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
+                >
+                  {Array.from({ length: 70 }, (_, i) => String(2008 - i)).map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setActiveTelegramProfile(null);
+                  setErrorMsg(null);
+                  onClearTelegramOnboarding?.();
+                }}
+              >
+                Use Email
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                disabled={!ageValid}
+                loading={isSubmitting}
+                className="flex-1"
+              >
+                Continue with Telegram
+              </Button>
+            </div>
+          </form>
+        ) : authMode === 'signup' ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <span className="text-[13px] font-semibold text-[#0A84FF]">
@@ -491,7 +858,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <TextField
                       label="Email address"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        const nextEmail = e.target.value;
+                        setEmail(nextEmail);
+                        if (nextEmail.trim().toLowerCase() !== verifiedEmailAddress) {
+                          setEmailVerificationToken(null);
+                          setVerifiedEmailAddress(null);
+                        }
+                        if (isCodeSent) {
+                          setIsCodeSent(false);
+                          setVerificationCode('');
+                        }
+                      }}
                       placeholder={t('email_placeholder_example', 'name@example.com')}
                       type="email"
                       autoComplete="email"
@@ -587,10 +965,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   size="md"
                   fullWidth
                   loading={isSendingCode || isVerifyingCode}
+                  disabled={isSendingCode || isVerifyingCode}
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                   onClick={handleStep1Next}
                 >
-                  {isCodeSent ? 'Verify & Continue' : 'Send Code & Continue'}
+                  {emailVerificationToken && verifiedEmailAddress === email.trim().toLowerCase()
+                    ? 'Continue'
+                    : isCodeSent
+                    ? 'Verify & Continue'
+                    : 'Send Code & Continue'}
                 </Button>
               </div>
             )}

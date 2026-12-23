@@ -36,10 +36,10 @@ import {
   saveQuietPrefs,
 } from '../utils/streaks';
 import {
+  apiFetch,
   authApi,
   ensureAuthSession,
-  getAuthHeaders,
-  getAuthToken,
+  hasAuthenticatedSession,
   socialApi,
 } from '../utils/socialSync';
 import { EmojiText } from './AppleEmoji';
@@ -65,6 +65,7 @@ interface SettingsViewProps {
   onToggleSavePost?: (postId: string) => void;
   onDeleteAccount?: () => void;
   onOpenAuthModal?: () => void;
+  onLogout?: () => void;
   onOpenEditProfile?: () => void;
 }
 
@@ -78,6 +79,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleSavePost,
   onDeleteAccount,
   onOpenAuthModal,
+  onLogout,
 }) => {
   const { language, t, isRtl } = useLanguage();
 
@@ -206,9 +208,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!e) return;
     try {
       await ensureAuthSession(currentUser.id);
-      const res = await fetch(`/api/email/logs?email=${encodeURIComponent(e)}`, {
-        headers: getAuthHeaders(),
-      });
+      const res = await apiFetch(`/api/email/logs?email=${encodeURIComponent(e)}`);
       const data = await res.json();
       if (res.ok && data.success && Array.isArray(data.logs)) {
         setEmailLogs(data.logs);
@@ -231,7 +231,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Hydrate the authenticated user's own email from /api/auth/me if missing in client state
   useEffect(() => {
-    if (activeSubScreen !== 'account' || currentUser.email || !getAuthToken()) return;
+    if (activeSubScreen !== 'account' || currentUser.email || !hasAuthenticatedSession()) return;
     let cancelled = false;
     authApi
       .me()
@@ -263,9 +263,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setIsSendingCode(true);
     try {
       await ensureAuthSession(currentUser.id);
-      const res = await fetch('/api/email/send-verification', {
+      const res = await apiFetch('/api/email/send-verification', {
         method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: toVerify,
           userId: currentUser.id,
@@ -300,7 +300,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setEmailStatus(null);
     setIsVerifyingCode(true);
     try {
-      const res = await fetch('/api/email/verify-code', {
+      const res = await apiFetch('/api/email/verify-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -340,9 +340,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setIsSendingMessage(true);
     try {
       await ensureAuthSession(currentUser.id);
-      const res = await fetch('/api/email/send-message', {
+      const res = await apiFetch('/api/email/send-message', {
         method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: targetEmail,
           subject: messageSubject.trim(),
@@ -612,15 +612,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {onOpenAuthModal && (
                 <button
-                  id="settings-item-logout"
+                  id="settings-item-switch-account"
                   type="button"
                   onClick={onOpenAuthModal}
                   className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={LogOut} bg="#0A84FF" />
+                    <IosSettingIcon icon={UserCircle2} bg="#0A84FF" />
                     <span className="text-[17px] text-[#0A84FF] font-medium truncate">
                       {t('logout_switch', 'Switch Account')}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                </button>
+              )}
+
+              {onLogout && (
+                <button
+                  id="settings-item-logout"
+                  type="button"
+                  onClick={onLogout}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={LogOut} bg="#FF9500" />
+                    <span className="text-[17px] text-[#FF9500] font-medium truncate">
+                      {t('log_out', 'Log Out')}
                     </span>
                   </div>
                   <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />

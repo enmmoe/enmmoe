@@ -16,6 +16,7 @@ import {
 
 export interface BootstrapResponse {
   success: boolean;
+  user?: AuthUserSummary;
   privacy?: Partial<User>;
   readingStreak?: ReadingStreakState;
   onlineUserIds: string[];
@@ -42,28 +43,29 @@ export interface ProfileViewsResponse {
   visitors: ProfileVisitorItem[];
 }
 
-// Session token stored strictly in JS memory (never localStorage/sessionStorage).
-let inMemoryAuthToken: string | null = null;
+export const IS_PRODUCTION_BUILD =
+  typeof import.meta !== 'undefined' && Boolean(import.meta.env?.PROD);
+
+export const SESSION_EXPIRED_EVENT = 'enmmoe:session-expired';
+
+// Active authenticated user ID kept strictly in JS memory (session token stays in HttpOnly cookie).
+let authenticatedUserId: string | null = null;
 let pendingDevSessionPromise: Promise<string | null> | null = null;
 
-export function setAuthToken(token: string | null): void {
-  inMemoryAuthToken = token && token.trim() ? token.trim() : null;
+export function setAuthenticatedUserId(userId: string | null): void {
+  authenticatedUserId = userId && userId.trim() ? userId.trim() : null;
 }
 
-export function getAuthToken(): string | null {
-  return inMemoryAuthToken;
+export function getAuthenticatedUserId(): string | null {
+  return authenticatedUserId;
 }
 
-export function clearAuthToken(): void {
-  inMemoryAuthToken = null;
+export function hasAuthenticatedSession(): boolean {
+  return Boolean(authenticatedUserId);
 }
 
-export function getAuthHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = { ...(extra || {}) };
-  if (inMemoryAuthToken && !headers.Authorization) {
-    headers.Authorization = `Bearer ${inMemoryAuthToken}`;
-  }
-  return headers;
+export function clearAuthSession(): void {
+  authenticatedUserId = null;
 }
 
 export interface AuthUserSummary {
@@ -72,17 +74,42 @@ export interface AuthUserSummary {
   username: string;
   email?: string;
   avatar?: string;
+  bio?: string;
   isVerified?: boolean;
+  isPremium?: boolean;
+  isEmailVerified?: boolean;
   role: 'user' | 'admin';
 }
 
 export interface AuthSessionResponse {
   success: boolean;
-  token: string;
   user: AuthUserSummary;
   expiresAt: number;
   previewOnly?: boolean;
 }
+
+export interface TelegramOnboardingProfile {
+  firstName: string;
+  lastName?: string;
+  suggestedName: string;
+  suggestedUsername?: string;
+  avatar?: string;
+  languageCode?: string;
+}
+
+export type TelegramAuthResponse =
+  | {
+      success: true;
+      user: AuthUserSummary;
+      expiresAt: number;
+      isNewAccount?: boolean;
+    }
+  | {
+      success: false;
+      requiresRegistration: true;
+      requiresAgeVerification: true;
+      telegramProfile: TelegramOnboardingProfile;
+    };
 
 const RAW_API_BASE_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
@@ -95,19 +122,18 @@ export function resolveApiUrl(path: string): string {
   return RAW_API_BASE_URL ? `${RAW_API_BASE_URL}${normalizedPath}` : normalizedPath;
 }
 
-export function getWebSocketUrl(token?: string | null): string {
-  const qs = token ? `?token=${encodeURIComponent(token)}` : '';
+export function getWebSocketUrl(): string {
   if (RAW_API_BASE_URL) {
     try {
       const parsed = new URL(RAW_API_BASE_URL);
       const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
-      return `${wsProto}//${parsed.host}${qs}`;
+      return `${wsProto}//${parsed.host}`;
     } catch {
       // Fall back to same-origin below
     }
   }
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}${qs}`;
+  return `${protocol}//${window.location.host}`;
 }
 
 export class ApiError extends Error {
@@ -119,21 +145,50 @@ export class ApiError extends Error {
   }
 }
 
+export async function apiFetch(
+  path: string,
+  options: RequestInit & { suppressSessionExpired?: boolean } = {}
+): Promise<Response> {
+  const { suppressSessionExpired, headers: rawHeaders, ...rest } = options;
+  const headers = new Headers(rawHeaders || {});
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'enmmoe');
+  }
+  const res = await fetch(resolveApiUrl(path), {
+    ...rest,
+    headers,
+    credentials: 'include',
+  });
+  if (
+    res.status === 401 &&
+    !suppressSessionExpired &&
+    authenticatedUserId &&
+    typeof window !== 'undefined'
+  ) {
+    authenticatedUserId = null;
+    window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+  }
+  return res;
+}
+
 export async function ensureAuthSession(userId: string): Promise<string | null> {
-  if (inMemoryAuthToken) return inMemoryAuthToken;
+  if (!userId) return null;
+  if (authenticatedUserId === userId) return authenticatedUserId;
+  if (IS_PRODUCTION_BUILD) return null;
   if (pendingDevSessionPromise) return pendingDevSessionPromise;
   pendingDevSessionPromise = (async () => {
     try {
-      const res = await fetch(resolveApiUrl('/api/auth/dev-session'), {
+      const res = await apiFetch('/api/auth/dev-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId }),
+        suppressSessionExpired: true,
       });
       if (!res.ok) return null;
       const data = await res.json().catch(() => null);
-      if (data?.token && typeof data.token === 'string') {
-        inMemoryAuthToken = data.token;
-        return inMemoryAuthToken;
+      if (data?.user?.id && typeof data.user.id === 'string') {
+        authenticatedUserId = data.user.id;
+        return authenticatedUserId;
       }
       return null;
     } catch {
@@ -145,15 +200,15 @@ export async function ensureAuthSession(userId: string): Promise<string | null> 
   return pendingDevSessionPromise;
 }
 
-async function apiJson<T>(url: string, options?: RequestInit): Promise<T> {
+async function apiJson<T>(
+  url: string,
+  options?: RequestInit & { suppressSessionExpired?: boolean }
+): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((options?.headers as Record<string, string>) || {}),
   };
-  if (inMemoryAuthToken && !headers.Authorization) {
-    headers.Authorization = `Bearer ${inMemoryAuthToken}`;
-  }
-  const res = await fetch(resolveApiUrl(url), {
+  const res = await apiFetch(url, {
     ...options,
     headers,
   });
@@ -165,12 +220,21 @@ async function apiJson<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const authApi = {
-  register: async (payload: { name: string; username: string; email?: string; password: string }) => {
+  register: async (payload: {
+    name: string;
+    username: string;
+    email: string;
+    emailVerificationToken: string;
+    password: string;
+    avatar?: string;
+    bio?: string;
+  }) => {
     const res = await apiJson<AuthSessionResponse>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
+      suppressSessionExpired: true,
     });
-    if (res.token) setAuthToken(res.token);
+    if (res.user?.id) setAuthenticatedUserId(res.user.id);
     return res;
   },
 
@@ -178,8 +242,9 @@ export const authApi = {
     const res = await apiJson<AuthSessionResponse>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
+      suppressSessionExpired: true,
     });
-    if (res.token) setAuthToken(res.token);
+    if (res.user?.id) setAuthenticatedUserId(res.user.id);
     return res;
   },
 
@@ -187,20 +252,59 @@ export const authApi = {
     const res = await apiJson<AuthSessionResponse>('/api/auth/claim', {
       method: 'POST',
       body: JSON.stringify(payload),
+      suppressSessionExpired: true,
     });
-    if (res.token) setAuthToken(res.token);
+    if (res.user?.id) setAuthenticatedUserId(res.user.id);
     return res;
   },
 
   logout: async () => {
     try {
-      await apiJson<{ success: boolean }>('/api/auth/logout', { method: 'POST' });
+      await apiJson<{ success: boolean }>('/api/auth/logout', {
+        method: 'POST',
+        suppressSessionExpired: true,
+      });
     } finally {
-      clearAuthToken();
+      clearAuthSession();
     }
   },
 
-  me: () => apiJson<{ success: boolean; user: AuthUserSummary }>('/api/auth/me'),
+  me: async () => {
+    try {
+      const res = await apiJson<{ success: boolean; user: AuthUserSummary; expiresAt?: number }>(
+        '/api/auth/me',
+        { suppressSessionExpired: true }
+      );
+      if (res.success && res.user?.id) {
+        setAuthenticatedUserId(res.user.id);
+      } else {
+        clearAuthSession();
+      }
+      return res;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearAuthSession();
+      }
+      throw err;
+    }
+  },
+
+  telegram: async (payload: {
+    initData: string;
+    birthDate?: string;
+    name?: string;
+    username?: string;
+  }): Promise<TelegramAuthResponse> => {
+    const res = await apiJson<TelegramAuthResponse>('/api/auth/telegram', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      suppressSessionExpired: true,
+    });
+    if (res.success && res.user?.id) {
+      setAuthenticatedUserId(res.user.id);
+    }
+    return res;
+  },
 };
 
 export const socialApi = {
@@ -209,7 +313,13 @@ export const socialApi = {
 
   updatePrivacy: (
     userId: string,
-    updates: Partial<User> & { name?: string; username?: string; avatar?: string; isVerified?: boolean }
+    updates: Partial<User> & {
+      name?: string;
+      username?: string;
+      avatar?: string;
+      bio?: string;
+      isVerified?: boolean;
+    }
   ) =>
     apiJson<{ success: boolean; privacy: Partial<User> }>('/api/users/privacy', {
       method: 'POST',

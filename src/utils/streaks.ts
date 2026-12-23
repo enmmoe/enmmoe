@@ -12,6 +12,18 @@ const READING_STREAK_KEY = 'enmmoe_reading_streak_v1';
 const READING_STREAK_ARCHIVE_KEY = 'enmmoe_reading_streak_migrated_v1';
 const QUIET_PREFS_KEY = 'enmmoe_quiet_and_sensory_prefs_v1';
 
+let activeReadingStreakUserId = 'user-me';
+
+export function getReadingStreakStorageKey(userId: string = activeReadingStreakUserId): string {
+  const clean = typeof userId === 'string' && userId.trim() ? userId.trim() : 'user-me';
+  return clean === 'user-me' ? READING_STREAK_KEY : `${READING_STREAK_KEY}:${clean}`;
+}
+
+export function setActiveReadingStreakUserId(userId?: string | null): void {
+  activeReadingStreakUserId =
+    typeof userId === 'string' && userId.trim() ? userId.trim() : 'user-me';
+}
+
 export type TextSizeOption = 'small' | 'default' | 'large' | 'xlarge';
 
 export const TEXT_SIZE_OPTIONS: Array<{ id: TextSizeOption; label: string; scale: number }> = [
@@ -184,8 +196,11 @@ export function isWithinQuietHours(
   return curMin >= startMin || curMin < endMin;
 }
 
-export function loadReadingStreakState(): ReadingStreakState {
-  const raw = safeStorage.getJSON<Partial<ReadingStreakState>>(READING_STREAK_KEY, {});
+export function loadReadingStreakState(userId?: string): ReadingStreakState {
+  const raw = safeStorage.getJSON<Partial<ReadingStreakState>>(
+    getReadingStreakStorageKey(userId),
+    {}
+  );
   return {
     currentStreak: Number(raw.currentStreak || 0),
     longestStreak: Number(raw.longestStreak || 0),
@@ -252,8 +267,11 @@ export function canRestoreReadingStreak(
 /**
  * Applies a forgiving 1-day grace restore locally and broadcasts updated reading streak.
  */
-export function applyLocalGraceRestore(todayKey: string = getLocalDateKey()): ReadingStreakState | null {
-  const current = loadReadingStreakState();
+export function applyLocalGraceRestore(
+  todayKey: string = getLocalDateKey(),
+  userId?: string
+): ReadingStreakState | null {
+  const current = loadReadingStreakState(userId);
   if (!canRestoreReadingStreak(current, todayKey)) return null;
   const next: ReadingStreakState = {
     ...current,
@@ -262,11 +280,14 @@ export function applyLocalGraceRestore(todayKey: string = getLocalDateKey()): Re
     lastGraceRestoreDate: todayKey,
     updatedAt: Date.now(),
   };
-  return saveReadingStreakState(next);
+  return saveReadingStreakState(next, userId);
 }
 
-export function saveReadingStreakState(state: ReadingStreakState): ReadingStreakState {
-  safeStorage.setJSON(READING_STREAK_KEY, state);
+export function saveReadingStreakState(
+  state: ReadingStreakState,
+  userId?: string
+): ReadingStreakState {
+  safeStorage.setJSON(getReadingStreakStorageKey(userId), state);
   try {
     window.dispatchEvent(new CustomEvent('enmmoe:reading-streak-updated', { detail: state }));
   } catch {}
@@ -280,13 +301,14 @@ export function saveReadingStreakState(state: ReadingStreakState): ReadingStreak
 export function recordChapterCompletion(
   webtoonId: string,
   episodeId: string,
-  dateKey: string = getLocalDateKey()
+  dateKey: string = getLocalDateKey(),
+  userId?: string
 ): {
   state: ReadingStreakState;
   streakExtendedToday: boolean;
   episodeRecordedForDay: boolean;
 } {
-  const current = loadReadingStreakState();
+  const current = loadReadingStreakState(userId);
   const completionKey = `${webtoonId}:${episodeId}`;
   const prevDaily = { ...(current.dailyCompletedKeys || {}) };
 
@@ -333,7 +355,7 @@ export function recordChapterCompletion(
     updatedAt: Date.now(),
   };
 
-  saveReadingStreakState(nextState);
+  saveReadingStreakState(nextState, userId);
   return {
     state: nextState,
     streakExtendedToday,
@@ -341,16 +363,16 @@ export function recordChapterCompletion(
   };
 }
 
-export function addReadingSeconds(deltaSeconds: number): ReadingStreakState {
+export function addReadingSeconds(deltaSeconds: number, userId?: string): ReadingStreakState {
   const safeDelta = Math.max(0, Math.min(3600, Math.round(deltaSeconds)));
-  const current = loadReadingStreakState();
+  const current = loadReadingStreakState(userId);
   if (safeDelta <= 0) return current;
   const next: ReadingStreakState = {
     ...current,
     totalReadingSeconds: (current.totalReadingSeconds || 0) + safeDelta,
     updatedAt: Date.now(),
   };
-  return saveReadingStreakState(next);
+  return saveReadingStreakState(next, userId);
 }
 
 /**

@@ -16,6 +16,8 @@ declare global {
             last_name?: string;
             username?: string;
             language_code?: string;
+            photo_url?: string;
+            is_premium?: boolean;
           };
         };
         colorScheme?: 'light' | 'dark';
@@ -36,15 +38,26 @@ declare global {
   }
 }
 
+/**
+ * Returns the raw signed Telegram WebApp initData string for server-side verification.
+ * Never use initDataUnsafe as authentication proof.
+ */
+export const getTelegramInitData = (): string => {
+  if (typeof window !== 'undefined' && typeof window.Telegram?.WebApp?.initData === 'string') {
+    return window.Telegram.WebApp.initData.trim();
+  }
+  return '';
+};
+
 export const isTelegramWebApp = (): boolean => {
-  return typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp?.initData);
+  return Boolean(getTelegramInitData());
 };
 
 export const initTelegramWebApp = () => {
   if (typeof window !== 'undefined' && window.Telegram?.WebApp) {
     const webApp = window.Telegram.WebApp;
-    webApp.ready();
-    webApp.expand();
+    webApp.ready?.();
+    webApp.expand?.();
   }
 };
 

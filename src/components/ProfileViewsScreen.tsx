@@ -4,7 +4,7 @@ import { User } from '../types';
 import {
   ProfileVisitorItem,
   ensureAuthSession,
-  getAuthToken,
+  hasAuthenticatedSession,
   socialApi,
 } from '../utils/socialSync';
 import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
@@ -65,7 +65,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
     setIsLoading(true);
     setError(null);
     try {
-      if (!getAuthToken()) {
+      if (!hasAuthenticatedSession()) {
         await ensureAuthSession(currentUser.id);
       }
       const data = await socialApi.getProfileViews();
@@ -97,7 +97,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
     }
 
     try {
-      if (!getAuthToken()) {
+      if (!hasAuthenticatedSession()) {
         await ensureAuthSession(currentUser.id);
       }
       await socialApi.updatePrivacy(currentUser.id, {

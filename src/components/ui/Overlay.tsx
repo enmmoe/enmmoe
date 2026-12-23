@@ -10,6 +10,7 @@ export interface BottomSheetProps {
   children: React.ReactNode;
   maxHeightClass?: string;
   showCloseButton?: boolean;
+  dismissible?: boolean;
   headerRight?: React.ReactNode;
 }
 
@@ -20,17 +21,20 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   children,
   maxHeightClass = 'max-h-[88vh]',
   showCloseButton = true,
+  dismissible = true,
   headerRight,
 }) => {
   const { t } = useLanguage();
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !dismissible) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, dismissible, onClose]);
+
+  const effectiveCloseButton = dismissible && showCloseButton;
 
   return (
     <AnimatePresence>
@@ -41,7 +45,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            onClick={onClose}
+            onClick={() => {
+              if (dismissible) onClose();
+            }}
             className="absolute inset-0 bg-black/35 dark:bg-black/65 backdrop-blur-[2px]"
           />
 
@@ -50,11 +56,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0.9 }}
             transition={{ type: 'spring', damping: 32, stiffness: 360, mass: 0.9 }}
-            drag="y"
+            drag={dismissible ? 'y' : false}
             dragConstraints={{ top: 0 }}
             dragElastic={{ top: 0, bottom: 0.35 }}
             onDragEnd={(_, info) => {
-              if (info.offset.y > 90 || info.velocity.y > 450) {
+              if (dismissible && (info.offset.y > 90 || info.velocity.y > 450)) {
                 onClose();
               }
             }}
@@ -65,16 +71,18 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             className={`relative z-10 w-full sm:max-w-md bg-white dark:bg-[#1C1C1E] text-black dark:text-white rounded-t-[24px] sm:rounded-[24px] shadow-[0_-10px_40px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden ${maxHeightClass}`}
           >
             {/* Drag Handle */}
-            <div className="pt-2.5 pb-1 flex justify-center shrink-0">
-              <div className="w-9 h-1 rounded-full bg-black/[0.15] dark:bg-white/[0.22]" />
-            </div>
+            {dismissible && (
+              <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+                <div className="w-9 h-1 rounded-full bg-black/[0.15] dark:bg-white/[0.22]" />
+              </div>
+            )}
 
-            {(title || showCloseButton || headerRight) && (
-              <div className="px-4 py-1.5 flex items-center justify-between shrink-0">
+            {(title || effectiveCloseButton || headerRight) && (
+              <div className={`px-4 ${dismissible ? 'py-1.5' : 'pt-4 pb-1.5'} flex items-center justify-between shrink-0`}>
                 <h3 className="text-[18px] font-semibold truncate">{title}</h3>
                 <div className="flex items-center gap-1 -mr-1.5">
                   {headerRight}
-                  {showCloseButton && (
+                  {effectiveCloseButton && (
                     <button
                       type="button"
                       onClick={onClose}

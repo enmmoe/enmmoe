@@ -49,10 +49,20 @@ import { AuthModal } from './components/AuthModal';
 import { ForwardModal, ForwardMessagePayload } from './components/ForwardModal';
 import { WebtoonReaderModal } from './components/WebtoonReaderModal';
 import { EnmmoeIntro } from './components/EnmmoeIntro';
-import { EnmmoeInlineLoader } from './components/EnmmoeLogo';
+import { EnmmoeInlineLoader, EnmmoeLogo } from './components/EnmmoeLogo';
 import { OfflineBanner, ToastProvider, useToast } from './components/ui';
-import { ensureAuthSession, getAuthToken, getWebSocketUrl, socialApi } from './utils/socialSync';
-import { initTelegramWebApp } from './utils/telegram';
+import {
+  IS_PRODUCTION_BUILD,
+  SESSION_EXPIRED_EVENT,
+  TelegramOnboardingProfile,
+  authApi,
+  clearAuthSession,
+  ensureAuthSession,
+  getWebSocketUrl,
+  hasAuthenticatedSession,
+  socialApi,
+} from './utils/socialSync';
+import { getTelegramInitData, initTelegramWebApp } from './utils/telegram';
 import { resolvePublicUser } from './utils/profileResolver';
 import {
   StoryAuthorGroup,
@@ -74,12 +84,14 @@ import {
   applyTextSizeToDocument,
   archiveLegacyReadingStreakSnapshot,
   getLocalDateKey,
+  getReadingStreakStorageKey,
   isWithinQuietHours,
   loadQuietPrefs,
   loadReadingStreakState,
   recordChapterCompletion,
   saveQuietPrefs,
   saveReadingStreakState,
+  setActiveReadingStreakUserId,
 } from './utils/streaks';
 import { playSubtleChime } from './utils/audio';
 import {
@@ -121,6 +133,119 @@ function loadWithLegacy<T>(primaryKey: string, legacyKey: string, fallback: T): 
   const existing = safeStorage.getJSON<T | null>(primaryKey, null);
   if (existing !== null) return existing;
   return safeStorage.getJSON<T>(legacyKey, fallback);
+}
+
+const GUEST_USER_SHELL: User = {
+  id: '',
+  name: '',
+  username: '',
+  gender: 'Non-binary',
+  avatar: '',
+  bio: '',
+  isVerified: false,
+  followersCount: 0,
+  followingCount: 0,
+  postsCount: 0,
+  likesCount: 0,
+  followingIds: [],
+  followersIds: [],
+  blockedUserIds: [],
+  mutedUserIds: [],
+  savedPostIds: [],
+  isPrivate: false,
+  allowCommentsFrom: 'everyone',
+  allowMessagesFrom: 'everyone',
+  allowMentionsFrom: 'everyone',
+  showActivityStatus: true,
+  readReceiptsEnabled: true,
+  typingIndicatorsEnabled: true,
+  closeFriendIds: [],
+  hiddenStoryUserIds: [],
+  mutedStoryAuthorIds: [],
+  storyDefaultAudience: 'everyone',
+  storyReplyPermission: 'everyone',
+  saveStoriesToArchive: true,
+  walletBalance: 0,
+  hearts: 0,
+  moneyPoints: 0,
+  level: 1,
+  xp: 0,
+  maxXp: 100,
+  kissPoints: 0,
+  emotionPoints: 0,
+  admire: 0,
+  league: 'Bronze',
+  rank: 0,
+  referralCode: '',
+  referralCount: 0,
+  lastClaimTimestamp: 0,
+  isChannelJoined: false,
+  inventory: [],
+  relationships: [],
+  guests: [],
+  preferredLanguage: 'en',
+  theme: 'light',
+};
+
+function loadPreviewInitialUser(): User {
+  const queryUserId =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('userId')?.trim() || ''
+      : '';
+  if (queryUserId) {
+    setActiveReadingStreakUserId(queryUserId);
+    if (queryUserId === CURRENT_USER.id) {
+      return { ...CURRENT_USER, avatar: CURRENT_USER.avatar || ENMMOE_AVATARS[0].src, theme: 'light' };
+    }
+    const matchedCreator = INITIAL_CREATORS.find((c) => c.id === queryUserId);
+    if (matchedCreator) {
+      return { ...matchedCreator, theme: 'light' };
+    }
+    return {
+      ...CURRENT_USER,
+      id: queryUserId,
+      name: queryUserId,
+      username: queryUserId.replace(/^user-/, ''),
+      theme: 'light',
+    };
+  }
+
+  let loaded = loadWithLegacy<User>(USER_STORAGE_KEY, LEGACY_USER_STORAGE_KEY, CURRENT_USER);
+  setActiveReadingStreakUserId(loaded.id);
+  if (!safeStorage.getItem(LIGHT_MIGRATION_KEY)) {
+    safeStorage.setItem(LIGHT_MIGRATION_KEY, '1');
+    loaded = { ...loaded, theme: 'light' };
+  }
+  if (!safeStorage.getItem(AVATAR_MIGRATION_KEY)) {
+    safeStorage.setItem(AVATAR_MIGRATION_KEY, '1');
+    const isLegacyUnsplash =
+      !loaded.avatar || loaded.avatar.includes('images.unsplash.com/photo-1534528741775');
+    if (isLegacyUnsplash) {
+      loaded = { ...loaded, avatar: ENMMOE_AVATARS[0].src };
+    }
+  }
+  const storedStreak =
+    loaded.id === 'user-me'
+      ? archiveLegacyReadingStreakSnapshot() || loadReadingStreakState('user-me')
+      : loadReadingStreakState(loaded.id);
+  const quietPrefs = loadQuietPrefs();
+  return {
+    ...loaded,
+    readingStreak: loaded.readingStreak || storedStreak,
+    storiesReadCount: Math.max(loaded.storiesReadCount ?? 0, storedStreak.totalEpisodesCompleted || 0),
+    totalReadingSeconds: Math.max(loaded.totalReadingSeconds ?? 0, storedStreak.totalReadingSeconds || 0),
+    quietHoursEnabled: loaded.quietHoursEnabled ?? quietPrefs.quietHoursEnabled,
+    quietHoursStart: loaded.quietHoursStart ?? quietPrefs.quietHoursStart,
+    quietHoursEnd: loaded.quietHoursEnd ?? quietPrefs.quietHoursEnd,
+    readingStreakNotifs: loaded.readingStreakNotifs ?? quietPrefs.readingStreakNotifs,
+    chatStreakNotifs: loaded.chatStreakNotifs ?? quietPrefs.chatStreakNotifs,
+    soundEffectsEnabled: loaded.soundEffectsEnabled ?? quietPrefs.soundEffectsEnabled,
+    hapticsEnabled: loaded.hapticsEnabled ?? quietPrefs.hapticsEnabled,
+    reduceMotion: loaded.reduceMotion ?? quietPrefs.reduceMotion,
+    reduceTransparency: loaded.reduceTransparency ?? quietPrefs.reduceTransparency,
+    showStreakBadges: loaded.showStreakBadges ?? quietPrefs.showStreakBadges,
+    textSize: loaded.textSize ?? quietPrefs.textSize ?? 'default',
+  };
 }
 
 function AppContent() {
@@ -199,93 +324,36 @@ function AppContent() {
     openDiscover();
   };
 
-  // User State (supports ?userId= override for multi-user sessions + clean white iOS default theme)
-  const [user, setUser] = useState<User>(() => {
-    const queryUserId =
-      typeof window !== 'undefined'
-        ? new URLSearchParams(window.location.search).get('userId')?.trim() || ''
-        : '';
-    if (queryUserId) {
-      if (queryUserId === CURRENT_USER.id) {
-        return { ...CURRENT_USER, avatar: CURRENT_USER.avatar || ENMMOE_AVATARS[0].src, theme: 'light' };
-      }
-      const matchedCreator = INITIAL_CREATORS.find((c) => c.id === queryUserId);
-      if (matchedCreator) {
-        return { ...matchedCreator, theme: 'light' };
-      }
-      return {
-        ...CURRENT_USER,
-        id: queryUserId,
-        name: queryUserId,
-        username: queryUserId.replace(/^user-/, ''),
-        theme: 'light',
-      };
-    }
+  const [authStatus, setAuthStatus] = useState<'checking' | 'authenticated' | 'unauthenticated'>(
+    'checking'
+  );
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
+  const [telegramOnboarding, setTelegramOnboarding] =
+    useState<TelegramOnboardingProfile | null>(null);
+  const skipAutoTelegramRef = useRef(false);
 
-    let loaded = loadWithLegacy<User>(USER_STORAGE_KEY, LEGACY_USER_STORAGE_KEY, CURRENT_USER);
-    if (!safeStorage.getItem(LIGHT_MIGRATION_KEY)) {
-      safeStorage.setItem(LIGHT_MIGRATION_KEY, '1');
-      loaded = { ...loaded, theme: 'light' };
-    }
-    if (!safeStorage.getItem(AVATAR_MIGRATION_KEY)) {
-      safeStorage.setItem(AVATAR_MIGRATION_KEY, '1');
-      const isLegacyUnsplash =
-        !loaded.avatar || loaded.avatar.includes('images.unsplash.com/photo-1534528741775');
-      if (isLegacyUnsplash) {
-        loaded = { ...loaded, avatar: ENMMOE_AVATARS[0].src };
-      }
-    }
-    const storedStreak = archiveLegacyReadingStreakSnapshot() || loadReadingStreakState();
-    const quietPrefs = loadQuietPrefs();
-    return {
-      ...loaded,
-      readingStreak: loaded.readingStreak || storedStreak,
-      storiesReadCount: Math.max(loaded.storiesReadCount ?? 0, storedStreak.totalEpisodesCompleted || 0),
-      totalReadingSeconds: Math.max(loaded.totalReadingSeconds ?? 0, storedStreak.totalReadingSeconds || 0),
-      quietHoursEnabled: loaded.quietHoursEnabled ?? quietPrefs.quietHoursEnabled,
-      quietHoursStart: loaded.quietHoursStart ?? quietPrefs.quietHoursStart,
-      quietHoursEnd: loaded.quietHoursEnd ?? quietPrefs.quietHoursEnd,
-      readingStreakNotifs: loaded.readingStreakNotifs ?? quietPrefs.readingStreakNotifs,
-      chatStreakNotifs: loaded.chatStreakNotifs ?? quietPrefs.chatStreakNotifs,
-      soundEffectsEnabled: loaded.soundEffectsEnabled ?? quietPrefs.soundEffectsEnabled,
-      hapticsEnabled: loaded.hapticsEnabled ?? quietPrefs.hapticsEnabled,
-      reduceMotion: loaded.reduceMotion ?? quietPrefs.reduceMotion,
-      reduceTransparency: loaded.reduceTransparency ?? quietPrefs.reduceTransparency,
-      showStreakBadges: loaded.showStreakBadges ?? quietPrefs.showStreakBadges,
-      textSize: loaded.textSize ?? quietPrefs.textSize ?? 'default',
-    };
-  });
+  // User starts neutral until GET /api/auth/me (or explicit dev preview) validates a session.
+  const [user, setUser] = useState<User>(() => ({ ...GUEST_USER_SHELL }));
 
-  // Social Data States
+  // Social Data States (never pre-seeded with demo data in production)
   const [posts, setPosts] = useState<SocialPost[]>(() =>
-    loadWithLegacy<SocialPost[]>(POSTS_STORAGE_KEY, LEGACY_POSTS_STORAGE_KEY, INITIAL_SOCIAL_POSTS)
+    IS_PRODUCTION_BUILD
+      ? []
+      : loadWithLegacy<SocialPost[]>(POSTS_STORAGE_KEY, LEGACY_POSTS_STORAGE_KEY, INITIAL_SOCIAL_POSTS)
   );
   const [stories, setStories] = useState<Story[]>(() =>
-    loadWithLegacy<Story[]>(STORIES_STORAGE_KEY, LEGACY_STORIES_STORAGE_KEY, INITIAL_STORIES)
+    IS_PRODUCTION_BUILD
+      ? []
+      : loadWithLegacy<Story[]>(STORIES_STORAGE_KEY, LEGACY_STORIES_STORAGE_KEY, INITIAL_STORIES)
   );
   const [reels, setReels] = useState<ShortVideo[]>(() =>
-    loadWithLegacy<ShortVideo[]>(REELS_STORAGE_KEY, LEGACY_REELS_STORAGE_KEY, INITIAL_REELS)
+    IS_PRODUCTION_BUILD
+      ? []
+      : loadWithLegacy<ShortVideo[]>(REELS_STORAGE_KEY, LEGACY_REELS_STORAGE_KEY, INITIAL_REELS)
   );
-  const [conversations, setConversations] = useState<SocialConversation[]>(() => {
-    const convKey = user.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${user.id}`;
-    const loaded =
-      user.id === 'user-me'
-        ? loadWithLegacy<SocialConversation[]>(
-            convKey,
-            LEGACY_CONVS_STORAGE_KEY,
-            INITIAL_SOCIAL_CONVERSATIONS
-          )
-        : safeStorage.getJSON<SocialConversation[]>(convKey, []);
-    if (Array.isArray(loaded)) {
-      return loaded.map((c) => ({
-        ...c,
-        messages: Array.isArray(c.messages) ? c.messages : [],
-        participants: Array.isArray(c.participants) ? c.participants : [],
-      }));
-    }
-    return user.id === 'user-me' ? INITIAL_SOCIAL_CONVERSATIONS : [];
-  });
+  const [conversations, setConversations] = useState<SocialConversation[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
+    if (IS_PRODUCTION_BUILD) return [];
     const loaded = loadWithLegacy<NotificationItem[]>(
       NOTIFS_STORAGE_KEY,
       LEGACY_NOTIFS_STORAGE_KEY,
@@ -358,7 +426,7 @@ function AppContent() {
       setUser((prev) =>
         prev.preferredLanguage === nextLang ? prev : { ...prev, preferredLanguage: nextLang }
       );
-      if (getAuthToken() && userRef.current?.id) {
+      if (hasAuthenticatedSession() && userRef.current?.id && hydratedUserIdRef.current === userRef.current.id) {
         socialApi
           .updatePrivacy(userRef.current.id, { preferredLanguage: nextLang })
           .catch(() => {
@@ -370,7 +438,7 @@ function AppContent() {
     return () => window.removeEventListener('enmmoe:language-changed', handleLanguageChanged);
   }, []);
 
-  const [creators, setCreators] = useState<User[]>(INITIAL_CREATORS);
+  const [creators, setCreators] = useState<User[]>(() => (IS_PRODUCTION_BUILD ? [] : INITIAL_CREATORS));
   const [activeConversationId, setActiveConversationId] = useState<string>('');
 
   // Keep activeConversationId synchronized with route changes (fixes browser/in-app back from chat)
@@ -394,7 +462,9 @@ function AppContent() {
 
   // Modals, Stories, Highlights & Real-Time State
   const [archiveStories, setArchiveStories] = useState<Story[]>([]);
-  const [highlights, setHighlights] = useState<StoryHighlight[]>(INITIAL_HIGHLIGHTS);
+  const [highlights, setHighlights] = useState<StoryHighlight[]>(() =>
+    IS_PRODUCTION_BUILD ? [] : INITIAL_HIGHLIGHTS
+  );
   const [activeStoryAuthorId, setActiveStoryAuthorId] = useState<string | null>(null);
   const [activeStoryInitialSlide, setActiveStoryInitialSlide] = useState<number>(0);
   const [activeHighlightPlayback, setActiveHighlightPlayback] = useState<{
@@ -427,7 +497,11 @@ function AppContent() {
   useBackLayer(showNotificationsModal, () => setShowNotificationsModal(false), 'global-notifications');
   useBackLayer(showEditProfileModal, () => setShowEditProfileModal(false), 'global-edit-profile');
   useBackLayer(Boolean(reportingTargetId), () => setReportingTargetId(null), 'global-report');
-  useBackLayer(showAuthModal, () => setShowAuthModal(false), 'global-auth');
+  useBackLayer(
+    showAuthModal && authStatus === 'authenticated',
+    () => setShowAuthModal(false),
+    'global-auth'
+  );
   useBackLayer(gameOpen, () => setGameOpen(false), 'global-game-modal');
   useBackLayer(
     Boolean(messageToForward || storyToShare),
@@ -441,9 +515,59 @@ function AppContent() {
   const wsRef = useRef<WebSocket | null>(null);
   const activeConvIdRef = useRef<string>('');
   const userRef = useRef<User>(user);
+  const hydratedUserIdRef = useRef<string | null>(null);
+  const authGenerationRef = useRef<number>(0);
+  const authEpochRef = useRef<number>(0);
+  const [authEpoch, setAuthEpoch] = useState<number>(0);
+  const [hydratedAuthKey, setHydratedAuthKey] = useState<string>('');
   const conversationsRef = useRef<SocialConversation[]>(conversations);
   const conversationsOwnerRef = useRef<string>(user.id);
   const typingClearTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  const closeActiveWebSocket = useCallback(() => {
+    Object.values(typingClearTimersRef.current).forEach(clearTimeout);
+    typingClearTimersRef.current = {};
+    const currentWs = wsRef.current;
+    wsRef.current = null;
+    if (currentWs) {
+      try {
+        currentWs.onopen = null;
+        currentWs.onmessage = null;
+        currentWs.onclose = null;
+        currentWs.onerror = null;
+        currentWs.close(1000, 'Auth state changed');
+      } catch {}
+    }
+  }, []);
+
+  const clearAccountRuntimeState = useCallback((options?: { wipeCreators?: boolean; wipeFeed?: boolean }) => {
+    conversationsOwnerRef.current = '';
+    setConversations([]);
+    setStories([]);
+    setArchiveStories([]);
+    setHighlights([]);
+    setNotifications([]);
+    setActiveConversationId('');
+    setActiveStoryAuthorId(null);
+    setActiveHighlightPlayback(null);
+    setActiveCommentPostId(null);
+    setReportingTargetId(null);
+    setMessageToForward(null);
+    setStoryToShare(null);
+    if (options?.wipeFeed ?? IS_PRODUCTION_BUILD) {
+      setPosts([]);
+      setReels([]);
+    }
+    if (options?.wipeCreators ?? IS_PRODUCTION_BUILD) {
+      setCreators([]);
+    } else {
+      setCreators((prev) => prev.map((c) => ({ ...c, isOnline: false })));
+    }
+  }, []);
+
+  useEffect(() => {
+    authEpochRef.current = authEpoch;
+  }, [authEpoch]);
 
   useEffect(() => {
     activeConvIdRef.current = activeConversationId;
@@ -455,16 +579,26 @@ function AppContent() {
 
   useEffect(() => {
     userRef.current = user;
+    if (user.id) {
+      setActiveReadingStreakUserId(user.id);
+    }
   }, [user]);
 
-  const hydrateFromServer = useCallback(async (targetUserId: string) => {
+  const hydrateFromServer = useCallback(async (targetUserId: string, expectedEpoch?: number) => {
+    const reqGen = authGenerationRef.current;
+    const reqEpoch = expectedEpoch ?? authEpochRef.current;
     try {
       const data = await socialApi.bootstrap(targetUserId);
       if (!data.success) return;
-      if (userRef.current.id !== targetUserId) return;
+      if (reqGen !== authGenerationRef.current || userRef.current.id !== targetUserId) return;
 
+      hydratedUserIdRef.current = targetUserId;
+      const serverUser = data.user;
       const onlineSet = new Set(data.onlineUserIds || []);
-      const currentAvatar = userRef.current.avatar;
+      const currentAvatar =
+        serverUser?.avatar && serverUser.avatar.trim()
+          ? serverUser.avatar
+          : userRef.current.avatar;
 
       setCreators((prev) =>
         prev.map((c) => ({
@@ -511,8 +645,8 @@ function AppContent() {
         setHighlights(data.highlights);
       }
 
-      if (data.readingStreak || data.privacy) {
-        const localStreak = loadReadingStreakState();
+      if (data.readingStreak || data.privacy || serverUser) {
+        const localStreak = loadReadingStreakState(targetUserId);
         const srvStreak = data.readingStreak;
         const mergedStreak = srvStreak
           ? {
@@ -541,43 +675,106 @@ function AppContent() {
             }
           : localStreak;
 
-        saveReadingStreakState(mergedStreak);
-        setUser((prev) => ({
-          ...prev,
-          readingStreak: mergedStreak,
-          storiesReadCount: mergedStreak.totalEpisodesCompleted,
-          totalReadingSeconds: mergedStreak.totalReadingSeconds,
-          ...(data.privacy
-            ? {
-                quietHoursEnabled:
-                  data.privacy.quietHoursEnabled ?? prev.quietHoursEnabled,
-                quietHoursStart: data.privacy.quietHoursStart ?? prev.quietHoursStart,
-                quietHoursEnd: data.privacy.quietHoursEnd ?? prev.quietHoursEnd,
-                readingStreakNotifs:
-                  data.privacy.readingStreakNotifs ?? prev.readingStreakNotifs,
-                chatStreakNotifs:
-                  data.privacy.chatStreakNotifs ?? prev.chatStreakNotifs,
-                soundEffectsEnabled:
-                  data.privacy.soundEffectsEnabled ?? prev.soundEffectsEnabled,
-                hapticsEnabled: data.privacy.hapticsEnabled ?? prev.hapticsEnabled,
-                reduceMotion: data.privacy.reduceMotion ?? prev.reduceMotion,
-                reduceTransparency:
-                  data.privacy.reduceTransparency ?? prev.reduceTransparency,
-                showStreakBadges:
-                  data.privacy.showStreakBadges ?? prev.showStreakBadges,
-                profileViewsEnabled:
-                  typeof data.privacy.profileViewsEnabled === 'boolean'
-                    ? data.privacy.profileViewsEnabled
-                    : prev.profileViewsEnabled,
-                preferredLanguage:
-                  data.privacy.preferredLanguage ?? prev.preferredLanguage,
-              }
-            : {}),
-        }));
+        saveReadingStreakState(mergedStreak, targetUserId);
+        const srvPriv = data.privacy;
+        setUser((prev) => {
+          if (prev.id !== targetUserId) return prev;
+          const nextFollowing = Array.isArray(srvPriv?.followingIds)
+            ? srvPriv.followingIds
+            : prev.followingIds || [];
+          return {
+            ...prev,
+            ...(serverUser
+              ? {
+                  name: serverUser.name || prev.name,
+                  username: serverUser.username || prev.username,
+                  email: serverUser.email !== undefined ? serverUser.email : prev.email,
+                  avatar:
+                    serverUser.avatar !== undefined && serverUser.avatar !== ''
+                      ? serverUser.avatar
+                      : targetUserId === 'user-me'
+                      ? prev.avatar
+                      : '',
+                  bio: typeof serverUser.bio === 'string' ? serverUser.bio : prev.bio,
+                  isVerified:
+                    typeof serverUser.isVerified === 'boolean'
+                      ? serverUser.isVerified
+                      : prev.isVerified,
+                  isPremium:
+                    typeof serverUser.isPremium === 'boolean'
+                      ? serverUser.isPremium
+                      : prev.isPremium,
+                }
+              : {}),
+            readingStreak: mergedStreak,
+            storiesReadCount: mergedStreak.totalEpisodesCompleted,
+            totalReadingSeconds: mergedStreak.totalReadingSeconds,
+            ...(srvPriv
+              ? {
+                  showActivityStatus:
+                    typeof srvPriv.showActivityStatus === 'boolean'
+                      ? srvPriv.showActivityStatus
+                      : prev.showActivityStatus,
+                  readReceiptsEnabled:
+                    typeof srvPriv.readReceiptsEnabled === 'boolean'
+                      ? srvPriv.readReceiptsEnabled
+                      : prev.readReceiptsEnabled,
+                  typingIndicatorsEnabled:
+                    typeof srvPriv.typingIndicatorsEnabled === 'boolean'
+                      ? srvPriv.typingIndicatorsEnabled
+                      : prev.typingIndicatorsEnabled,
+                  allowMessagesFrom: srvPriv.allowMessagesFrom ?? prev.allowMessagesFrom,
+                  storyDefaultAudience: srvPriv.storyDefaultAudience ?? prev.storyDefaultAudience,
+                  storyReplyPermission: srvPriv.storyReplyPermission ?? prev.storyReplyPermission,
+                  saveStoriesToArchive:
+                    typeof srvPriv.saveStoriesToArchive === 'boolean'
+                      ? srvPriv.saveStoriesToArchive
+                      : prev.saveStoriesToArchive,
+                  followingIds: nextFollowing,
+                  followingCount: Array.isArray(srvPriv.followingIds)
+                    ? nextFollowing.length
+                    : prev.followingCount,
+                  blockedUserIds: Array.isArray(srvPriv.blockedUserIds)
+                    ? srvPriv.blockedUserIds
+                    : prev.blockedUserIds,
+                  mutedUserIds: Array.isArray(srvPriv.mutedUserIds)
+                    ? srvPriv.mutedUserIds
+                    : prev.mutedUserIds,
+                  closeFriendIds: Array.isArray(srvPriv.closeFriendIds)
+                    ? srvPriv.closeFriendIds
+                    : prev.closeFriendIds,
+                  hiddenStoryUserIds: Array.isArray(srvPriv.hiddenStoryUserIds)
+                    ? srvPriv.hiddenStoryUserIds
+                    : prev.hiddenStoryUserIds,
+                  mutedStoryAuthorIds: Array.isArray(srvPriv.mutedStoryAuthorIds)
+                    ? srvPriv.mutedStoryAuthorIds
+                    : prev.mutedStoryAuthorIds,
+                  quietHoursEnabled: srvPriv.quietHoursEnabled ?? prev.quietHoursEnabled,
+                  quietHoursStart: srvPriv.quietHoursStart ?? prev.quietHoursStart,
+                  quietHoursEnd: srvPriv.quietHoursEnd ?? prev.quietHoursEnd,
+                  readingStreakNotifs: srvPriv.readingStreakNotifs ?? prev.readingStreakNotifs,
+                  chatStreakNotifs: srvPriv.chatStreakNotifs ?? prev.chatStreakNotifs,
+                  soundEffectsEnabled: srvPriv.soundEffectsEnabled ?? prev.soundEffectsEnabled,
+                  hapticsEnabled: srvPriv.hapticsEnabled ?? prev.hapticsEnabled,
+                  reduceMotion: srvPriv.reduceMotion ?? prev.reduceMotion,
+                  reduceTransparency: srvPriv.reduceTransparency ?? prev.reduceTransparency,
+                  showStreakBadges: srvPriv.showStreakBadges ?? prev.showStreakBadges,
+                  profileViewsEnabled:
+                    typeof srvPriv.profileViewsEnabled === 'boolean'
+                      ? srvPriv.profileViewsEnabled
+                      : prev.profileViewsEnabled,
+                  preferredLanguage: srvPriv.preferredLanguage ?? prev.preferredLanguage,
+                }
+              : {}),
+          };
+        });
         const srvLang = data.privacy?.preferredLanguage;
         if (srvLang && !safeStorage.getItem('enmmoe_language')) {
           setLanguage(srvLang as any);
         }
+      }
+      if (reqGen === authGenerationRef.current && userRef.current.id === targetUserId) {
+        setHydratedAuthKey(`${targetUserId}:${reqEpoch}`);
       }
     } catch {
       // Offline or cold start: keep cached storage state seamlessly
@@ -591,84 +788,274 @@ function AppContent() {
     } catch {}
   }, []);
 
-  // Bootstrap social & real-time state on mount / user change
+  // Startup session validation via HttpOnly cookie (GET /api/auth/me) + production auth gate
   useEffect(() => {
-    pruneExpiredStoryCaches(stories.map((s) => s.id));
     let cancelled = false;
-
     (async () => {
-      await ensureAuthSession(user.id);
-      if (cancelled || !getAuthToken()) return;
       try {
-        await socialApi.updatePrivacy(user.id, {
-          name: user.name,
-          username: user.username,
-          avatar: user.avatar,
-          isVerified: user.isVerified,
-          showActivityStatus: user.showActivityStatus !== false,
-          readReceiptsEnabled: user.readReceiptsEnabled !== false,
-          typingIndicatorsEnabled: user.typingIndicatorsEnabled !== false,
-          allowMessagesFrom: user.allowMessagesFrom || 'everyone',
-          storyDefaultAudience: user.storyDefaultAudience || 'everyone',
-          storyReplyPermission: user.storyReplyPermission || 'everyone',
-          saveStoriesToArchive: user.saveStoriesToArchive !== false,
-          closeFriendIds: user.closeFriendIds || [],
-          mutedStoryAuthorIds: user.mutedStoryAuthorIds || [],
-          blockedUserIds: user.blockedUserIds || [],
-          followingIds: user.followingIds || [],
-          quietHoursEnabled: Boolean(user.quietHoursEnabled),
-          quietHoursStart: user.quietHoursStart || '22:00',
-          quietHoursEnd: user.quietHoursEnd || '07:00',
-          readingStreakNotifs: user.readingStreakNotifs !== false,
-          chatStreakNotifs: user.chatStreakNotifs !== false,
-          soundEffectsEnabled: Boolean(user.soundEffectsEnabled),
-          hapticsEnabled: user.hapticsEnabled !== false,
-          reduceMotion: Boolean(user.reduceMotion),
-          reduceTransparency: Boolean(user.reduceTransparency),
-          showStreakBadges: user.showStreakBadges !== false,
-          ...(typeof user.profileViewsEnabled === 'boolean'
-            ? { profileViewsEnabled: user.profileViewsEnabled }
-            : {}),
-        });
-      } catch {}
-      if (!cancelled) {
-        await hydrateFromServer(user.id);
+        const res = await authApi.me();
+        if (cancelled) return;
+        if (res?.success && res.user?.id) {
+          const authUser = res.user;
+          setActiveReadingStreakUserId(authUser.id);
+          const scopedStreak = loadReadingStreakState(authUser.id);
+          const quietPrefs = loadQuietPrefs();
+          const convKey =
+            authUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${authUser.id}`;
+          const cachedConvs =
+            IS_PRODUCTION_BUILD || authUser.id !== 'user-me'
+              ? []
+              : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+          conversationsOwnerRef.current = authUser.id;
+          setConversations(Array.isArray(cachedConvs) ? cachedConvs : []);
+          hydratedUserIdRef.current = null;
+          setUser({
+            ...GUEST_USER_SHELL,
+            id: authUser.id,
+            name: authUser.name || authUser.username,
+            username: authUser.username,
+            email: authUser.email,
+            avatar: authUser.avatar || (authUser.id === 'user-me' ? ENMMOE_AVATARS[0].src : ''),
+            bio: authUser.bio || '',
+            isVerified: Boolean(authUser.isVerified),
+            isPremium: Boolean(authUser.isPremium),
+            readingStreak: scopedStreak,
+            storiesReadCount: scopedStreak.totalEpisodesCompleted,
+            totalReadingSeconds: scopedStreak.totalReadingSeconds,
+            quietHoursEnabled: quietPrefs.quietHoursEnabled,
+            quietHoursStart: quietPrefs.quietHoursStart,
+            quietHoursEnd: quietPrefs.quietHoursEnd,
+            readingStreakNotifs: quietPrefs.readingStreakNotifs,
+            chatStreakNotifs: quietPrefs.chatStreakNotifs,
+            soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
+            hapticsEnabled: quietPrefs.hapticsEnabled,
+            reduceMotion: quietPrefs.reduceMotion,
+            reduceTransparency: quietPrefs.reduceTransparency,
+            showStreakBadges: quietPrefs.showStreakBadges,
+            textSize: quietPrefs.textSize ?? 'default',
+          });
+          setSessionExpiredNotice(null);
+          setShowAuthModal(false);
+          setAuthStatus('authenticated');
+          setAuthEpoch((prev) => prev + 1);
+          return;
+        }
+      } catch {
+        // Fall through to dev preview check or unauthenticated gate
       }
+
+      if (cancelled) return;
+
+      const telegramInitData = !skipAutoTelegramRef.current ? getTelegramInitData() : '';
+      if (telegramInitData) {
+        try {
+          const tgRes = await authApi.telegram({ initData: telegramInitData });
+          if (cancelled) return;
+          if (tgRes.success === true) {
+            if (!tgRes.user?.id) return;
+            const authUser = tgRes.user;
+            setActiveReadingStreakUserId(authUser.id);
+            const scopedStreak = loadReadingStreakState(authUser.id);
+            const quietPrefs = loadQuietPrefs();
+            const convKey =
+              authUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${authUser.id}`;
+            const cachedConvs =
+              IS_PRODUCTION_BUILD || authUser.id !== 'user-me'
+                ? []
+                : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+            conversationsOwnerRef.current = authUser.id;
+            setConversations(Array.isArray(cachedConvs) ? cachedConvs : []);
+            hydratedUserIdRef.current = null;
+            setUser({
+              ...GUEST_USER_SHELL,
+              id: authUser.id,
+              name: authUser.name || authUser.username,
+              username: authUser.username,
+              email: authUser.email,
+              avatar: authUser.avatar || '',
+              bio: authUser.bio || '',
+              isVerified: Boolean(authUser.isVerified),
+              isPremium: Boolean(authUser.isPremium),
+              readingStreak: scopedStreak,
+              storiesReadCount: scopedStreak.totalEpisodesCompleted,
+              totalReadingSeconds: scopedStreak.totalReadingSeconds,
+              quietHoursEnabled: quietPrefs.quietHoursEnabled,
+              quietHoursStart: quietPrefs.quietHoursStart,
+              quietHoursEnd: quietPrefs.quietHoursEnd,
+              readingStreakNotifs: quietPrefs.readingStreakNotifs,
+              chatStreakNotifs: quietPrefs.chatStreakNotifs,
+              soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
+              hapticsEnabled: quietPrefs.hapticsEnabled,
+              reduceMotion: quietPrefs.reduceMotion,
+              reduceTransparency: quietPrefs.reduceTransparency,
+              showStreakBadges: quietPrefs.showStreakBadges,
+              textSize: quietPrefs.textSize ?? 'default',
+            });
+            setTelegramOnboarding(null);
+            setSessionExpiredNotice(null);
+            setShowAuthModal(false);
+            setAuthStatus('authenticated');
+            setAuthEpoch((prev) => prev + 1);
+            return;
+          } else if (tgRes.requiresRegistration) {
+            setTelegramOnboarding(tgRes.telegramProfile);
+          }
+        } catch {
+          // Invalid or expired Telegram initData: fall through cleanly to auth gate
+        }
+      }
+
+      if (cancelled) return;
+
+      if (!IS_PRODUCTION_BUILD && !telegramInitData) {
+        const previewUser = loadPreviewInitialUser();
+        const previewUid = await ensureAuthSession(previewUser.id);
+        if (cancelled) return;
+        if (previewUid) {
+          hydratedUserIdRef.current = null;
+          conversationsOwnerRef.current = previewUser.id;
+          const convKey =
+            previewUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${previewUser.id}`;
+          const loadedConvs =
+            previewUser.id === 'user-me'
+              ? loadWithLegacy<SocialConversation[]>(
+                  convKey,
+                  LEGACY_CONVS_STORAGE_KEY,
+                  INITIAL_SOCIAL_CONVERSATIONS
+                )
+              : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+          setConversations(
+            Array.isArray(loadedConvs)
+              ? loadedConvs.map((c) => ({
+                  ...c,
+                  messages: Array.isArray(c.messages) ? c.messages : [],
+                  participants: Array.isArray(c.participants) ? c.participants : [],
+                }))
+              : []
+          );
+          setUser(previewUser);
+          setSessionExpiredNotice(null);
+          setShowAuthModal(false);
+          setAuthStatus('authenticated');
+          setAuthEpoch((prev) => prev + 1);
+          return;
+        }
+      }
+
+      clearAuthSession();
+      hydratedUserIdRef.current = null;
+      [
+        USER_STORAGE_KEY,
+        LEGACY_USER_STORAGE_KEY,
+        POSTS_STORAGE_KEY,
+        LEGACY_POSTS_STORAGE_KEY,
+        STORIES_STORAGE_KEY,
+        LEGACY_STORIES_STORAGE_KEY,
+        REELS_STORAGE_KEY,
+        LEGACY_REELS_STORAGE_KEY,
+        CONVS_STORAGE_KEY,
+        LEGACY_CONVS_STORAGE_KEY,
+        NOTIFS_STORAGE_KEY,
+        LEGACY_NOTIFS_STORAGE_KEY,
+      ].forEach((k) => safeStorage.removeItem(k));
+      conversationsOwnerRef.current = '';
+      setConversations([]);
+      setStories([]);
+      setArchiveStories([]);
+      setHighlights([]);
+      setPosts([]);
+      setReels([]);
+      setNotifications([]);
+      setCreators([]);
+      setUser({ ...GUEST_USER_SHELL });
+      setAuthStatus('unauthenticated');
+      setShowAuthModal(true);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [user.id, hydrateFromServer]);
+  }, []);
 
-  // Persistent WebSocket Connection for Presence, Typing, Messages, Read Receipts & Live Stories
+  // Handle unexpected 401 session expiration/revocation across API requests
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    const handleSessionExpired = () => {
+      skipAutoTelegramRef.current = true;
+      authGenerationRef.current += 1;
+      setTelegramOnboarding(null);
+      clearAuthSession();
+      hydratedUserIdRef.current = null;
+      setHydratedAuthKey('');
+      closeActiveWebSocket();
+      clearAccountRuntimeState({ wipeCreators: true, wipeFeed: true });
+      setUser({ ...GUEST_USER_SHELL });
+      setSessionExpiredNotice('Your session expired or was signed out. Please sign in again.');
+      setAuthStatus('unauthenticated');
+      setShowAuthModal(true);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+  }, [closeActiveWebSocket, clearAccountRuntimeState]);
+
+  // Bootstrap social & real-time state on authenticated user change (strictly read-first)
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !user.id || !hasAuthenticatedSession()) return;
+    pruneExpiredStoryCaches(stories.map((s) => s.id));
+    hydratedUserIdRef.current = null;
+    setHydratedAuthKey('');
+    setActiveReadingStreakUserId(user.id);
+    const activeEpoch = authEpoch;
+    let cancelled = false;
+
+    (async () => {
+      if (cancelled) return;
+      await hydrateFromServer(user.id, activeEpoch);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authStatus, user.id, authEpoch, hydrateFromServer]);
+
+  // Persistent WebSocket Connection (opens strictly after successful auth AND profile hydration)
+  useEffect(() => {
+    const expectedHydratedKey = `${user.id}:${authEpoch}`;
+    if (
+      typeof window === 'undefined' ||
+      authStatus !== 'authenticated' ||
+      !user.id ||
+      !hasAuthenticatedSession() ||
+      hydratedAuthKey !== expectedHydratedKey
+    ) {
+      return;
+    }
+    const wsGen = authGenerationRef.current;
+    const wsUserId = user.id;
     let unmounted = false;
+    let authInvalidated = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const sendIdentify = async (ws: WebSocket) => {
+      if (unmounted || wsGen !== authGenerationRef.current || wsRef.current !== ws) return;
       if (ws.readyState !== WebSocket.OPEN) return;
       const u = userRef.current;
-      const token = getAuthToken() || (await ensureAuthSession(u.id));
-      if (!token || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(
-        JSON.stringify({
-          type: 'social:auth',
-          token,
-          showActivityStatus: u.showActivityStatus !== false,
-          readReceiptsEnabled: u.readReceiptsEnabled !== false,
-          typingIndicatorsEnabled: u.typingIndicatorsEnabled !== false,
-        })
-      );
+      if (!u.id || u.id !== wsUserId || !hasAuthenticatedSession()) return;
+      const payload: Record<string, unknown> = {
+        type: 'social:auth',
+      };
+      if (hydratedUserIdRef.current === u.id) {
+        payload.showActivityStatus = u.showActivityStatus !== false;
+        payload.readReceiptsEnabled = u.readReceiptsEnabled !== false;
+        payload.typingIndicatorsEnabled = u.typingIndicatorsEnabled !== false;
+      }
+      ws.send(JSON.stringify(payload));
     };
 
     const connect = async () => {
-      if (unmounted) return;
-      const u = userRef.current;
-      const token = getAuthToken() || (await ensureAuthSession(u.id));
-      if (unmounted) return;
-      const ws = new WebSocket(getWebSocketUrl(token));
+      if (unmounted || authInvalidated || wsGen !== authGenerationRef.current) return;
+      if (!hasAuthenticatedSession() || userRef.current.id !== wsUserId) return;
+      closeActiveWebSocket();
+      const ws = new WebSocket(getWebSocketUrl());
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -676,9 +1063,29 @@ function AppContent() {
       };
 
       ws.onmessage = (event) => {
+        if (
+          unmounted ||
+          wsGen !== authGenerationRef.current ||
+          wsRef.current !== ws ||
+          userRef.current.id !== wsUserId
+        ) {
+          return;
+        }
         try {
           const data = JSON.parse(String(event.data || '{}'));
           const me = userRef.current;
+
+          if (
+            data.type === 'auth:revoked' ||
+            (data.type === 'auth:error' &&
+              (data.code === 'session_revoked' || data.code === 'session_invalid'))
+          ) {
+            authInvalidated = true;
+            if (wsGen === authGenerationRef.current) {
+              window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+            }
+            return;
+          }
 
           if (data.type === 'dm:presence' && Array.isArray(data.onlineUserIds)) {
             const onlineSet = new Set<string>(data.onlineUserIds);
@@ -912,8 +1319,17 @@ function AppContent() {
         }
       };
 
-      ws.onclose = () => {
-        if (!unmounted) {
+      ws.onclose = (event) => {
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
+        if (unmounted || wsGen !== authGenerationRef.current) return;
+        if (event.code === 4401) {
+          authInvalidated = true;
+          window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+          return;
+        }
+        if (!authInvalidated && hasAuthenticatedSession() && userRef.current.id === wsUserId) {
           reconnectTimer = setTimeout(connect, 2500);
         }
       };
@@ -924,32 +1340,30 @@ function AppContent() {
     return () => {
       unmounted = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      Object.values(typingClearTimersRef.current).forEach(clearTimeout);
-      if (wsRef.current) {
-        try {
-          wsRef.current.close();
-        } catch {}
-        wsRef.current = null;
-      }
+      closeActiveWebSocket();
     };
-  }, [user.id, hydrateFromServer]);
+  }, [authStatus, user.id, authEpoch, hydratedAuthKey, closeActiveWebSocket, hydrateFromServer]);
 
-  // Re-identify WS when privacy flags toggle
+  // Re-identify WS when privacy flags toggle (only after authoritative hydration)
   useEffect(() => {
     const ws = wsRef.current;
-    const token = getAuthToken();
-    if (ws && ws.readyState === WebSocket.OPEN && token) {
+    if (
+      ws &&
+      ws.readyState === WebSocket.OPEN &&
+      authStatus === 'authenticated' &&
+      hasAuthenticatedSession() &&
+      hydratedUserIdRef.current === user.id
+    ) {
       ws.send(
         JSON.stringify({
           type: 'social:auth',
-          token,
           showActivityStatus: user.showActivityStatus !== false,
           readReceiptsEnabled: user.readReceiptsEnabled !== false,
           typingIndicatorsEnabled: user.typingIndicatorsEnabled !== false,
         })
       );
     }
-  }, [user.id, user.showActivityStatus, user.readReceiptsEnabled, user.typingIndicatorsEnabled]);
+  }, [authStatus, user.id, user.showActivityStatus, user.readReceiptsEnabled, user.typingIndicatorsEnabled]);
 
   // Synchronize light / dark mode cleanly via Tailwind `.dark` class
   useEffect(() => {
@@ -977,20 +1391,24 @@ function AppContent() {
       );
       applyTextSizeToDocument(user.textSize || 'default');
     }
-    saveQuietPrefs({
-      quietHoursEnabled: Boolean(user.quietHoursEnabled),
-      quietHoursStart: user.quietHoursStart || '22:00',
-      quietHoursEnd: user.quietHoursEnd || '07:00',
-      readingStreakNotifs: user.readingStreakNotifs !== false,
-      chatStreakNotifs: user.chatStreakNotifs !== false,
-      soundEffectsEnabled: Boolean(user.soundEffectsEnabled),
-      hapticsEnabled: user.hapticsEnabled !== false,
-      reduceMotion: Boolean(user.reduceMotion),
-      reduceTransparency: Boolean(user.reduceTransparency),
-      showStreakBadges: user.showStreakBadges !== false,
-      textSize: user.textSize || 'default',
-    });
+    if (authStatus === 'authenticated' && hydratedUserIdRef.current === user.id) {
+      saveQuietPrefs({
+        quietHoursEnabled: Boolean(user.quietHoursEnabled),
+        quietHoursStart: user.quietHoursStart || '22:00',
+        quietHoursEnd: user.quietHoursEnd || '07:00',
+        readingStreakNotifs: user.readingStreakNotifs !== false,
+        chatStreakNotifs: user.chatStreakNotifs !== false,
+        soundEffectsEnabled: Boolean(user.soundEffectsEnabled),
+        hapticsEnabled: user.hapticsEnabled !== false,
+        reduceMotion: Boolean(user.reduceMotion),
+        reduceTransparency: Boolean(user.reduceTransparency),
+        showStreakBadges: user.showStreakBadges !== false,
+        textSize: user.textSize || 'default',
+      });
+    }
   }, [
+    authStatus,
+    user.id,
     user.quietHoursEnabled,
     user.quietHoursStart,
     user.quietHoursEnd,
@@ -1004,24 +1422,38 @@ function AppContent() {
     user.textSize,
   ]);
 
-  // Persist State Changes (scoped per active user for multi-account accuracy)
+  // Persist State Changes only for authenticated non-guest runtime (scoped per active user)
   useEffect(() => {
+    if (authStatus !== 'authenticated' || !user.id || IS_PRODUCTION_BUILD) return;
     const hasQueryUserOverride =
       typeof window !== 'undefined' &&
       Boolean(new URLSearchParams(window.location.search).get('userId')?.trim());
     if (!hasQueryUserOverride) {
       safeStorage.setJSON(USER_STORAGE_KEY, user);
     }
-  }, [user]);
-  useEffect(() => safeStorage.setJSON(POSTS_STORAGE_KEY, posts), [posts]);
-  useEffect(() => safeStorage.setJSON(STORIES_STORAGE_KEY, stories), [stories]);
-  useEffect(() => safeStorage.setJSON(REELS_STORAGE_KEY, reels), [reels]);
+  }, [authStatus, user]);
   useEffect(() => {
+    if (authStatus !== 'authenticated' || IS_PRODUCTION_BUILD) return;
+    safeStorage.setJSON(POSTS_STORAGE_KEY, posts);
+  }, [authStatus, posts]);
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || IS_PRODUCTION_BUILD) return;
+    safeStorage.setJSON(STORIES_STORAGE_KEY, stories);
+  }, [authStatus, stories]);
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || IS_PRODUCTION_BUILD) return;
+    safeStorage.setJSON(REELS_STORAGE_KEY, reels);
+  }, [authStatus, reels]);
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !user.id || IS_PRODUCTION_BUILD) return;
     if (conversationsOwnerRef.current !== user.id) return;
     const convKey = user.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${user.id}`;
     safeStorage.setJSON(convKey, conversations);
-  }, [conversations, user.id]);
-  useEffect(() => safeStorage.setJSON(NOTIFS_STORAGE_KEY, notifications), [notifications]);
+  }, [authStatus, conversations, user.id]);
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || IS_PRODUCTION_BUILD) return;
+    safeStorage.setJSON(NOTIFS_STORAGE_KEY, notifications);
+  }, [authStatus, notifications]);
   useEffect(
     () => saveSubscribedWebtoons(subscribedWebtoons),
     [subscribedWebtoons]
@@ -1030,36 +1462,55 @@ function AppContent() {
   useEffect(() => saveLikedEpisodes(likedEpisodes), [likedEpisodes]);
 
   const handleUpdateUserAndSync = useCallback((updated: Partial<User>) => {
+    const syncKeys = [
+      'name',
+      'username',
+      'avatar',
+      'bio',
+      'isVerified',
+      'showActivityStatus',
+      'readReceiptsEnabled',
+      'typingIndicatorsEnabled',
+      'allowMessagesFrom',
+      'storyDefaultAudience',
+      'storyReplyPermission',
+      'saveStoriesToArchive',
+      'followingIds',
+      'blockedUserIds',
+      'mutedUserIds',
+      'closeFriendIds',
+      'hiddenStoryUserIds',
+      'mutedStoryAuthorIds',
+      'quietHoursEnabled',
+      'quietHoursStart',
+      'quietHoursEnd',
+      'readingStreakNotifs',
+      'chatStreakNotifs',
+      'soundEffectsEnabled',
+      'hapticsEnabled',
+      'reduceMotion',
+      'reduceTransparency',
+      'showStreakBadges',
+      'profileViewsEnabled',
+      'preferredLanguage',
+    ] as const;
+
+    const syncPayload: Partial<User> = {};
+    for (const key of syncKeys) {
+      if (key in updated && updated[key] !== undefined) {
+        (syncPayload as any)[key] = updated[key];
+      }
+    }
+
     setUser((prev) => {
       const next = { ...prev, ...updated };
-      socialApi
-        .updatePrivacy(next.id, {
-          showActivityStatus: next.showActivityStatus !== false,
-          readReceiptsEnabled: next.readReceiptsEnabled !== false,
-          typingIndicatorsEnabled: next.typingIndicatorsEnabled !== false,
-          allowMessagesFrom: next.allowMessagesFrom || 'everyone',
-          storyDefaultAudience: next.storyDefaultAudience || 'everyone',
-          storyReplyPermission: next.storyReplyPermission || 'everyone',
-          saveStoriesToArchive: next.saveStoriesToArchive !== false,
-          closeFriendIds: next.closeFriendIds || [],
-          mutedStoryAuthorIds: next.mutedStoryAuthorIds || [],
-          blockedUserIds: next.blockedUserIds || [],
-          followingIds: next.followingIds || [],
-          quietHoursEnabled: Boolean(next.quietHoursEnabled),
-          quietHoursStart: next.quietHoursStart || '22:00',
-          quietHoursEnd: next.quietHoursEnd || '07:00',
-          readingStreakNotifs: next.readingStreakNotifs !== false,
-          chatStreakNotifs: next.chatStreakNotifs !== false,
-          soundEffectsEnabled: Boolean(next.soundEffectsEnabled),
-          hapticsEnabled: next.hapticsEnabled !== false,
-          reduceMotion: Boolean(next.reduceMotion),
-          reduceTransparency: Boolean(next.reduceTransparency),
-          showStreakBadges: next.showStreakBadges !== false,
-          ...(typeof next.profileViewsEnabled === 'boolean'
-            ? { profileViewsEnabled: next.profileViewsEnabled }
-            : {}),
-        })
-        .catch(() => {});
+      if (
+        Object.keys(syncPayload).length > 0 &&
+        hydratedUserIdRef.current === next.id &&
+        hasAuthenticatedSession()
+      ) {
+        socialApi.updatePrivacy(next.id, syncPayload).catch(() => {});
+      }
       return next;
     });
   }, []);
@@ -1130,7 +1581,9 @@ function AppContent() {
     );
 
     if (typeof navigator === 'undefined' || navigator.onLine) {
-      socialApi.updatePrivacy(user.id, { followingIds: optimisticFollowing }).catch(() => {});
+      if (hydratedUserIdRef.current === user.id && hasAuthenticatedSession()) {
+        socialApi.updatePrivacy(user.id, { followingIds: optimisticFollowing }).catch(() => {});
+      }
       showToast(
         wasFollowing
           ? `Unsubscribed from ${resolvedTarget.name || 'creator'}`
@@ -1783,7 +2236,9 @@ function AppContent() {
     );
 
     try {
-      await ensureAuthSession(user.id);
+      if (!hasAuthenticatedSession()) {
+        await ensureAuthSession(user.id);
+      }
       const res = await socialApi.sendMessage({
         conversationId: convId,
         senderId: user.id,
@@ -1892,7 +2347,9 @@ function AppContent() {
     );
 
     try {
-      await ensureAuthSession(user.id);
+      if (!hasAuthenticatedSession()) {
+        await ensureAuthSession(user.id);
+      }
       const res = await socialApi.sendMessage({
         conversationId: convId,
         senderId: user.id,
@@ -2329,29 +2786,76 @@ function AppContent() {
       .catch(() => {});
   }, []);
 
-  const handleDeleteAccountLocal = useCallback(() => {
+  const handleLogout = useCallback(async () => {
+    skipAutoTelegramRef.current = true;
+    authGenerationRef.current += 1;
+    setTelegramOnboarding(null);
+    const outgoingId = userRef.current?.id;
+    hydratedUserIdRef.current = null;
+    setHydratedAuthKey('');
+    closeActiveWebSocket();
+    try {
+      await authApi.logout();
+    } catch {
+      clearAuthSession();
+    }
     [
       USER_STORAGE_KEY,
+      LEGACY_USER_STORAGE_KEY,
+      POSTS_STORAGE_KEY,
+      LEGACY_POSTS_STORAGE_KEY,
+      STORIES_STORAGE_KEY,
+      LEGACY_STORIES_STORAGE_KEY,
+      REELS_STORAGE_KEY,
+      LEGACY_REELS_STORAGE_KEY,
+      CONVS_STORAGE_KEY,
+      LEGACY_CONVS_STORAGE_KEY,
+      NOTIFS_STORAGE_KEY,
+      LEGACY_NOTIFS_STORAGE_KEY,
+      ...(outgoingId && outgoingId !== 'user-me' ? [`${CONVS_STORAGE_KEY}:${outgoingId}`] : []),
+    ].forEach((k) => safeStorage.removeItem(k));
+    clearAccountRuntimeState({ wipeCreators: true, wipeFeed: true });
+    setUser({ ...GUEST_USER_SHELL });
+    setSessionExpiredNotice(null);
+    setAuthStatus('unauthenticated');
+    openHome();
+    setShowAuthModal(true);
+    showToast(t('signed_out', 'Signed out'), { type: 'info' });
+  }, [openHome, showToast, t, closeActiveWebSocket, clearAccountRuntimeState]);
+
+  const handleDeleteAccountLocal = useCallback(async () => {
+    skipAutoTelegramRef.current = true;
+    authGenerationRef.current += 1;
+    setTelegramOnboarding(null);
+    const outgoingId = userRef.current?.id;
+    hydratedUserIdRef.current = null;
+    setHydratedAuthKey('');
+    closeActiveWebSocket();
+    try {
+      await authApi.logout();
+    } catch {
+      clearAuthSession();
+    }
+    [
+      USER_STORAGE_KEY,
+      LEGACY_USER_STORAGE_KEY,
       POSTS_STORAGE_KEY,
       STORIES_STORAGE_KEY,
       REELS_STORAGE_KEY,
       CONVS_STORAGE_KEY,
       NOTIFS_STORAGE_KEY,
       'enmmoe_reading_streak_v1',
+      ...(outgoingId && outgoingId !== 'user-me' ? [getReadingStreakStorageKey(outgoingId), `${CONVS_STORAGE_KEY}:${outgoingId}`] : []),
       'enmmoe_reading_progress_v1',
     ].forEach((k) => safeStorage.removeItem(k));
-    const resetStreak = loadReadingStreakState();
-    setUser({
-      ...CURRENT_USER,
-      readingStreak: resetStreak,
-      storiesReadCount: 0,
-      totalReadingSeconds: 0,
-    });
-    setActiveConversationId('');
+    clearAccountRuntimeState({ wipeCreators: true, wipeFeed: true });
+    setUser({ ...GUEST_USER_SHELL });
+    setSessionExpiredNotice(null);
+    setAuthStatus('unauthenticated');
     openHome();
     setShowAuthModal(true);
     showToast('Local session cleared for account deletion', { type: 'info' });
-  }, [openHome, showToast]);
+  }, [openHome, showToast, closeActiveWebSocket, clearAccountRuntimeState]);
 
   const handleDeleteMessage = async (
     convId: string,
@@ -2614,7 +3118,9 @@ function AppContent() {
     }
     const creator = creators.find((c) => c.id === story.authorId);
     try {
-      await ensureAuthSession(user.id);
+      if (!hasAuthenticatedSession()) {
+        await ensureAuthSession(user.id);
+      }
       const convRes = await socialApi.createOrGetConversation({
         userId: user.id,
         targetUserId: story.authorId,
@@ -2852,6 +3358,93 @@ function AppContent() {
       });
     }
   }, [isProfileVisible]);
+
+  if (authStatus === 'checking') {
+    return (
+      <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
+        <EnmmoeIntro isDark={user.theme === 'dark'} reduceMotion={Boolean(user.reduceMotion)} />
+        <div className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center gap-4 bg-white dark:bg-black text-black dark:text-white px-6">
+          <EnmmoeLogo height={40} ariaLabel="enmmoe" />
+          <EnmmoeInlineLoader label={t('checking_session', 'Restoring session...')} />
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === 'unauthenticated') {
+    return (
+      <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
+        <div
+          id="enmmoe-auth-gate"
+          className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center px-6 bg-white dark:bg-black text-black dark:text-white relative overflow-hidden"
+        >
+          <div className="flex flex-col items-center text-center max-w-sm space-y-3">
+            <EnmmoeLogo height={42} ariaLabel="enmmoe" />
+            <p className="text-[15px] text-[#8E8E93]">
+              Sign in or create an account to read webtoons, follow creators, and message friends.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowAuthModal(true)}
+              className="mt-2 min-h-[44px] px-6 rounded-2xl bg-[#0A84FF] text-white text-[15px] font-semibold ios-press cursor-pointer"
+            >
+              Continue to Sign In
+            </button>
+          </div>
+          <AuthModal
+            isOpen={true}
+            dismissible={false}
+            initialMode={sessionExpiredNotice ? 'login' : 'signup'}
+            sessionExpiredMessage={sessionExpiredNotice || undefined}
+            telegramOnboarding={telegramOnboarding}
+            onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
+            onClose={() => {}}
+            onSuccess={(newUser) => {
+              skipAutoTelegramRef.current = false;
+              authGenerationRef.current += 1;
+              closeActiveWebSocket();
+              setTelegramOnboarding(null);
+              hydratedUserIdRef.current = null;
+              setHydratedAuthKey('');
+              clearAccountRuntimeState({ wipeCreators: true, wipeFeed: IS_PRODUCTION_BUILD });
+              setActiveReadingStreakUserId(newUser.id);
+              const scopedStreak = loadReadingStreakState(newUser.id);
+              const quietPrefs = loadQuietPrefs();
+              const convKey =
+                newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
+              const nextCached = IS_PRODUCTION_BUILD
+                ? []
+                : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+              conversationsOwnerRef.current = newUser.id;
+              setConversations(Array.isArray(nextCached) ? nextCached : []);
+              setUser({
+                ...GUEST_USER_SHELL,
+                ...newUser,
+                readingStreak: scopedStreak,
+                storiesReadCount: scopedStreak.totalEpisodesCompleted,
+                totalReadingSeconds: scopedStreak.totalReadingSeconds,
+                quietHoursEnabled: quietPrefs.quietHoursEnabled,
+                quietHoursStart: quietPrefs.quietHoursStart,
+                quietHoursEnd: quietPrefs.quietHoursEnd,
+                readingStreakNotifs: quietPrefs.readingStreakNotifs,
+                chatStreakNotifs: quietPrefs.chatStreakNotifs,
+                soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
+                hapticsEnabled: quietPrefs.hapticsEnabled,
+                reduceMotion: quietPrefs.reduceMotion,
+                reduceTransparency: quietPrefs.reduceTransparency,
+                showStreakBadges: quietPrefs.showStreakBadges,
+                textSize: quietPrefs.textSize ?? 'default',
+              });
+              setSessionExpiredNotice(null);
+              setAuthStatus('authenticated');
+              setAuthEpoch((prev) => prev + 1);
+              setShowAuthModal(false);
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
@@ -3138,6 +3731,7 @@ function AppContent() {
                   onToggleSavePost={handleToggleSavePost}
                   onDeleteAccount={handleDeleteAccountLocal}
                   onOpenAuthModal={() => setShowAuthModal(true)}
+                  onLogout={handleLogout}
                   onOpenEditProfile={() => setShowEditProfileModal(true)}
                 />
               </motion.div>
@@ -3347,17 +3941,62 @@ function AppContent() {
         {showAuthModal && (
           <AuthModal
             isOpen={showAuthModal}
-            onClose={() => setShowAuthModal(false)}
-            onSuccess={(newUser) => {
-              if (newUser.id !== user.id) {
-                const convKey =
-                  newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
-                const nextCached = safeStorage.getJSON<SocialConversation[]>(convKey, []);
-                conversationsOwnerRef.current = newUser.id;
-                setConversations(Array.isArray(nextCached) ? nextCached : []);
-                setActiveConversationId('');
+            dismissible={authStatus === 'authenticated'}
+            initialMode="login"
+            sessionExpiredMessage={sessionExpiredNotice || undefined}
+            telegramOnboarding={telegramOnboarding}
+            onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
+            onClose={() => {
+              if (authStatus === 'authenticated') {
+                setShowAuthModal(false);
               }
-              setUser(newUser);
+            }}
+            onSuccess={(newUser) => {
+              skipAutoTelegramRef.current = false;
+              authGenerationRef.current += 1;
+              closeActiveWebSocket();
+              setTelegramOnboarding(null);
+              hydratedUserIdRef.current = null;
+              setHydratedAuthKey('');
+              const isDifferentAccount = newUser.id !== user.id;
+              clearAccountRuntimeState({
+                wipeCreators: IS_PRODUCTION_BUILD || isDifferentAccount,
+                wipeFeed: IS_PRODUCTION_BUILD,
+              });
+              setActiveReadingStreakUserId(newUser.id);
+              const scopedStreak = loadReadingStreakState(newUser.id);
+              const quietPrefs = loadQuietPrefs();
+              const convKey =
+                newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
+              const nextCached = IS_PRODUCTION_BUILD
+                ? []
+                : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+              conversationsOwnerRef.current = newUser.id;
+              setConversations(Array.isArray(nextCached) ? nextCached : []);
+              setUser({
+                ...GUEST_USER_SHELL,
+                ...newUser,
+                readingStreak: scopedStreak,
+                storiesReadCount: scopedStreak.totalEpisodesCompleted,
+                totalReadingSeconds: scopedStreak.totalReadingSeconds,
+                quietHoursEnabled: quietPrefs.quietHoursEnabled,
+                quietHoursStart: quietPrefs.quietHoursStart,
+                quietHoursEnd: quietPrefs.quietHoursEnd,
+                readingStreakNotifs: quietPrefs.readingStreakNotifs,
+                chatStreakNotifs: quietPrefs.chatStreakNotifs,
+                soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
+                hapticsEnabled: quietPrefs.hapticsEnabled,
+                reduceMotion: quietPrefs.reduceMotion,
+                reduceTransparency: quietPrefs.reduceTransparency,
+                showStreakBadges: quietPrefs.showStreakBadges,
+                textSize: quietPrefs.textSize ?? 'default',
+              });
+              if (isDifferentAccount) {
+                openHome();
+              }
+              setSessionExpiredNotice(null);
+              setAuthStatus('authenticated');
+              setAuthEpoch((prev) => prev + 1);
               setShowAuthModal(false);
             }}
           />
@@ -3465,7 +4104,7 @@ function AppContent() {
           isOpen={showEditProfileModal}
           onClose={() => setShowEditProfileModal(false)}
           currentUser={user}
-          onSave={(updated) => setUser((prev) => ({ ...prev, ...updated }))}
+          onSave={handleUpdateUserAndSync}
         />
 
         <ReportModal

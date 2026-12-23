@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import pg from 'pg';
 import { logEvent } from './infra.js';
 
@@ -34,6 +35,21 @@ function parseSslConfig(connectionString: string): pg.PoolConfig['ssl'] {
   }
 }
 
+function normalizePoolConnectionString(connectionString: string, ssl: pg.PoolConfig['ssl']): string {
+  if (!ssl) return connectionString;
+  try {
+    const parsed = new URL(connectionString);
+    const sslMode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+    if (sslMode === 'prefer' || sslMode === 'require' || sslMode === 'verify-ca') {
+      parsed.searchParams.set('sslmode', 'verify-full');
+      return parsed.toString();
+    }
+  } catch {
+    // Keep original connection string if URL parsing fails
+  }
+  return connectionString;
+}
+
 export function isDatabaseConfigured(): boolean {
   const url = process.env.DATABASE_URL?.trim() || '';
   return Boolean(url && !url.includes('MY_DATABASE_URL'));
@@ -49,10 +65,11 @@ export function getDatabasePool(): pg.Pool {
   }
   const rawMax = Number(process.env.DATABASE_POOL_MAX);
   const max = Number.isFinite(rawMax) && rawMax >= 1 && rawMax <= 50 ? Math.floor(rawMax) : 10;
+  const ssl = parseSslConfig(connectionString);
 
   const pool = new Pool({
-    connectionString,
-    ssl: parseSslConfig(connectionString),
+    connectionString: normalizePoolConnectionString(connectionString, ssl),
+    ssl,
     max,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
