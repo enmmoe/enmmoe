@@ -66,7 +66,6 @@ import { BackButton } from './BackButton';
 import { EnmmoeLogo } from './EnmmoeLogo';
 import { HamburgerButton } from './HamburgerButton';
 import { useBackLayer, useOptionalNavigation } from '../navigation/NavigationContext';
-import { SettingsView } from './SettingsView';
 import { ProfileViewsScreen } from './ProfileViewsScreen';
 import {
   BadgesExplanationModal,
@@ -76,8 +75,14 @@ import {
 import { AchievementShowcaseModal } from './AchievementShowcaseModal';
 import { ProfilePrivacyModal } from './ProfilePrivacyModal';
 import { ReportModal } from './ReportModal';
-import { UserProfileModal } from './UserProfileModal';
 import { HighlightEditorModal, StoryArchiveModal } from './StoryHighlightsModal';
+
+const SettingsView = React.lazy(() =>
+  import('./SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const UserProfileModal = React.lazy(() =>
+  import('./UserProfileModal').then((m) => ({ default: m.UserProfileModal }))
+);
 import { WebtoonReaderModal, getAllReadingProgress } from './WebtoonReaderModal';
 import {
   Avatar,
@@ -698,17 +703,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   if (showSettingsPage) {
     return (
-      <SettingsView
-        currentUser={currentUser}
-        creators={creators}
-        posts={safePosts}
-        onBack={() => setShowSettingsPage(false)}
-        onUpdateUser={(updated) => onUpdateUser?.(updated)}
-        onToggleBlockUser={onToggleBlockUser}
-        onToggleSavePost={onToggleSave}
-        onDeleteAccount={onDeleteAccount}
-        onOpenEditProfile={onOpenEditProfile}
-      />
+      <React.Suspense
+        fallback={
+          <div className="min-h-full bg-[#F2F2F7] dark:bg-black flex items-center justify-center p-8 text-[14px] text-[#8E8E93]">
+            Loading settings...
+          </div>
+        }
+      >
+        <SettingsView
+          currentUser={currentUser}
+          creators={creators}
+          posts={safePosts}
+          onBack={() => setShowSettingsPage(false)}
+          onUpdateUser={(updated) => onUpdateUser?.(updated)}
+          onToggleBlockUser={onToggleBlockUser}
+          onToggleSavePost={onToggleSave}
+          onDeleteAccount={onDeleteAccount}
+          onOpenEditProfile={onOpenEditProfile}
+        />
+      </React.Suspense>
     );
   }
 
@@ -2306,31 +2319,33 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       <AnimatePresence>
         {inspectUser && (
-          <UserProfileModal
-            isOpen={!!inspectUser}
-            user={inspectUser}
-            currentUser={currentUser}
-            creators={creators}
-            posts={safePosts}
-            isFollowing={(currentUser.followingIds || []).includes(inspectUser.id)}
-            onToggleFollow={(id) => onToggleFollow?.(id)}
-            onSendMessage={(targetId) => {
-              setInspectUser(null);
-              onSendMessage?.(targetId);
-            }}
-            onOpenEditProfile={onOpenEditProfile}
-            onOpenBadgeInfo={() => setShowBadgesExplanation(true)}
-            onOpenUserProfile={onOpenUserProfile}
-            onOpenStoryReader={(bookId, ep) => {
-              setInspectUser(null);
-              handleOpenReader(bookId, ep);
-            }}
-            onUpdateUser={onUpdateUser}
-            onToggleBlockUser={onToggleBlockUser}
-            onOpenReportModal={onOpenReportModal}
-            onReportAccount={onReportAccount}
-            onClose={() => setInspectUser(null)}
-          />
+          <React.Suspense fallback={null}>
+            <UserProfileModal
+              isOpen={!!inspectUser}
+              user={inspectUser}
+              currentUser={currentUser}
+              creators={creators}
+              posts={safePosts}
+              isFollowing={(currentUser.followingIds || []).includes(inspectUser.id)}
+              onToggleFollow={(id) => onToggleFollow?.(id)}
+              onSendMessage={(targetId) => {
+                setInspectUser(null);
+                onSendMessage?.(targetId);
+              }}
+              onOpenEditProfile={onOpenEditProfile}
+              onOpenBadgeInfo={() => setShowBadgesExplanation(true)}
+              onOpenUserProfile={onOpenUserProfile}
+              onOpenStoryReader={(bookId, ep) => {
+                setInspectUser(null);
+                handleOpenReader(bookId, ep);
+              }}
+              onUpdateUser={onUpdateUser}
+              onToggleBlockUser={onToggleBlockUser}
+              onOpenReportModal={onOpenReportModal}
+              onReportAccount={onReportAccount}
+              onClose={() => setInspectUser(null)}
+            />
+          </React.Suspense>
         )}
       </AnimatePresence>
 

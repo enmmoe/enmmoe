@@ -28,28 +28,14 @@ import {
 } from './data/socialMockData';
 import { useLanguage } from './utils/i18n';
 
-// Views
+// Views (keep PulseView eager as initial Home tab)
 import { BottomNav } from './components/BottomNav';
-import { HomeFeedView } from './components/HomeFeedView';
-import { MessagesHubView } from './components/MessagesHubView';
-import { DiscoverView } from './components/DiscoverView';
 import { PulseView } from './components/PulseView';
-import { ProfileView } from './components/ProfileView';
-import { SettingsView } from './components/SettingsView';
 
-// Modals & Overlays
-import { StoryViewerModal } from './components/StoryViewerModal';
-import { StoryCreatorModal } from './components/StoryCreatorModal';
-import { CreateModal } from './components/CreateModal';
-import { CommentDrawer } from './components/CommentDrawer';
-import { NotificationsModal } from './components/NotificationsModal';
-import { EditProfileModal } from './components/EditProfileModal';
-import { ReportModal } from './components/ReportModal';
-import { AuthModal } from './components/AuthModal';
-import { ForwardModal, ForwardMessagePayload } from './components/ForwardModal';
-import { WebtoonReaderModal } from './components/WebtoonReaderModal';
+// Overlays kept eager for instant first paint
 import { EnmmoeIntro } from './components/EnmmoeIntro';
 import { EnmmoeInlineLoader, EnmmoeLogo } from './components/EnmmoeLogo';
+import type { ForwardMessagePayload } from './components/ForwardModal';
 import { OfflineBanner, ToastProvider, useToast } from './components/ui';
 import {
   IS_PRODUCTION_BUILD,
@@ -108,9 +94,54 @@ import {
   toggleWebtoonSubscription,
 } from './utils/webtoonInteractions';
 
-const WebtoonGameModal = React.lazy(() =>
-  import('./game/WebtoonGameModal').then((m) => ({
-    default: m.WebtoonGameModal,
+const HomeFeedView = React.lazy(() =>
+  import('./components/HomeFeedView').then((m) => ({ default: m.HomeFeedView }))
+);
+const MessagesHubView = React.lazy(() =>
+  import('./components/MessagesHubView').then((m) => ({ default: m.MessagesHubView }))
+);
+const DiscoverView = React.lazy(() =>
+  import('./components/DiscoverView').then((m) => ({ default: m.DiscoverView }))
+);
+const ProfileView = React.lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const SettingsView = React.lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const StoryViewerModal = React.lazy(() =>
+  import('./components/StoryViewerModal').then((m) => ({ default: m.StoryViewerModal }))
+);
+const StoryCreatorModal = React.lazy(() =>
+  import('./components/StoryCreatorModal').then((m) => ({ default: m.StoryCreatorModal }))
+);
+const CreateModal = React.lazy(() =>
+  import('./components/CreateModal').then((m) => ({ default: m.CreateModal }))
+);
+const CommentDrawer = React.lazy(() =>
+  import('./components/CommentDrawer').then((m) => ({ default: m.CommentDrawer }))
+);
+const NotificationsModal = React.lazy(() =>
+  import('./components/NotificationsModal').then((m) => ({ default: m.NotificationsModal }))
+);
+const EditProfileModal = React.lazy(() =>
+  import('./components/EditProfileModal').then((m) => ({ default: m.EditProfileModal }))
+);
+const ReportModal = React.lazy(() =>
+  import('./components/ReportModal').then((m) => ({ default: m.ReportModal }))
+);
+const AuthModal = React.lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const ForwardModal = React.lazy(() =>
+  import('./components/ForwardModal').then((m) => ({ default: m.ForwardModal }))
+);
+const WebtoonReaderModal = React.lazy(() =>
+  import('./components/WebtoonReaderModal').then((m) => ({ default: m.WebtoonReaderModal }))
+);
+const GamePlaceholderModal = React.lazy(() =>
+  import('./components/GamePlaceholderModal').then((m) => ({
+    default: m.GamePlaceholderModal,
   }))
 );
 
@@ -481,6 +512,17 @@ function AppContent() {
   const [messageToForward, setMessageToForward] = useState<SocialMessage | null>(null);
   const [storyToShare, setStoryToShare] = useState<Story | null>(null);
   const [gameOpen, setGameOpen] = useState(false);
+  const [mountedLazy, setMountedLazy] = useState({
+    messages: false,
+    discover: false,
+    pulse: false,
+    profile: false,
+    storyCreator: false,
+    create: false,
+    notifications: false,
+    editProfile: false,
+    report: false,
+  });
 
   // Android / browser hardware back integration for global overlays & modals
   useBackLayer(
@@ -3324,6 +3366,46 @@ function AppContent() {
   const isPulseVisible = showPulseTab && !isDeepScreen;
   const isProfileVisible = showMyProfileTab && !isDeepScreen;
 
+  useEffect(() => {
+    setMountedLazy((prev) => {
+      const next = {
+        messages: prev.messages || showMessagesTab,
+        discover: prev.discover || showDiscoverTab,
+        pulse: prev.pulse || showPulseTab,
+        profile: prev.profile || showMyProfileTab,
+        storyCreator: prev.storyCreator || showStoryCreatorModal,
+        create: prev.create || showCreateModal,
+        notifications: prev.notifications || showNotificationsModal,
+        editProfile: prev.editProfile || showEditProfileModal,
+        report: prev.report || Boolean(reportingTargetId),
+      };
+      if (
+        next.messages === prev.messages &&
+        next.discover === prev.discover &&
+        next.pulse === prev.pulse &&
+        next.profile === prev.profile &&
+        next.storyCreator === prev.storyCreator &&
+        next.create === prev.create &&
+        next.notifications === prev.notifications &&
+        next.editProfile === prev.editProfile &&
+        next.report === prev.report
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [
+    showMessagesTab,
+    showDiscoverTab,
+    showPulseTab,
+    showMyProfileTab,
+    showStoryCreatorModal,
+    showCreateModal,
+    showNotificationsModal,
+    showEditProfileModal,
+    reportingTargetId,
+  ]);
+
   // Restore saved tab scrollTop whenever switching back to a tab
   React.useLayoutEffect(() => {
     if (isHomeVisible && homeScrollRef.current) {
@@ -3397,56 +3479,64 @@ function AppContent() {
               Continue to Sign In
             </button>
           </div>
-          <AuthModal
-            isOpen={true}
-            dismissible={false}
-            initialMode={sessionExpiredNotice ? 'login' : 'signup'}
-            sessionExpiredMessage={sessionExpiredNotice || undefined}
-            telegramOnboarding={telegramOnboarding}
-            onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
-            onClose={() => {}}
-            onSuccess={(newUser) => {
-              skipAutoTelegramRef.current = false;
-              authGenerationRef.current += 1;
-              closeActiveWebSocket();
-              setTelegramOnboarding(null);
-              hydratedUserIdRef.current = null;
-              setHydratedAuthKey('');
-              clearAccountRuntimeState({ wipeCreators: true, wipeFeed: IS_PRODUCTION_BUILD });
-              setActiveReadingStreakUserId(newUser.id);
-              const scopedStreak = loadReadingStreakState(newUser.id);
-              const quietPrefs = loadQuietPrefs();
-              const convKey =
-                newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
-              const nextCached = IS_PRODUCTION_BUILD
-                ? []
-                : safeStorage.getJSON<SocialConversation[]>(convKey, []);
-              conversationsOwnerRef.current = newUser.id;
-              setConversations(Array.isArray(nextCached) ? nextCached : []);
-              setUser({
-                ...GUEST_USER_SHELL,
-                ...newUser,
-                readingStreak: scopedStreak,
-                storiesReadCount: scopedStreak.totalEpisodesCompleted,
-                totalReadingSeconds: scopedStreak.totalReadingSeconds,
-                quietHoursEnabled: quietPrefs.quietHoursEnabled,
-                quietHoursStart: quietPrefs.quietHoursStart,
-                quietHoursEnd: quietPrefs.quietHoursEnd,
-                readingStreakNotifs: quietPrefs.readingStreakNotifs,
-                chatStreakNotifs: quietPrefs.chatStreakNotifs,
-                soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
-                hapticsEnabled: quietPrefs.hapticsEnabled,
-                reduceMotion: quietPrefs.reduceMotion,
-                reduceTransparency: quietPrefs.reduceTransparency,
-                showStreakBadges: quietPrefs.showStreakBadges,
-                textSize: quietPrefs.textSize ?? 'default',
-              });
-              setSessionExpiredNotice(null);
-              setAuthStatus('authenticated');
-              setAuthEpoch((prev) => prev + 1);
-              setShowAuthModal(false);
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="mt-4">
+                <EnmmoeInlineLoader label="Loading..." />
+              </div>
+            }
+          >
+            <AuthModal
+              isOpen={true}
+              dismissible={false}
+              initialMode={sessionExpiredNotice ? 'login' : 'signup'}
+              sessionExpiredMessage={sessionExpiredNotice || undefined}
+              telegramOnboarding={telegramOnboarding}
+              onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
+              onClose={() => {}}
+              onSuccess={(newUser) => {
+                skipAutoTelegramRef.current = false;
+                authGenerationRef.current += 1;
+                closeActiveWebSocket();
+                setTelegramOnboarding(null);
+                hydratedUserIdRef.current = null;
+                setHydratedAuthKey('');
+                clearAccountRuntimeState({ wipeCreators: true, wipeFeed: IS_PRODUCTION_BUILD });
+                setActiveReadingStreakUserId(newUser.id);
+                const scopedStreak = loadReadingStreakState(newUser.id);
+                const quietPrefs = loadQuietPrefs();
+                const convKey =
+                  newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
+                const nextCached = IS_PRODUCTION_BUILD
+                  ? []
+                  : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+                conversationsOwnerRef.current = newUser.id;
+                setConversations(Array.isArray(nextCached) ? nextCached : []);
+                setUser({
+                  ...GUEST_USER_SHELL,
+                  ...newUser,
+                  readingStreak: scopedStreak,
+                  storiesReadCount: scopedStreak.totalEpisodesCompleted,
+                  totalReadingSeconds: scopedStreak.totalReadingSeconds,
+                  quietHoursEnabled: quietPrefs.quietHoursEnabled,
+                  quietHoursStart: quietPrefs.quietHoursStart,
+                  quietHoursEnd: quietPrefs.quietHoursEnd,
+                  readingStreakNotifs: quietPrefs.readingStreakNotifs,
+                  chatStreakNotifs: quietPrefs.chatStreakNotifs,
+                  soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
+                  hapticsEnabled: quietPrefs.hapticsEnabled,
+                  reduceMotion: quietPrefs.reduceMotion,
+                  reduceTransparency: quietPrefs.reduceTransparency,
+                  showStreakBadges: quietPrefs.showStreakBadges,
+                  textSize: quietPrefs.textSize ?? 'default',
+                });
+                setSessionExpiredNotice(null);
+                setAuthStatus('authenticated');
+                setAuthEpoch((prev) => prev + 1);
+                setShowAuthModal(false);
+              }}
+            />
+          </Suspense>
         </div>
       </div>
     );
@@ -3503,7 +3593,7 @@ function AppContent() {
             />
           </div>
 
-          {/* TAB 2: MESSAGES (Kept mounted to preserve scroll & draft state) */}
+          {/* TAB 2: MESSAGES (Lazy-mounted on first visit, then kept mounted to preserve scroll & draft state) */}
           <div
             className={
               showMessagesTab
@@ -3512,51 +3602,61 @@ function AppContent() {
             }
             aria-hidden={!showMessagesTab}
           >
-            <MessagesHubView
-              currentUser={user}
-              conversations={conversations}
-              creators={creators}
-              stories={stories}
-              activeConversationId={
-                currentRoute.type === 'messages'
-                  ? currentRoute.conversationId || ''
-                  : activeConversationId
-              }
-              onSelectConversation={(cId) => {
-                setActiveConversationId(cId);
-                openMessages(cId);
-              }}
-              onStartNewConversation={handleStartConversationWithUser}
-              onOpenStory={handleOpenStoryAtIndex}
-              onOpenAuthorStory={handleOpenAuthorStory}
-              onOpenCreateStory={() => setShowStoryCreatorModal(true)}
-              onSendMessage={handleSendMessage}
-              onRetryMessage={handleRetryMessage}
-              onReactMessage={handleReactMessage}
-              onPinMessage={handlePinMessage}
-              onDeleteMessage={handleDeleteMessage}
-              onForwardMessage={(msg) => setMessageToForward(msg)}
-              onBackToList={() => {
-                setActiveConversationId('');
-                if (canGoBack) {
-                  goBack();
-                } else {
-                  openMessages();
+            {(mountedLazy.messages || showMessagesTab) && (
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center p-8">
+                    <EnmmoeInlineLoader label={t('nav_messages', 'Messages')} />
+                  </div>
                 }
-              }}
-              onUserTyping={handleUserTyping}
-              onToggleFollow={handleToggleFollow}
-              onRequestAction={handleRequestAction}
-              onDeleteRequests={handleDeleteRequests}
-              onToggleBlockUser={handleToggleBlockUser}
-              onReportTarget={handleReportTarget}
-              onUpdatePrivacy={handleUpdateUserAndSync}
-              onCreateGroupConversation={handleCreateGroupConversation}
-              onInteractWithPet={handleInteractWithChatPet}
-              onInteractWithCompanionPet={handleInteractWithCompanionPet}
-              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-              isTabActive={showMessagesTab && !isDeepScreen}
-            />
+              >
+                <MessagesHubView
+                  currentUser={user}
+                  conversations={conversations}
+                  creators={creators}
+                  stories={stories}
+                  activeConversationId={
+                    currentRoute.type === 'messages'
+                      ? currentRoute.conversationId || ''
+                      : activeConversationId
+                  }
+                  onSelectConversation={(cId) => {
+                    setActiveConversationId(cId);
+                    openMessages(cId);
+                  }}
+                  onStartNewConversation={handleStartConversationWithUser}
+                  onOpenStory={handleOpenStoryAtIndex}
+                  onOpenAuthorStory={handleOpenAuthorStory}
+                  onOpenCreateStory={() => setShowStoryCreatorModal(true)}
+                  onSendMessage={handleSendMessage}
+                  onRetryMessage={handleRetryMessage}
+                  onReactMessage={handleReactMessage}
+                  onPinMessage={handlePinMessage}
+                  onDeleteMessage={handleDeleteMessage}
+                  onForwardMessage={(msg) => setMessageToForward(msg)}
+                  onBackToList={() => {
+                    setActiveConversationId('');
+                    if (canGoBack) {
+                      goBack();
+                    } else {
+                      openMessages();
+                    }
+                  }}
+                  onUserTyping={handleUserTyping}
+                  onToggleFollow={handleToggleFollow}
+                  onRequestAction={handleRequestAction}
+                  onDeleteRequests={handleDeleteRequests}
+                  onToggleBlockUser={handleToggleBlockUser}
+                  onReportTarget={handleReportTarget}
+                  onUpdatePrivacy={handleUpdateUserAndSync}
+                  onCreateGroupConversation={handleCreateGroupConversation}
+                  onInteractWithPet={handleInteractWithChatPet}
+                  onInteractWithCompanionPet={handleInteractWithCompanionPet}
+                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+                  isTabActive={showMessagesTab && !isDeepScreen}
+                />
+              </Suspense>
+            )}
           </div>
 
           {/* TAB 3: SEARCH / DISCOVER (Kept mounted to preserve filters & query) */}
@@ -3574,26 +3674,36 @@ function AppContent() {
             }
             aria-hidden={!showDiscoverTab}
           >
-            <DiscoverView
-              currentUser={user}
-              creators={creators}
-              posts={posts}
-              reels={reels}
-              subscribedWebtoons={subscribedWebtoons}
-              onToggleSubscribe={handleToggleSubscribeWebtoon}
-              likedWebtoons={likedWebtoons}
-              onToggleLike={handleToggleLikeWebtoon}
-              externalSearchTrigger={discoverSearchTagTrigger}
-              onBackFromExternalTag={() => {
-                if (canGoBack) {
-                  goBack();
+            {(mountedLazy.discover || showDiscoverTab) && (
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center p-8">
+                    <EnmmoeInlineLoader label={t('nav_discover', 'Discover')} />
+                  </div>
                 }
-              }}
-              onToggleFollow={handleToggleFollow}
-              onOpenReel={() => openPulse()}
-              onOpenWebtoon={(w) => openBook(getCanonicalWebtoonId(w.id))}
-              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-            />
+              >
+                <DiscoverView
+                  currentUser={user}
+                  creators={creators}
+                  posts={posts}
+                  reels={reels}
+                  subscribedWebtoons={subscribedWebtoons}
+                  onToggleSubscribe={handleToggleSubscribeWebtoon}
+                  likedWebtoons={likedWebtoons}
+                  onToggleLike={handleToggleLikeWebtoon}
+                  externalSearchTrigger={discoverSearchTagTrigger}
+                  onBackFromExternalTag={() => {
+                    if (canGoBack) {
+                      goBack();
+                    }
+                  }}
+                  onToggleFollow={handleToggleFollow}
+                  onOpenReel={() => openPulse()}
+                  onOpenWebtoon={(w) => openBook(getCanonicalWebtoonId(w.id))}
+                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+                />
+              </Suspense>
+            )}
           </div>
 
           {/* TAB 4: ENMMOE+ (Featured Series, Continue Reading & Webtoon Feed; kept mounted to preserve scroll & state) */}
@@ -3612,27 +3722,37 @@ function AppContent() {
             }
             aria-hidden={!showPulseTab}
           >
-            <HomeFeedView
-              currentUser={user}
-              onToggleTheme={() =>
-                setUser((prev) => ({
-                  ...prev,
-                  theme: prev.theme === 'light' ? 'dark' : 'light',
-                }))
-              }
-              onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
-              onOpenChapter={(chId, bookId, ep) =>
-                openChapter(chId, bookId ? getCanonicalWebtoonId(bookId) : undefined, ep)
-              }
-              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-              onOpenNotifications={() => setShowNotificationsModal(true)}
-              unreadNotificationsCount={unreadNotifsCount}
-              subscribedWebtoons={subscribedWebtoons}
-              onToggleSubscribe={handleToggleSubscribeWebtoon}
-              likedWebtoons={likedWebtoons}
-              onToggleLike={handleToggleLikeWebtoon}
-              isActive={isPulseVisible}
-            />
+            {(mountedLazy.pulse || showPulseTab) && (
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center p-8">
+                    <EnmmoeInlineLoader label="enmmoe+" />
+                  </div>
+                }
+              >
+                <HomeFeedView
+                  currentUser={user}
+                  onToggleTheme={() =>
+                    setUser((prev) => ({
+                      ...prev,
+                      theme: prev.theme === 'light' ? 'dark' : 'light',
+                    }))
+                  }
+                  onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
+                  onOpenChapter={(chId, bookId, ep) =>
+                    openChapter(chId, bookId ? getCanonicalWebtoonId(bookId) : undefined, ep)
+                  }
+                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+                  onOpenNotifications={() => setShowNotificationsModal(true)}
+                  unreadNotificationsCount={unreadNotifsCount}
+                  subscribedWebtoons={subscribedWebtoons}
+                  onToggleSubscribe={handleToggleSubscribeWebtoon}
+                  likedWebtoons={likedWebtoons}
+                  onToggleLike={handleToggleLikeWebtoon}
+                  isActive={isPulseVisible}
+                />
+              </Suspense>
+            )}
           </div>
 
           {/* TAB 4: OWN PROFILE (Kept mounted to preserve segment tab & scroll) */}
@@ -3650,70 +3770,80 @@ function AppContent() {
             }
             aria-hidden={!showMyProfileTab}
           >
-            <ProfileView
-              currentUser={user}
-              creators={creators}
-              profileUser={null}
-              posts={posts}
-              reels={reels}
-              subscribedWebtoons={subscribedWebtoons}
-              onToggleSubscribe={handleToggleSubscribeWebtoon}
-              likedWebtoons={likedWebtoons}
-              onToggleLikeWebtoon={handleToggleLikeWebtoon}
-              highlights={highlights}
-              archiveStories={archiveStories.length > 0 ? archiveStories : stories.filter((s) => s.authorId === user.id)}
-              onOpenHighlight={(hl) => {
-                const pool = [...stories, ...archiveStories];
-                const hlStories = (hl.storyIds || [])
-                  .map((id) => pool.find((s) => s.id === id))
-                  .filter(Boolean) as Story[];
-                if (hlStories.length > 0) {
-                  setActiveStoryAuthorId(null);
-                  setActiveHighlightPlayback({ highlight: hl, stories: hlStories });
-                } else {
-                  showToast('No stories in this highlight yet', { type: 'info' });
+            {(mountedLazy.profile || showMyProfileTab) && (
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center p-8">
+                    <EnmmoeInlineLoader label={t('nav_profile', 'Profile')} />
+                  </div>
                 }
-              }}
-              onSaveHighlight={handleSaveHighlight}
-              onDeleteHighlight={handleDeleteHighlight}
-              onOpenArchivedStory={(st) => {
-                setActiveStoryAuthorId(null);
-                setActiveHighlightPlayback({
-                  highlight: {
-                    id: `arch-${st.id}`,
-                    ownerId: user.id,
-                    title: 'Story Archive',
-                    coverImage: st.thumbnailUrl || st.mediaUrl,
-                    storyIds: [st.id],
-                    createdAt: st.createdAt,
-                  },
-                  stories: [st],
-                });
-              }}
-              isActive={isProfileVisible}
-              showBackButton={false}
-              onBack={goBack}
-              onOpenSettings={openSettings}
-              onDeleteAccount={handleDeleteAccountLocal}
-              onOpenEditProfile={() => setShowEditProfileModal(true)}
-              onReactPost={handleReactPost}
-              onOpenComments={(pId) => setActiveCommentPostId(pId)}
-              onToggleSave={handleToggleSavePost}
-              onToggleRepost={handleToggleRepost}
-              onToggleFollow={handleToggleFollow}
-              onSendMessage={(targetUserId) => {
-                handleStartConversationWithUser(targetUserId, null);
-              }}
-              onVotePoll={handleVotePoll}
-              onOpenReportModal={(targetId) => setReportingTargetId(targetId)}
-              onReportAccount={(targetUserId, reason) =>
-                handleReportTarget('account', targetUserId, reason)
-              }
-              onToggleBlockUser={handleToggleBlockUser}
-              onUpdateUser={handleUpdateUserAndSync}
-              onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
-              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-            />
+              >
+                <ProfileView
+                  currentUser={user}
+                  creators={creators}
+                  profileUser={null}
+                  posts={posts}
+                  reels={reels}
+                  subscribedWebtoons={subscribedWebtoons}
+                  onToggleSubscribe={handleToggleSubscribeWebtoon}
+                  likedWebtoons={likedWebtoons}
+                  onToggleLikeWebtoon={handleToggleLikeWebtoon}
+                  highlights={highlights}
+                  archiveStories={archiveStories.length > 0 ? archiveStories : stories.filter((s) => s.authorId === user.id)}
+                  onOpenHighlight={(hl) => {
+                    const pool = [...stories, ...archiveStories];
+                    const hlStories = (hl.storyIds || [])
+                      .map((id) => pool.find((s) => s.id === id))
+                      .filter(Boolean) as Story[];
+                    if (hlStories.length > 0) {
+                      setActiveStoryAuthorId(null);
+                      setActiveHighlightPlayback({ highlight: hl, stories: hlStories });
+                    } else {
+                      showToast('No stories in this highlight yet', { type: 'info' });
+                    }
+                  }}
+                  onSaveHighlight={handleSaveHighlight}
+                  onDeleteHighlight={handleDeleteHighlight}
+                  onOpenArchivedStory={(st) => {
+                    setActiveStoryAuthorId(null);
+                    setActiveHighlightPlayback({
+                      highlight: {
+                        id: `arch-${st.id}`,
+                        ownerId: user.id,
+                        title: 'Story Archive',
+                        coverImage: st.thumbnailUrl || st.mediaUrl,
+                        storyIds: [st.id],
+                        createdAt: st.createdAt,
+                      },
+                      stories: [st],
+                    });
+                  }}
+                  isActive={isProfileVisible}
+                  showBackButton={false}
+                  onBack={goBack}
+                  onOpenSettings={openSettings}
+                  onDeleteAccount={handleDeleteAccountLocal}
+                  onOpenEditProfile={() => setShowEditProfileModal(true)}
+                  onReactPost={handleReactPost}
+                  onOpenComments={(pId) => setActiveCommentPostId(pId)}
+                  onToggleSave={handleToggleSavePost}
+                  onToggleRepost={handleToggleRepost}
+                  onToggleFollow={handleToggleFollow}
+                  onSendMessage={(targetUserId) => {
+                    handleStartConversationWithUser(targetUserId, null);
+                  }}
+                  onVotePoll={handleVotePoll}
+                  onOpenReportModal={(targetId) => setReportingTargetId(targetId)}
+                  onReportAccount={(targetUserId, reason) =>
+                    handleReportTarget('account', targetUserId, reason)
+                  }
+                  onToggleBlockUser={handleToggleBlockUser}
+                  onUpdateUser={handleUpdateUserAndSync}
+                  onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
+                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+                />
+              </Suspense>
+            )}
           </div>
 
           {/* PUSHED SCREENS WITH SMOOTH FORWARD/BACK TRANSITIONS */}
@@ -3727,19 +3857,27 @@ function AppContent() {
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                 className="absolute inset-0 z-20 overflow-y-auto bg-[#F2F2F7] dark:bg-black"
               >
-                <SettingsView
-                  currentUser={user}
-                  creators={creators}
-                  posts={posts}
-                  onBack={goBack}
-                  onUpdateUser={handleUpdateUserAndSync}
-                  onToggleBlockUser={handleToggleBlockUser}
-                  onToggleSavePost={handleToggleSavePost}
-                  onDeleteAccount={handleDeleteAccountLocal}
-                  onOpenAuthModal={() => setShowAuthModal(true)}
-                  onLogout={handleLogout}
-                  onOpenEditProfile={() => setShowEditProfileModal(true)}
-                />
+                <Suspense
+                  fallback={
+                    <div className="min-h-full bg-[#F2F2F7] dark:bg-black flex items-center justify-center p-8">
+                      <EnmmoeInlineLoader label={t('settings_title', 'Settings')} />
+                    </div>
+                  }
+                >
+                  <SettingsView
+                    currentUser={user}
+                    creators={creators}
+                    posts={posts}
+                    onBack={goBack}
+                    onUpdateUser={handleUpdateUserAndSync}
+                    onToggleBlockUser={handleToggleBlockUser}
+                    onToggleSavePost={handleToggleSavePost}
+                    onDeleteAccount={handleDeleteAccountLocal}
+                    onOpenAuthModal={() => setShowAuthModal(true)}
+                    onLogout={handleLogout}
+                    onOpenEditProfile={() => setShowEditProfileModal(true)}
+                  />
+                </Suspense>
               </motion.div>
             )}
 
@@ -3777,49 +3915,57 @@ function AppContent() {
                   transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                   className="absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-white dark:bg-black"
                 >
-                  <ProfileView
-                    currentUser={user}
-                    creators={creators}
-                    profileUser={profileTargetUser}
-                    posts={posts}
-                    reels={reels}
-                    subscribedWebtoons={subscribedWebtoons}
-                    onToggleSubscribe={handleToggleSubscribeWebtoon}
-                    likedWebtoons={likedWebtoons}
-                    onToggleLikeWebtoon={handleToggleLikeWebtoon}
-                    highlights={highlights}
-                    onOpenHighlight={(hl) => {
-                      const pool = [...stories, ...archiveStories];
-                      const hlStories = (hl.storyIds || [])
-                        .map((id) => pool.find((s) => s.id === id))
-                        .filter(Boolean) as Story[];
-                      if (hlStories.length > 0) {
-                        setActiveStoryAuthorId(null);
-                        setActiveHighlightPlayback({ highlight: hl, stories: hlStories });
-                      }
-                    }}
-                    showBackButton={true}
-                    onBack={goBack}
-                    onOpenSettings={openSettings}
-                    onOpenEditProfile={() => setShowEditProfileModal(true)}
-                    onReactPost={handleReactPost}
-                    onOpenComments={(pId) => setActiveCommentPostId(pId)}
-                    onToggleSave={handleToggleSavePost}
-                    onToggleRepost={handleToggleRepost}
-                    onToggleFollow={handleToggleFollow}
-                    onSendMessage={(targetUserId) => {
-                      handleStartConversationWithUser(targetUserId, profileTargetUser);
-                    }}
-                    onVotePoll={handleVotePoll}
-                    onOpenReportModal={(targetId) => setReportingTargetId(targetId)}
-                    onReportAccount={(targetUserId, reason) =>
-                      handleReportTarget('account', targetUserId, reason)
+                  <Suspense
+                    fallback={
+                      <div className="min-h-full bg-white dark:bg-black flex items-center justify-center p-8">
+                        <EnmmoeInlineLoader label={t('nav_profile', 'Profile')} />
+                      </div>
                     }
-                    onToggleBlockUser={handleToggleBlockUser}
-                    onUpdateUser={handleUpdateUserAndSync}
-                    onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
-                    onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                  />
+                  >
+                    <ProfileView
+                      currentUser={user}
+                      creators={creators}
+                      profileUser={profileTargetUser}
+                      posts={posts}
+                      reels={reels}
+                      subscribedWebtoons={subscribedWebtoons}
+                      onToggleSubscribe={handleToggleSubscribeWebtoon}
+                      likedWebtoons={likedWebtoons}
+                      onToggleLikeWebtoon={handleToggleLikeWebtoon}
+                      highlights={highlights}
+                      onOpenHighlight={(hl) => {
+                        const pool = [...stories, ...archiveStories];
+                        const hlStories = (hl.storyIds || [])
+                          .map((id) => pool.find((s) => s.id === id))
+                          .filter(Boolean) as Story[];
+                        if (hlStories.length > 0) {
+                          setActiveStoryAuthorId(null);
+                          setActiveHighlightPlayback({ highlight: hl, stories: hlStories });
+                        }
+                      }}
+                      showBackButton={true}
+                      onBack={goBack}
+                      onOpenSettings={openSettings}
+                      onOpenEditProfile={() => setShowEditProfileModal(true)}
+                      onReactPost={handleReactPost}
+                      onOpenComments={(pId) => setActiveCommentPostId(pId)}
+                      onToggleSave={handleToggleSavePost}
+                      onToggleRepost={handleToggleRepost}
+                      onToggleFollow={handleToggleFollow}
+                      onSendMessage={(targetUserId) => {
+                        handleStartConversationWithUser(targetUserId, profileTargetUser);
+                      }}
+                      onVotePoll={handleVotePoll}
+                      onOpenReportModal={(targetId) => setReportingTargetId(targetId)}
+                      onReportAccount={(targetUserId, reason) =>
+                        handleReportTarget('account', targetUserId, reason)
+                      }
+                      onToggleBlockUser={handleToggleBlockUser}
+                      onUpdateUser={handleUpdateUserAndSync}
+                      onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
+                      onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+                    />
+                  </Suspense>
                 </motion.div>
               );
             })()}
@@ -3836,29 +3982,37 @@ function AppContent() {
             );
             const bookIsLiked = isWebtoonLiked(likedWebtoons, book.id);
             return (
-              <WebtoonReaderModal
-                key={`book-${book.id}`}
-                webtoon={book}
-                isOpen={true}
-                initialTab="episodes"
-                onClose={goBack}
-                onBack={goBack}
-                initialEpisodeNumber={currentRoute.initialEpisodeNumber}
-                onSelectChapter={(chId, epNum) => openChapter(chId, book.id, epNum)}
-                isSubscribed={bookIsSubscribed}
-                isLiked={bookIsLiked}
-                likedEpisodes={likedEpisodes}
-                onToggleSubscribe={handleToggleSubscribeWebtoon}
-                onToggleLike={handleToggleLikeWebtoon}
-                onToggleEpisodeLike={handleToggleEpisodeLike}
-                onSelectTag={handleSelectSeriesTag}
-                onEpisodeCompleted={handleEpisodeCompleted}
-                onReadingTimeTick={handleReadingTimeTick}
-                creators={creators}
-                currentUser={user}
-                onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                theme={user.theme === 'light' ? 'light' : 'dark'}
-              />
+              <Suspense
+                fallback={
+                  <div className="fixed inset-0 z-50 bg-white dark:bg-black flex items-center justify-center">
+                    <EnmmoeInlineLoader label="Loading series..." />
+                  </div>
+                }
+              >
+                <WebtoonReaderModal
+                  key={`book-${book.id}`}
+                  webtoon={book}
+                  isOpen={true}
+                  initialTab="episodes"
+                  onClose={goBack}
+                  onBack={goBack}
+                  initialEpisodeNumber={currentRoute.initialEpisodeNumber}
+                  onSelectChapter={(chId, epNum) => openChapter(chId, book.id, epNum)}
+                  isSubscribed={bookIsSubscribed}
+                  isLiked={bookIsLiked}
+                  likedEpisodes={likedEpisodes}
+                  onToggleSubscribe={handleToggleSubscribeWebtoon}
+                  onToggleLike={handleToggleLikeWebtoon}
+                  onToggleEpisodeLike={handleToggleEpisodeLike}
+                  onSelectTag={handleSelectSeriesTag}
+                  onEpisodeCompleted={handleEpisodeCompleted}
+                  onReadingTimeTick={handleReadingTimeTick}
+                  creators={creators}
+                  currentUser={user}
+                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+                  theme={user.theme === 'light' ? 'light' : 'dark'}
+                />
+              </Suspense>
             );
           })()}
 
@@ -3878,37 +4032,45 @@ function AppContent() {
             );
             const chapterIsLiked = isWebtoonLiked(likedWebtoons, canonicalBook.id);
             return (
-              <WebtoonReaderModal
-                key={`chapter-${canonicalBook.id}-${currentRoute.chapterId}`}
-                webtoon={canonicalBook}
-                isOpen={true}
-                initialTab="reader"
-                initialEpisodeId={currentRoute.chapterId}
-                initialEpisodeNumber={currentRoute.episodeNumber}
-                onClose={goBack}
-                onBack={goBack}
-                onBackToBook={() =>
-                  currentRoute.bookId
-                    ? openBook(getCanonicalWebtoonId(currentRoute.bookId))
-                    : goBack()
+              <Suspense
+                fallback={
+                  <div className="fixed inset-0 z-50 bg-white dark:bg-black flex items-center justify-center">
+                    <EnmmoeInlineLoader label="Loading chapter..." />
+                  </div>
                 }
-                onSelectChapter={(chId, epNum) =>
-                  openChapter(chId, canonicalBook.id, epNum)
-                }
-                isSubscribed={chapterIsSubscribed}
-                isLiked={chapterIsLiked}
-                likedEpisodes={likedEpisodes}
-                onToggleSubscribe={handleToggleSubscribeWebtoon}
-                onToggleLike={handleToggleLikeWebtoon}
-                onToggleEpisodeLike={handleToggleEpisodeLike}
-                onSelectTag={handleSelectSeriesTag}
-                onEpisodeCompleted={handleEpisodeCompleted}
-                onReadingTimeTick={handleReadingTimeTick}
-                creators={creators}
-                currentUser={user}
-                onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                theme={user.theme === 'light' ? 'light' : 'dark'}
-              />
+              >
+                <WebtoonReaderModal
+                  key={`chapter-${canonicalBook.id}-${currentRoute.chapterId}`}
+                  webtoon={canonicalBook}
+                  isOpen={true}
+                  initialTab="reader"
+                  initialEpisodeId={currentRoute.chapterId}
+                  initialEpisodeNumber={currentRoute.episodeNumber}
+                  onClose={goBack}
+                  onBack={goBack}
+                  onBackToBook={() =>
+                    currentRoute.bookId
+                      ? openBook(getCanonicalWebtoonId(currentRoute.bookId))
+                      : goBack()
+                  }
+                  onSelectChapter={(chId, epNum) =>
+                    openChapter(chId, canonicalBook.id, epNum)
+                  }
+                  isSubscribed={chapterIsSubscribed}
+                  isLiked={chapterIsLiked}
+                  likedEpisodes={likedEpisodes}
+                  onToggleSubscribe={handleToggleSubscribeWebtoon}
+                  onToggleLike={handleToggleLikeWebtoon}
+                  onToggleEpisodeLike={handleToggleEpisodeLike}
+                  onSelectTag={handleSelectSeriesTag}
+                  onEpisodeCompleted={handleEpisodeCompleted}
+                  onReadingTimeTick={handleReadingTimeTick}
+                  creators={creators}
+                  currentUser={user}
+                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+                  theme={user.theme === 'light' ? 'light' : 'dark'}
+                />
+              </Suspense>
             );
           })()}
         </main>
@@ -3943,184 +4105,212 @@ function AppContent() {
           />
         )}
 
-        {/* Global Modals & Sheets */}
+        {/* Global Modals & Sheets (lazy-loaded on first open) */}
         {showAuthModal && (
-          <AuthModal
-            isOpen={showAuthModal}
-            dismissible={authStatus === 'authenticated'}
-            initialMode="login"
-            sessionExpiredMessage={sessionExpiredNotice || undefined}
-            telegramOnboarding={telegramOnboarding}
-            onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
-            onClose={() => {
-              if (authStatus === 'authenticated') {
+          <Suspense fallback={null}>
+            <AuthModal
+              isOpen={showAuthModal}
+              dismissible={authStatus === 'authenticated'}
+              initialMode="login"
+              sessionExpiredMessage={sessionExpiredNotice || undefined}
+              telegramOnboarding={telegramOnboarding}
+              onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
+              onClose={() => {
+                if (authStatus === 'authenticated') {
+                  setShowAuthModal(false);
+                }
+              }}
+              onSuccess={(newUser) => {
+                skipAutoTelegramRef.current = false;
+                authGenerationRef.current += 1;
+                closeActiveWebSocket();
+                setTelegramOnboarding(null);
+                hydratedUserIdRef.current = null;
+                setHydratedAuthKey('');
+                const isDifferentAccount = newUser.id !== user.id;
+                clearAccountRuntimeState({
+                  wipeCreators: IS_PRODUCTION_BUILD || isDifferentAccount,
+                  wipeFeed: IS_PRODUCTION_BUILD,
+                });
+                setActiveReadingStreakUserId(newUser.id);
+                const scopedStreak = loadReadingStreakState(newUser.id);
+                const quietPrefs = loadQuietPrefs();
+                const convKey =
+                  newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
+                const nextCached = IS_PRODUCTION_BUILD
+                  ? []
+                  : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+                conversationsOwnerRef.current = newUser.id;
+                setConversations(Array.isArray(nextCached) ? nextCached : []);
+                setUser({
+                  ...GUEST_USER_SHELL,
+                  ...newUser,
+                  readingStreak: scopedStreak,
+                  storiesReadCount: scopedStreak.totalEpisodesCompleted,
+                  totalReadingSeconds: scopedStreak.totalReadingSeconds,
+                  quietHoursEnabled: quietPrefs.quietHoursEnabled,
+                  quietHoursStart: quietPrefs.quietHoursStart,
+                  quietHoursEnd: quietPrefs.quietHoursEnd,
+                  readingStreakNotifs: quietPrefs.readingStreakNotifs,
+                  chatStreakNotifs: quietPrefs.chatStreakNotifs,
+                  soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
+                  hapticsEnabled: quietPrefs.hapticsEnabled,
+                  reduceMotion: quietPrefs.reduceMotion,
+                  reduceTransparency: quietPrefs.reduceTransparency,
+                  showStreakBadges: quietPrefs.showStreakBadges,
+                  textSize: quietPrefs.textSize ?? 'default',
+                });
+                if (isDifferentAccount) {
+                  openHome();
+                }
+                setSessionExpiredNotice(null);
+                setAuthStatus('authenticated');
+                setAuthEpoch((prev) => prev + 1);
                 setShowAuthModal(false);
-              }
-            }}
-            onSuccess={(newUser) => {
-              skipAutoTelegramRef.current = false;
-              authGenerationRef.current += 1;
-              closeActiveWebSocket();
-              setTelegramOnboarding(null);
-              hydratedUserIdRef.current = null;
-              setHydratedAuthKey('');
-              const isDifferentAccount = newUser.id !== user.id;
-              clearAccountRuntimeState({
-                wipeCreators: IS_PRODUCTION_BUILD || isDifferentAccount,
-                wipeFeed: IS_PRODUCTION_BUILD,
-              });
-              setActiveReadingStreakUserId(newUser.id);
-              const scopedStreak = loadReadingStreakState(newUser.id);
-              const quietPrefs = loadQuietPrefs();
-              const convKey =
-                newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
-              const nextCached = IS_PRODUCTION_BUILD
-                ? []
-                : safeStorage.getJSON<SocialConversation[]>(convKey, []);
-              conversationsOwnerRef.current = newUser.id;
-              setConversations(Array.isArray(nextCached) ? nextCached : []);
-              setUser({
-                ...GUEST_USER_SHELL,
-                ...newUser,
-                readingStreak: scopedStreak,
-                storiesReadCount: scopedStreak.totalEpisodesCompleted,
-                totalReadingSeconds: scopedStreak.totalReadingSeconds,
-                quietHoursEnabled: quietPrefs.quietHoursEnabled,
-                quietHoursStart: quietPrefs.quietHoursStart,
-                quietHoursEnd: quietPrefs.quietHoursEnd,
-                readingStreakNotifs: quietPrefs.readingStreakNotifs,
-                chatStreakNotifs: quietPrefs.chatStreakNotifs,
-                soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
-                hapticsEnabled: quietPrefs.hapticsEnabled,
-                reduceMotion: quietPrefs.reduceMotion,
-                reduceTransparency: quietPrefs.reduceTransparency,
-                showStreakBadges: quietPrefs.showStreakBadges,
-                textSize: quietPrefs.textSize ?? 'default',
-              });
-              if (isDifferentAccount) {
-                openHome();
-              }
-              setSessionExpiredNotice(null);
-              setAuthStatus('authenticated');
-              setAuthEpoch((prev) => prev + 1);
-              setShowAuthModal(false);
-            }}
-          />
+              }}
+            />
+          </Suspense>
         )}
 
         {(messageToForward || storyToShare) && (
-          <ForwardModal
-            isOpen={Boolean(messageToForward || storyToShare)}
-            onClose={() => {
-              setMessageToForward(null);
-              setStoryToShare(null);
-            }}
-            messageToForward={messageToForward}
-            storyToShare={storyToShare}
-            conversations={conversations}
-            onForward={handleForwardMessage}
-          />
+          <Suspense fallback={null}>
+            <ForwardModal
+              isOpen={Boolean(messageToForward || storyToShare)}
+              onClose={() => {
+                setMessageToForward(null);
+                setStoryToShare(null);
+              }}
+              messageToForward={messageToForward}
+              storyToShare={storyToShare}
+              conversations={conversations}
+              onForward={handleForwardMessage}
+            />
+          </Suspense>
         )}
 
         {(activeStoryAuthorId !== null || activeHighlightPlayback !== null) && (
-          <StoryViewerModal
-            isOpen={true}
-            onClose={() => {
-              setActiveStoryAuthorId(null);
-              setActiveHighlightPlayback(null);
-            }}
-            currentUser={user}
-            creators={creators}
-            groups={storyGroups}
-            initialAuthorId={activeStoryAuthorId || undefined}
-            initialSlideIndex={activeStoryInitialSlide}
-            highlightMode={activeHighlightPlayback}
-            onViewStory={handleViewStory}
-            onLikeStory={handleLikeStory}
-            onReactStory={handleReactStory}
-            onVotePoll={handleVoteStoryPoll}
-            onAnswerQuestion={handleAnswerStoryQuestion}
-            onInteractSticker={handleInteractStorySticker}
-            onSendStoryReply={handleSendStoryReply}
-            onUpdateStory={handleUpdateStoryMetadata}
-            onDeleteStory={handleDeleteStory}
-            onMuteAuthor={handleMuteStoryAuthor}
-            onReportStory={handleReportStory}
-            onShareStory={(story) => {
-              setActiveStoryAuthorId(null);
-              setActiveHighlightPlayback(null);
-              setStoryToShare(story);
-            }}
-            onOpenUserProfile={(u) => {
-              setActiveStoryAuthorId(null);
-              setActiveHighlightPlayback(null);
-              openProfile(u.id === user.id ? 'me' : u.id, u);
-            }}
-          />
+          <Suspense fallback={null}>
+            <StoryViewerModal
+              isOpen={true}
+              onClose={() => {
+                setActiveStoryAuthorId(null);
+                setActiveHighlightPlayback(null);
+              }}
+              currentUser={user}
+              creators={creators}
+              groups={storyGroups}
+              initialAuthorId={activeStoryAuthorId || undefined}
+              initialSlideIndex={activeStoryInitialSlide}
+              highlightMode={activeHighlightPlayback}
+              onViewStory={handleViewStory}
+              onLikeStory={handleLikeStory}
+              onReactStory={handleReactStory}
+              onVotePoll={handleVoteStoryPoll}
+              onAnswerQuestion={handleAnswerStoryQuestion}
+              onInteractSticker={handleInteractStorySticker}
+              onSendStoryReply={handleSendStoryReply}
+              onUpdateStory={handleUpdateStoryMetadata}
+              onDeleteStory={handleDeleteStory}
+              onMuteAuthor={handleMuteStoryAuthor}
+              onReportStory={handleReportStory}
+              onShareStory={(story) => {
+                setActiveStoryAuthorId(null);
+                setActiveHighlightPlayback(null);
+                setStoryToShare(story);
+              }}
+              onOpenUserProfile={(u) => {
+                setActiveStoryAuthorId(null);
+                setActiveHighlightPlayback(null);
+                openProfile(u.id === user.id ? 'me' : u.id, u);
+              }}
+            />
+          </Suspense>
         )}
 
-        <StoryCreatorModal
-          isOpen={showStoryCreatorModal}
-          onClose={() => setShowStoryCreatorModal(false)}
-          currentUser={user}
-          creators={creators}
-          onPublishStory={handlePublishStory}
-          onUpdatePrivacy={handleUpdateUserAndSync}
-        />
+        {(mountedLazy.storyCreator || showStoryCreatorModal) && (
+          <Suspense fallback={null}>
+            <StoryCreatorModal
+              isOpen={showStoryCreatorModal}
+              onClose={() => setShowStoryCreatorModal(false)}
+              currentUser={user}
+              creators={creators}
+              onPublishStory={handlePublishStory}
+              onUpdatePrivacy={handleUpdateUserAndSync}
+            />
+          </Suspense>
+        )}
 
-        <CreateModal
-          isOpen={showCreateModal}
-          onClose={() => setShowCreateModal(false)}
-          currentUser={user}
-          onPublishPost={handlePublishPost}
-          onPublishStory={handlePublishStory}
-          onOpenStoryCreator={() => setShowStoryCreatorModal(true)}
-        />
+        {(mountedLazy.create || showCreateModal) && (
+          <Suspense fallback={null}>
+            <CreateModal
+              isOpen={showCreateModal}
+              onClose={() => setShowCreateModal(false)}
+              currentUser={user}
+              onPublishPost={handlePublishPost}
+              onPublishStory={handlePublishStory}
+              onOpenStoryCreator={() => setShowStoryCreatorModal(true)}
+            />
+          </Suspense>
+        )}
 
         {activeCommentPost && (
-          <CommentDrawer
-            isOpen={Boolean(activeCommentPostId)}
-            onClose={() => setActiveCommentPostId(null)}
-            postId={activeCommentPost.id}
-            comments={activeCommentPost.comments || []}
-            onAddComment={handleAddComment}
-            onLikeComment={handleLikeComment}
-            onReportComment={(commentId) => setReportingTargetId(commentId)}
-            onOpenUserProfile={(u) => {
-              setActiveCommentPostId(null);
-              openProfile(u.id === user.id ? 'me' : u.id, u);
-            }}
-          />
+          <Suspense fallback={null}>
+            <CommentDrawer
+              isOpen={Boolean(activeCommentPostId)}
+              onClose={() => setActiveCommentPostId(null)}
+              postId={activeCommentPost.id}
+              comments={activeCommentPost.comments || []}
+              onAddComment={handleAddComment}
+              onLikeComment={handleLikeComment}
+              onReportComment={(commentId) => setReportingTargetId(commentId)}
+              onOpenUserProfile={(u) => {
+                setActiveCommentPostId(null);
+                openProfile(u.id === user.id ? 'me' : u.id, u);
+              }}
+            />
+          </Suspense>
         )}
 
-        <NotificationsModal
-          isOpen={showNotificationsModal}
-          onClose={() => setShowNotificationsModal(false)}
-          notifications={notifications}
-          onMarkAllAsRead={handleMarkAllNotifsRead}
-          onNotificationClick={handleNotificationClick}
-          onOpenUserProfile={(u) => {
-            setShowNotificationsModal(false);
-            const matched = creators.find((c) => c.id === u.id);
-            openProfile(u.id === user.id ? 'me' : u.id, matched || u);
-          }}
-        />
+        {(mountedLazy.notifications || showNotificationsModal) && (
+          <Suspense fallback={null}>
+            <NotificationsModal
+              isOpen={showNotificationsModal}
+              onClose={() => setShowNotificationsModal(false)}
+              notifications={notifications}
+              onMarkAllAsRead={handleMarkAllNotifsRead}
+              onNotificationClick={handleNotificationClick}
+              onOpenUserProfile={(u) => {
+                setShowNotificationsModal(false);
+                const matched = creators.find((c) => c.id === u.id);
+                openProfile(u.id === user.id ? 'me' : u.id, matched || u);
+              }}
+            />
+          </Suspense>
+        )}
 
-        <EditProfileModal
-          isOpen={showEditProfileModal}
-          onClose={() => setShowEditProfileModal(false)}
-          currentUser={user}
-          onSave={handleUpdateUserAndSync}
-        />
+        {(mountedLazy.editProfile || showEditProfileModal) && (
+          <Suspense fallback={null}>
+            <EditProfileModal
+              isOpen={showEditProfileModal}
+              onClose={() => setShowEditProfileModal(false)}
+              currentUser={user}
+              onSave={handleUpdateUserAndSync}
+            />
+          </Suspense>
+        )}
 
-        <ReportModal
-          isOpen={Boolean(reportingTargetId)}
-          onClose={() => setReportingTargetId(null)}
-          targetId={reportingTargetId || ''}
-          onSubmitReport={(id, reason) => {
-            if (id) handleReportTarget('account', id, reason);
-          }}
-        />
+        {(mountedLazy.report || Boolean(reportingTargetId)) && (
+          <Suspense fallback={null}>
+            <ReportModal
+              isOpen={Boolean(reportingTargetId)}
+              onClose={() => setReportingTargetId(null)}
+              targetId={reportingTargetId || ''}
+              onSubmitReport={(id, reason) => {
+                if (id) handleReportTarget('account', id, reason);
+              }}
+            />
+          </Suspense>
+        )}
 
         {gameOpen && (
           <Suspense
@@ -4130,22 +4320,9 @@ function AppContent() {
               </div>
             }
           >
-            <WebtoonGameModal
+            <GamePlaceholderModal
               isOpen={gameOpen}
-              initialMode="explore"
-              playerDefaultName={user.name}
               onClose={() => setGameOpen(false)}
-              onSelectAvatar={(avatarUrl) => {
-                handleUpdateUserAndSync({ avatar: avatarUrl });
-              }}
-              onPublishStory={(storyData) => {
-                handlePublishStory(storyData);
-                setGameOpen(false);
-              }}
-              onPublishPost={(postData) => {
-                handlePublishPost(postData);
-                setGameOpen(false);
-              }}
             />
           </Suspense>
         )}

@@ -19,6 +19,34 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              normalized.includes('/node_modules/react/') ||
+              normalized.includes('/node_modules/react-dom/') ||
+              normalized.includes('/node_modules/scheduler/')
+            ) {
+              return 'react-vendor';
+            }
+            if (
+              normalized.includes('/node_modules/motion/') ||
+              normalized.includes('/node_modules/framer-motion/') ||
+              normalized.includes('/node_modules/motion-dom/') ||
+              normalized.includes('/node_modules/motion-utils/')
+            ) {
+              return 'motion-vendor';
+            }
+            if (normalized.includes('/node_modules/lucide-react/')) {
+              return 'icons-vendor';
+            }
+          },
+        },
+      },
+    },
     server: {
       allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

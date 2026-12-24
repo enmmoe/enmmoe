@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, Wallet } from 'lucide-react';
 import { SocialPost, Story } from '../types';
 import { GIFT_CATALOG } from './wardrobeCatalog';
@@ -25,11 +25,24 @@ import {
   StoryEventMilestone,
 } from './types';
 import { DialogueOverlay } from './components/DialogueOverlay';
-import { LocationSceneView } from './components/LocationSceneView';
-import { PhotoStudioView } from './components/PhotoStudioView';
 import { RelationshipsAndMenuView } from './components/RelationshipsAndMenuViews';
-import { SeoulWorld3DView } from './world3d/SeoulWorld3DView';
 import { useToast } from '../components/ui';
+
+const LocationSceneView = React.lazy(() =>
+  import('./components/LocationSceneView').then((m) => ({
+    default: m.LocationSceneView,
+  }))
+);
+const PhotoStudioView = React.lazy(() =>
+  import('./components/PhotoStudioView').then((m) => ({
+    default: m.PhotoStudioView,
+  }))
+);
+const SeoulWorld3DView = React.lazy(() =>
+  import('./world3d/SeoulWorld3DView').then((m) => ({
+    default: m.SeoulWorld3DView,
+  }))
+);
 
 export type WebtoonGameMode = 'explore' | 'creator' | 'studio';
 type GameScreen = 'world' | 'location' | 'studio' | 'bonds';
@@ -293,38 +306,47 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
       {/* Full-bleed real-time 3D Seoul Open World */}
       {screen === 'world' ? (
         <main className="flex-1 min-h-0 relative overflow-hidden">
-          <SeoulWorld3DView
-            player={saveState.player}
-            day={saveState.day}
-            timeOfDay={saveState.timeOfDay}
-            clockMinutes={saveState.clockMinutes}
-            money={saveState.money}
-            initialPose={saveState.worldPos}
-            soundEnabled={saveState.settings.soundEnabled}
-            onClose={onClose}
-            onPoseCommit={(pose, minutes, nextTime) => {
-              commitSave((prev) => ({
-                ...prev,
-                worldPos: pose,
-                clockMinutes: minutes,
-                timeOfDay: nextTime,
-              }));
-            }}
-            onUpdatePlayer={handleUpdatePlayer}
-            onEnterLocation={handleEnterLocation}
-            onTalkNpc={handleStartConversation}
-            onOpenBonds={() => setScreen('bonds')}
-            onOpenStudio={() => setScreen('studio')}
-            onToggleSound={() =>
-              commitSave((prev) => ({
-                ...prev,
-                settings: {
-                  ...prev.settings,
-                  soundEnabled: !prev.settings.soundEnabled,
-                },
-              }))
+          <Suspense
+            fallback={
+              <div className="w-full h-full bg-[#0F1219] flex flex-col items-center justify-center gap-3 text-white/80 text-[13px]">
+                <div className="w-7 h-7 rounded-full border-2 border-[#0A84FF] border-t-transparent animate-spin" />
+                <span>Loading 3D Seoul...</span>
+              </div>
             }
-          />
+          >
+            <SeoulWorld3DView
+              player={saveState.player}
+              day={saveState.day}
+              timeOfDay={saveState.timeOfDay}
+              clockMinutes={saveState.clockMinutes}
+              money={saveState.money}
+              initialPose={saveState.worldPos}
+              soundEnabled={saveState.settings.soundEnabled}
+              onClose={onClose}
+              onPoseCommit={(pose, minutes, nextTime) => {
+                commitSave((prev) => ({
+                  ...prev,
+                  worldPos: pose,
+                  clockMinutes: minutes,
+                  timeOfDay: nextTime,
+                }));
+              }}
+              onUpdatePlayer={handleUpdatePlayer}
+              onEnterLocation={handleEnterLocation}
+              onTalkNpc={handleStartConversation}
+              onOpenBonds={() => setScreen('bonds')}
+              onOpenStudio={() => setScreen('studio')}
+              onToggleSound={() =>
+                commitSave((prev) => ({
+                  ...prev,
+                  settings: {
+                    ...prev.settings,
+                    soundEnabled: !prev.settings.soundEnabled,
+                  },
+                }))
+              }
+            />
+          </Suspense>
         </main>
       ) : (
         <>
@@ -356,137 +378,155 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
 
           <main className="flex-1 min-h-0 relative overflow-hidden">
             {screen === 'location' && (
-              <LocationSceneView
-                location={saveState.currentLocation}
-                timeOfDay={saveState.timeOfDay}
-                player={saveState.player}
-                money={saveState.money}
-                ownedOutfitIds={saveState.ownedOutfitIds}
-                customOutfits={saveState.customOutfits}
-                inventoryGifts={saveState.inventoryGifts}
-                relationships={saveState.relationships}
-                onLeaveToStreet={handleReturnTo3DWorld}
-                onTalkCharacter={handleStartConversation}
-                onBuyOutfit={handleBuyOutfit}
-                onEquipOutfit={(id) =>
-                  commitSave((prev) => ({
-                    ...prev,
-                    player: { ...prev.player, equippedOutfitId: id, updatedAt: Date.now() },
-                  }))
+              <Suspense
+                fallback={
+                  <div className="w-full h-full bg-[#0F1219] flex flex-col items-center justify-center gap-3 text-white/80 text-[13px]">
+                    <div className="w-7 h-7 rounded-full border-2 border-[#0A84FF] border-t-transparent animate-spin" />
+                    <span>Loading scene...</span>
+                  </div>
                 }
-                onAddCustomOutfit={(item) =>
-                  commitSave((prev) => ({
-                    ...prev,
-                    customOutfits: [item, ...prev.customOutfits],
-                    ownedOutfitIds: [...prev.ownedOutfitIds, item.id],
-                  }))
-                }
-                onBuyGift={handleBuyGift}
-                onCafeDateComplete={({ partner, totalPrice, affectionGain }) => {
-                  commitSave((prev) => {
-                    const rel = prev.relationships[partner.id];
-                    const nextTime = advanceGameTime(prev.day, prev.timeOfDay, 1);
-                    return {
+              >
+                <LocationSceneView
+                  location={saveState.currentLocation}
+                  timeOfDay={saveState.timeOfDay}
+                  player={saveState.player}
+                  money={saveState.money}
+                  ownedOutfitIds={saveState.ownedOutfitIds}
+                  customOutfits={saveState.customOutfits}
+                  inventoryGifts={saveState.inventoryGifts}
+                  relationships={saveState.relationships}
+                  onLeaveToStreet={handleReturnTo3DWorld}
+                  onTalkCharacter={handleStartConversation}
+                  onBuyOutfit={handleBuyOutfit}
+                  onEquipOutfit={(id) =>
+                    commitSave((prev) => ({
                       ...prev,
-                      money: Math.max(0, prev.money - totalPrice),
-                      day: nextTime.day,
-                      timeOfDay: nextTime.timeOfDay,
-                      relationships: {
-                        ...prev.relationships,
-                        [partner.id]: {
-                          ...rel,
-                          affection: rel.affection + affectionGain,
-                          datesHad: rel.datesHad + 1,
-                          lastMetDay: prev.day,
-                        },
-                      },
-                    };
-                  });
-                  showToast(
-                    `Café visit with ${partner.name.split(' ')[0]} (+${affectionGain} affection).`,
-                    { type: 'success' }
-                  );
-                }}
-                onEarnMoney={(amount, summary) => {
-                  commitSave((prev) => ({
-                    ...prev,
-                    money: Math.max(0, prev.money + amount),
-                  }));
-                  showToast(
-                    amount >= 0
-                      ? `${summary}: +₩${amount.toLocaleString()}`
-                      : `${summary}: -₩${Math.abs(amount).toLocaleString()}`,
-                    { type: amount >= 0 ? 'success' : 'info' }
-                  );
-                }}
-                onAdvanceTime={(steps = 1, toMorning = false) => {
-                  commitSave((prev) => {
-                    if (toMorning) {
+                      player: { ...prev.player, equippedOutfitId: id, updatedAt: Date.now() },
+                    }))
+                  }
+                  onAddCustomOutfit={(item) =>
+                    commitSave((prev) => ({
+                      ...prev,
+                      customOutfits: [item, ...prev.customOutfits],
+                      ownedOutfitIds: [...prev.ownedOutfitIds, item.id],
+                    }))
+                  }
+                  onBuyGift={handleBuyGift}
+                  onCafeDateComplete={({ partner, totalPrice, affectionGain }) => {
+                    commitSave((prev) => {
+                      const rel = prev.relationships[partner.id];
+                      const nextTime = advanceGameTime(prev.day, prev.timeOfDay, 1);
                       return {
                         ...prev,
-                        day: prev.day + 1,
-                        timeOfDay: 'morning',
-                        clockMinutes: 8 * 60 + 30,
+                        money: Math.max(0, prev.money - totalPrice),
+                        day: nextTime.day,
+                        timeOfDay: nextTime.timeOfDay,
+                        relationships: {
+                          ...prev.relationships,
+                          [partner.id]: {
+                            ...rel,
+                            affection: rel.affection + affectionGain,
+                            datesHad: rel.datesHad + 1,
+                            lastMetDay: prev.day,
+                          },
+                        },
                       };
-                    }
-                    const nextTime = advanceGameTime(prev.day, prev.timeOfDay, steps);
-                    return {
+                    });
+                    showToast(
+                      `Café visit with ${partner.name.split(' ')[0]} (+${affectionGain} affection).`,
+                      { type: 'success' }
+                    );
+                  }}
+                  onEarnMoney={(amount, summary) => {
+                    commitSave((prev) => ({
                       ...prev,
-                      day: nextTime.day,
-                      timeOfDay: nextTime.timeOfDay,
-                      clockMinutes:
-                        nextTime.timeOfDay === 'morning'
-                          ? 8 * 60 + 30
-                          : nextTime.timeOfDay === 'afternoon'
-                          ? 13 * 60 + 45
-                          : 18 * 60 + 30,
-                    };
-                  });
-                }}
-                onOpenPhotoStudio={() => setScreen('studio')}
-                onShowToast={(msg, type = 'info') => showToast(msg, { type })}
-              />
+                      money: Math.max(0, prev.money + amount),
+                    }));
+                    showToast(
+                      amount >= 0
+                        ? `${summary}: +₩${amount.toLocaleString()}`
+                        : `${summary}: -₩${Math.abs(amount).toLocaleString()}`,
+                      { type: amount >= 0 ? 'success' : 'info' }
+                    );
+                  }}
+                  onAdvanceTime={(steps = 1, toMorning = false) => {
+                    commitSave((prev) => {
+                      if (toMorning) {
+                        return {
+                          ...prev,
+                          day: prev.day + 1,
+                          timeOfDay: 'morning',
+                          clockMinutes: 8 * 60 + 30,
+                        };
+                      }
+                      const nextTime = advanceGameTime(prev.day, prev.timeOfDay, steps);
+                      return {
+                        ...prev,
+                        day: nextTime.day,
+                        timeOfDay: nextTime.timeOfDay,
+                        clockMinutes:
+                          nextTime.timeOfDay === 'morning'
+                            ? 8 * 60 + 30
+                            : nextTime.timeOfDay === 'afternoon'
+                            ? 13 * 60 + 45
+                            : 18 * 60 + 30,
+                      };
+                    });
+                  }}
+                  onOpenPhotoStudio={() => setScreen('studio')}
+                  onShowToast={(msg, type = 'info') => showToast(msg, { type })}
+                />
+              </Suspense>
             )}
 
             {screen === 'studio' && (
-              <PhotoStudioView
-                player={saveState.player}
-                timeOfDay={saveState.timeOfDay}
-                ownedOutfitIds={saveState.ownedOutfitIds}
-                customOutfits={saveState.customOutfits}
-                studioGallery={saveState.studioGallery}
-                onSavePhoto={(creation) => {
-                  commitSave((prev) => ({
-                    ...prev,
-                    studioGallery: [creation, ...prev.studioGallery].slice(0, 36),
-                  }));
-                  showToast('Photo saved to IndexedDB album.', { type: 'success' });
-                }}
-                onDeletePhoto={(creationId) => {
-                  commitSave((prev) => ({
-                    ...prev,
-                    studioGallery: prev.studioGallery.filter((g) => g.id !== creationId),
-                  }));
-                }}
-                onSharePhotoToFeed={
-                  onPublishPost
-                    ? (dataUrl, caption) => {
-                        onPublishPost({
-                          content: caption || `${saveState.player.name} in Seoul`,
-                          mediaType: 'photo',
-                          mediaUrls: [dataUrl],
-                          location: 'Seongsu Photo Studio',
-                          tags: ['enmmoe', 'seoul'],
-                        });
-                        showToast('Shared portrait to enmmoe+.', { type: 'success' });
-                      }
-                    : undefined
+              <Suspense
+                fallback={
+                  <div className="w-full h-full bg-[#0F1219] flex flex-col items-center justify-center gap-3 text-white/80 text-[13px]">
+                    <div className="w-7 h-7 rounded-full border-2 border-[#0A84FF] border-t-transparent animate-spin" />
+                    <span>Loading photo studio...</span>
+                  </div>
                 }
-                onSetAvatar={(dataUrl) => {
-                  onSelectAvatar(dataUrl);
-                  showToast('Updated your enmmoe profile photo.', { type: 'success' });
-                }}
-              />
+              >
+                <PhotoStudioView
+                  player={saveState.player}
+                  timeOfDay={saveState.timeOfDay}
+                  ownedOutfitIds={saveState.ownedOutfitIds}
+                  customOutfits={saveState.customOutfits}
+                  studioGallery={saveState.studioGallery}
+                  onSavePhoto={(creation) => {
+                    commitSave((prev) => ({
+                      ...prev,
+                      studioGallery: [creation, ...prev.studioGallery].slice(0, 36),
+                    }));
+                    showToast('Photo saved to IndexedDB album.', { type: 'success' });
+                  }}
+                  onDeletePhoto={(creationId) => {
+                    commitSave((prev) => ({
+                      ...prev,
+                      studioGallery: prev.studioGallery.filter((g) => g.id !== creationId),
+                    }));
+                  }}
+                  onSharePhotoToFeed={
+                    onPublishPost
+                      ? (dataUrl, caption) => {
+                          onPublishPost({
+                            content: caption || `${saveState.player.name} in Seoul`,
+                            mediaType: 'photo',
+                            mediaUrls: [dataUrl],
+                            location: 'Seongsu Photo Studio',
+                            tags: ['enmmoe', 'seoul'],
+                          });
+                          showToast('Shared portrait to enmmoe+.', { type: 'success' });
+                        }
+                      : undefined
+                  }
+                  onSetAvatar={(dataUrl) => {
+                    onSelectAvatar(dataUrl);
+                    showToast('Updated your enmmoe profile photo.', { type: 'success' });
+                  }}
+                />
+              </Suspense>
             )}
 
             {screen === 'bonds' && (
