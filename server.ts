@@ -7364,6 +7364,222 @@ function createMailTransporter() {
   return null;
 }
 
+const APPS_SCRIPT_EXEC_PATH_REGEX = /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+const APPS_SCRIPT_TIMEOUT_MS = 10_000;
+const APPS_SCRIPT_JSON_CONTENT_TYPE_REGEX = /^application\/json(?:\s*;|$)/i;
+
+type EmailDispatchResult = {
+  sent: boolean;
+  provider: 'apps_script' | 'smtp' | 'none';
+};
+
+function getAppsScriptMailConfig():
+  | { configured: false }
+  | { configured: true; ok: false; reason: string }
+  | { configured: true; ok: true; url: string; secret: string; senderName: string } {
+  const rawUrl = (process.env.GOOGLE_APPS_SCRIPT_MAIL_URL || '').trim();
+  const secret = (process.env.GOOGLE_APPS_SCRIPT_MAIL_SECRET || '').trim();
+  if (!rawUrl && !secret) {
+    return { configured: false };
+  }
+  if (!rawUrl || secret.length < 32) {
+    return { configured: true, ok: false, reason: 'missing_or_short_config' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { configured: true, ok: false, reason: 'invalid_url' };
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.hostname !== 'script.google.com' ||
+    parsed.port !== '' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.search !== '' ||
+    parsed.hash !== '' ||
+    !APPS_SCRIPT_EXEC_PATH_REGEX.test(parsed.pathname)
+  ) {
+    return { configured: true, ok: false, reason: 'invalid_relay_endpoint' };
+  }
+  const senderName =
+    (process.env.EMAIL_FROM_NAME || 'enmmoe')
+      .replace(/[\r\n]+/g, ' ')
+      .trim()
+      .slice(0, 60) || 'enmmoe';
+  return {
+    configured: true,
+    ok: true,
+    url: parsed.toString(),
+    secret,
+    senderName,
+  };
+}
+
+async function sendViaAppsScriptRelay(
+  params: { to: string; subject: string; text: string; html: string },
+  config: { url: string; secret: string; senderName: string }
+): Promise<boolean> {
+  const signal = AbortSignal.timeout(APPS_SCRIPT_TIMEOUT_MS);
+  try {
+    const hop1 = await fetch(config.url, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: config.secret,
+        to: params.to,
+        subject: params.subject,
+        text: params.text,
+        html: params.html,
+        senderName: config.senderName,
+      }),
+      signal,
+    });
+    await hop1.body?.cancel().catch(() => {});
+
+    if (hop1.status !== 301 && hop1.status !== 302 && hop1.status !== 303) {
+      logEvent('error', 'email.apps_script_failed', {
+        reason: 'unexpected_initial_status',
+        status: hop1.status,
+      });
+      return false;
+    }
+
+    const location = hop1.headers.get('location');
+    if (!location) {
+      logEvent('error', 'email.apps_script_failed', {
+        reason: 'missing_redirect_location',
+        status: hop1.status,
+      });
+      return false;
+    }
+
+    let redirectUrl: URL;
+    try {
+      redirectUrl = new URL(location);
+    } catch {
+      logEvent('error', 'email.apps_script_failed', {
+        reason: 'invalid_redirect_location',
+      });
+      return false;
+    }
+
+    if (
+      redirectUrl.protocol !== 'https:' ||
+      redirectUrl.hostname !== 'script.googleusercontent.com' ||
+      redirectUrl.port !== '' ||
+      redirectUrl.username !== '' ||
+      redirectUrl.password !== ''
+    ) {
+      logEvent('error', 'email.apps_script_failed', {
+        reason: 'disallowed_redirect_target',
+      });
+      return false;
+    }
+
+    const hop2 = await fetch(redirectUrl.toString(), {
+      method: 'GET',
+      redirect: 'error',
+      signal,
+    });
+
+    if (hop2.status !== 200) {
+      await hop2.body?.cancel().catch(() => {});
+      logEvent('error', 'email.apps_script_failed', {
+        reason: 'unexpected_final_status',
+        status: hop2.status,
+      });
+      return false;
+    }
+
+    const contentType = (hop2.headers.get('content-type') || '').trim();
+    if (!APPS_SCRIPT_JSON_CONTENT_TYPE_REGEX.test(contentType)) {
+      await hop2.body?.cancel().catch(() => {});
+      logEvent('error', 'email.apps_script_failed', {
+        reason: 'unexpected_content_type',
+      });
+      return false;
+    }
+
+    const rawBody = await hop2.text();
+    let payload: unknown;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      logEvent('error', 'email.apps_script_failed', {
+        reason: 'invalid_json_response',
+      });
+      return false;
+    }
+
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      (payload as { ok?: unknown }).ok !== true
+    ) {
+      const remainingQuota =
+        payload && typeof payload === 'object' && typeof (payload as { remainingQuota?: unknown }).remainingQuota === 'number'
+          ? (payload as { remainingQuota: number }).remainingQuota
+          : undefined;
+      logEvent('error', 'email.apps_script_failed', {
+        reason: 'relay_rejected',
+        ...(remainingQuota !== undefined ? { remainingQuota } : {}),
+      });
+      return false;
+    }
+
+    return true;
+  } catch (err) {
+    const errName = err instanceof Error ? err.name : 'Error';
+    logEvent('error', 'email.apps_script_failed', {
+      reason: errName === 'TimeoutError' || errName === 'AbortError' ? 'timeout' : 'network_error',
+    });
+    return false;
+  }
+}
+
+async function sendTransactionalEmail(params: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<EmailDispatchResult> {
+  const appsScriptConfig = getAppsScriptMailConfig();
+  if (appsScriptConfig.configured) {
+    if ('reason' in appsScriptConfig) {
+      logEvent('error', 'email.apps_script_misconfigured', {
+        reason: appsScriptConfig.reason,
+      });
+      return { sent: false, provider: 'apps_script' };
+    }
+    const sent = await sendViaAppsScriptRelay(params, appsScriptConfig);
+    return { sent, provider: 'apps_script' };
+  }
+
+  const transporter = createMailTransporter();
+  if (!transporter) {
+    return { sent: false, provider: 'none' };
+  }
+  try {
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || `"enmmoe" <no-reply@${process.env.SMTP_HOST}>`,
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    });
+    return { sent: true, provider: 'smtp' };
+  } catch (err) {
+    logEvent('error', 'email.smtp_dispatch_failed', {
+      message: err instanceof Error ? err.message : 'SMTP error',
+    });
+    return { sent: false, provider: 'smtp' };
+  }
+}
+
 // 1. Send Email Verification Code (public for signup verification; rate-limited + CSPRNG + hashed at rest)
 app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(async (req, res) => {
   const { email, userName } = req.body || {};
@@ -7424,18 +7640,21 @@ app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(as
     expiresAt = created.expiresAt;
   }
 
-  const safeUserName = escapeHtml(typeof userName === 'string' && userName.trim() ? userName.trim().slice(0, 60) : 'there');
+  const plainUserName =
+    typeof userName === 'string' && userName.trim()
+      ? userName.replace(/[\r\n]+/g, ' ').trim().slice(0, 60)
+      : 'there';
+  const safeUserName = escapeHtml(plainUserName);
 
-  const transporter = createMailTransporter();
-  let emailDispatchedViaSmtp = false;
+  const verificationText = [
+    `Hi ${plainUserName},`,
+    '',
+    `Your enmmoe verification code is: ${code}`,
+    '',
+    'This code will expire in 10 minutes. If you did not request this code, please disregard this email.',
+  ].join('\n');
 
-  if (transporter) {
-    try {
-      await transporter.sendMail({
-        from: process.env.SMTP_FROM || `"enmmoe" <no-reply@${process.env.SMTP_HOST}>`,
-        to: cleanEmail,
-        subject: 'Your enmmoe Verification Code',
-        html: `
+  const verificationHtml = `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 16px; background: #ffffff;">
             <div style="text-align: center; margin-bottom: 20px;">
               <h2 style="color: #0A84FF; margin: 0; font-size: 22px;">enmmoe</h2>
@@ -7454,15 +7673,15 @@ app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(as
               This code will expire in 10 minutes. If you did not request this code, please disregard this email.
             </p>
           </div>
-        `,
-      });
-      emailDispatchedViaSmtp = true;
-    } catch (err) {
-      logEvent('error', 'email.verification_smtp_failed', {
-        message: err instanceof Error ? err.message : 'SMTP error',
-      });
-    }
-  }
+        `;
+
+  const dispatchResult = await sendTransactionalEmail({
+    to: cleanEmail,
+    subject: 'Your enmmoe Verification Code',
+    text: verificationText,
+    html: verificationHtml,
+  });
+  const emailDispatchedViaSmtp = dispatchResult.sent;
 
   // Never pretend a code was sent or leak preview codes in production.
   if (!emailDispatchedViaSmtp && process.env.NODE_ENV === 'production') {
@@ -7605,16 +7824,7 @@ app.post('/api/email/send-message', requireAuth, emailSendMessageLimiter, asyncH
     return res.status(400).json({ error: 'Subject and message cannot be empty' });
   }
 
-  const transporter = createMailTransporter();
-  let smtpSent = false;
-
-  if (transporter) {
-    try {
-      await transporter.sendMail({
-        from: process.env.SMTP_FROM || `"enmmoe" <no-reply@${process.env.SMTP_HOST}>`,
-        to: cleanEmail,
-        subject: cleanSubject,
-        html: `
+  const messageHtml = `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 16px; background: #ffffff;">
             <div style="border-bottom: 1px solid #f4f4f5; padding-bottom: 14px; margin-bottom: 16px;">
               <h3 style="color: #0A84FF; margin: 0; font-size: 18px; font-weight: 700;">enmmoe Notification</h3>
@@ -7628,13 +7838,15 @@ app.post('/api/email/send-message', requireAuth, emailSendMessageLimiter, asyncH
               This message was sent to <strong>${escapeHtml(cleanEmail)}</strong> from your enmmoe account settings.
             </div>
           </div>
-        `,
-      });
-      smtpSent = true;
-    } catch (err) {
-      console.error('Error sending message email via SMTP:', err);
-    }
-  }
+        `;
+
+  const dispatchResult = await sendTransactionalEmail({
+    to: cleanEmail,
+    subject: cleanSubject,
+    text: cleanMessage,
+    html: messageHtml,
+  });
+  const smtpSent = dispatchResult.sent;
 
   const logEntry = {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

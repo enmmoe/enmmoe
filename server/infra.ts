@@ -53,6 +53,26 @@ export function logEvent(
 export function getProductionInfraStatus() {
   const dbUrl = (process.env.DATABASE_URL || '').trim();
   const dbConfigured = Boolean(dbUrl && !dbUrl.includes('MY_DATABASE_URL'));
+  const smtpConfigured = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+  const appsScriptUrl = (process.env.GOOGLE_APPS_SCRIPT_MAIL_URL || '').trim();
+  const appsScriptSecret = (process.env.GOOGLE_APPS_SCRIPT_MAIL_SECRET || '').trim();
+  let appsScriptConfigured = false;
+  if (appsScriptUrl && appsScriptSecret.length >= 32) {
+    try {
+      const parsed = new URL(appsScriptUrl);
+      appsScriptConfigured =
+        parsed.protocol === 'https:' &&
+        parsed.hostname === 'script.google.com' &&
+        parsed.port === '' &&
+        parsed.username === '' &&
+        parsed.password === '' &&
+        parsed.search === '' &&
+        parsed.hash === '' &&
+        /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(parsed.pathname);
+    } catch {
+      appsScriptConfigured = false;
+    }
+  }
   return {
     nodeEnv: process.env.NODE_ENV || 'development',
     database: {
@@ -68,7 +88,11 @@ export function getProductionInfraStatus() {
       configured: Boolean(process.env.STORAGE_BUCKET),
     },
     smtp: {
-      configured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
+      configured: smtpConfigured,
+    },
+    emailRelay: {
+      provider: appsScriptConfigured ? 'apps_script' : smtpConfigured ? 'smtp' : 'none',
+      configured: appsScriptConfigured || smtpConfigured,
     },
     push: {
       fcmConfigured: Boolean(process.env.FCM_SERVER_KEY || process.env.FIREBASE_SERVICE_ACCOUNT_JSON),
