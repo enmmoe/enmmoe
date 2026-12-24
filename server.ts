@@ -122,6 +122,7 @@ import {
   upsertUserPrivacy,
   verifyEmailVerificationCodeDb,
   voteStoryPollDb,
+  searchUsersDb,
   type RelationType,
 } from './server/pgRepositories.js';
 import {
@@ -411,6 +412,12 @@ const profileViewLimiter = createRateLimiter({
   max: 60,
   keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
   message: 'Too many profile view requests. Please slow down.',
+});
+const userSearchLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many search requests. Please slow down.',
 });
 
 // Serve local Apple iOS emoji PNG assets cleanly in both dev and production
@@ -3715,6 +3722,64 @@ function buildProfileViewsPayload(ownerId: string) {
     visitors,
   };
 }
+
+// 2d. User Directory Search (authenticated + rate-limited + privacy/block filtered)
+app.get('/api/users/search', requireAuth, userSearchLimiter, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const limitParam = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : 20;
+  const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(50, limitParam)) : 20;
+
+  if (isDatabaseConfigured()) {
+    try {
+      const results = await searchUsersDb(q, auth.userId, limit);
+      return res.json({ success: true, users: results });
+    } catch (err: any) {
+      if (err?.code === '42P01') {
+        logEvent('error', 'user_directory_tables_missing', { route: '/api/users/search' });
+        return res.status(503).json({ error: 'User search service is temporarily unavailable.' });
+      }
+      throw err;
+    }
+  }
+
+  // JSON fallback mode search
+  const cleanQ = q.replace(/^@/, '').toLowerCase();
+  const matched: Array<{
+    id: string;
+    name: string;
+    username: string;
+    avatar: string;
+    bio?: string;
+    isVerified: boolean;
+    isPremium: boolean;
+    followersCount: number;
+  }> = [];
+
+  for (const [uid, dir] of serverUserDirectory.entries()) {
+    if (uid === auth.userId) continue;
+    const cred = authCredentialsByUserId.get(uid);
+    if (!dir.username) continue;
+    const uLower = dir.username.toLowerCase();
+    const nLower = (dir.name || '').toLowerCase();
+    if (cleanQ && !uLower.includes(cleanQ) && !nLower.includes(cleanQ)) {
+      continue;
+    }
+    matched.push({
+      id: uid,
+      name: dir.name || dir.username,
+      username: dir.username,
+      avatar: dir.avatar || '',
+      bio: dir.bio || undefined,
+      isVerified: Boolean(dir.isVerified),
+      isPremium: Boolean(dir.isPremium),
+      followersCount: 0,
+    });
+    if (matched.length >= limit) break;
+  }
+
+  res.json({ success: true, users: matched });
+}));
 
 // 2c. Profile Views — Retrieve own visitor history (authenticated owner only)
 app.get('/api/profiles/views', requireAuth, asyncHandler(async (req, res) => {

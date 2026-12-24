@@ -681,4 +681,28 @@ export const socialApi = {
     ),
 
   getProfileViews: () => apiJson<ProfileViewsResponse>('/api/profiles/views'),
+
+  searchUsers: async (q: string, limit: number = 20): Promise<Array<{
+    id: string;
+    name: string;
+    username: string;
+    avatar: string;
+    bio?: string;
+    isVerified: boolean;
+    isPremium: boolean;
+    followersCount: number;
+  }>> => {
+    const res = await apiJson<{ success: boolean; users: Array<{
+      id: string;
+      name: string;
+      username: string;
+      avatar: string;
+      bio?: string;
+      isVerified: boolean;
+      isPremium: boolean;
+      followersCount: number;
+    }> }>(`/api/users/search?q=${encodeURIComponent(q)}&limit=${limit}`);
+    return Array.isArray(res?.users) ? res.users : [];
+  },
 };
+

@@ -3026,3 +3026,78 @@ export async function writeAuditLog(
     client
   );
 }
+
+export async function searchUsersDb(
+  query: string,
+  viewerId?: string,
+  limit: number = 20
+): Promise<Array<{
+  id: string;
+  name: string;
+  username: string;
+  avatar: string;
+  bio?: string;
+  isVerified: boolean;
+  isPremium: boolean;
+  followersCount: number;
+}>> {
+  const cleanQuery = query.trim().replace(/^@/, '').toLowerCase();
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+
+  const values: any[] = [];
+  let whereClause = 'WHERE 1=1';
+
+  if (cleanQuery) {
+    values.push(`%${cleanQuery}%`);
+    whereClause += ` AND (LOWER(ud.username) LIKE $${values.length} OR LOWER(ud.name) LIKE $${values.length})`;
+  }
+
+  if (viewerId) {
+    values.push(viewerId);
+    whereClause += ` AND ud.user_id <> $${values.length}`;
+    whereClause += ` AND NOT EXISTS (
+      SELECT 1 FROM user_relationships ur
+      WHERE (ur.user_id = $${values.length} AND ur.target_id = ud.user_id AND ur.relation_type = 'block')
+         OR (ur.user_id = ud.user_id AND ur.target_id = $${values.length} AND ur.relation_type = 'block')
+    )`;
+    whereClause += ` AND (
+      COALESCE(up.is_private, false) = false
+      OR ud.user_id = $${values.length}
+      OR EXISTS (
+        SELECT 1 FROM user_relationships ur2
+        WHERE ur2.user_id = $${values.length} AND ur2.target_id = ud.user_id AND ur2.relation_type = 'follow'
+      )
+    )`;
+  }
+
+  values.push(safeLimit);
+
+  const sql = `
+    SELECT 
+      ud.user_id,
+      ud.name,
+      ud.username,
+      ud.avatar_url,
+      ud.bio,
+      ud.is_verified,
+      ud.is_premium,
+      (SELECT COUNT(*) FROM user_relationships r WHERE r.target_id = ud.user_id AND r.relation_type = 'follow') as followers_count
+    FROM user_directory ud
+    LEFT JOIN user_privacy up ON up.user_id = ud.user_id
+    ${whereClause}
+    ORDER BY followers_count DESC, ud.name ASC
+    LIMIT $${values.length}
+  `;
+
+  const res = await dbQuery(sql, values);
+  return res.rows.map((r) => ({
+    id: r.user_id,
+    name: r.name || r.username,
+    username: r.username,
+    avatar: r.avatar_url || '',
+    bio: r.bio || undefined,
+    isVerified: Boolean(r.is_verified),
+    isPremium: Boolean(r.is_premium),
+    followersCount: Number(r.followers_count || 0),
+  }));
+}

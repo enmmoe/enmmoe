@@ -21,6 +21,7 @@ import { EnmmoeLogo } from './EnmmoeLogo';
 import { useBackLayer } from '../navigation/NavigationContext';
 import { safeStorage } from '../utils/storage';
 import { isWebtoonLiked, isWebtoonSubscribed } from '../utils/webtoonInteractions';
+import { socialApi } from '../utils/socialSync';
 import {
   Avatar,
   BookCover,
@@ -214,16 +215,61 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     });
   }, [searchQuery, activeCategory, selectedGenre]);
 
-  const filteredCreators = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return creators;
-    return creators.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.username.toLowerCase().includes(q) ||
-        c.bio?.toLowerCase().includes(q)
-    );
-  }, [creators, searchQuery]);
+  const [searchedUsers, setSearchedUsers] = useState<Array<{
+    id: string;
+    name: string;
+    username: string;
+    avatar: string;
+    bio?: string;
+    isVerified: boolean;
+    isPremium: boolean;
+    followersCount: number;
+  }>>([]);
+  const [isSearchingUsers, setIsSearchingUsers] = useState<boolean>(false);
+  const [userSearchError, setUserSearchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchedUsers([]);
+      setIsSearchingUsers(false);
+      setUserSearchError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setIsSearchingUsers(true);
+    setUserSearchError(null);
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await socialApi.searchUsers(q, 25);
+        if (cancelled) return;
+        setSearchedUsers(results);
+      } catch {
+        if (cancelled) return;
+        setUserSearchError('Could not load user search results.');
+        setSearchedUsers([]);
+      } finally {
+        if (!cancelled) {
+          setIsSearchingUsers(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
+  const displayCreators = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return creators || [];
+    return searchedUsers;
+  }, [searchQuery, creators, searchedUsers]);
+
+  const filteredCreators = displayCreators;
 
   const trendingSeries = useMemo(() => {
     return [...UNIQUE_WEBTOONS]
