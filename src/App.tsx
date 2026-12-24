@@ -689,6 +689,10 @@ function AppContent() {
                   name: serverUser.name || prev.name,
                   username: serverUser.username || prev.username,
                   email: serverUser.email !== undefined ? serverUser.email : prev.email,
+                  isEmailVerified:
+                    typeof serverUser.isEmailVerified === 'boolean'
+                      ? serverUser.isEmailVerified
+                      : prev.isEmailVerified,
                   avatar:
                     serverUser.avatar !== undefined && serverUser.avatar !== ''
                       ? serverUser.avatar
@@ -815,6 +819,7 @@ function AppContent() {
             name: authUser.name || authUser.username,
             username: authUser.username,
             email: authUser.email,
+            isEmailVerified: Boolean(authUser.isEmailVerified),
             avatar: authUser.avatar || (authUser.id === 'user-me' ? ENMMOE_AVATARS[0].src : ''),
             bio: authUser.bio || '',
             isVerified: Boolean(authUser.isVerified),
@@ -872,6 +877,7 @@ function AppContent() {
               name: authUser.name || authUser.username,
               username: authUser.username,
               email: authUser.email,
+              isEmailVerified: Boolean(authUser.isEmailVerified),
               avatar: authUser.avatar || '',
               bio: authUser.bio || '',
               isVerified: Boolean(authUser.isVerified),

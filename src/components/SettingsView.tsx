@@ -127,6 +127,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isSendingCode, setIsSendingCode] = useState<boolean>(false);
   const [isVerifyingCode, setIsVerifyingCode] = useState<boolean>(false);
   const [codeSentSuccess, setCodeSentSuccess] = useState<boolean>(false);
+  const [codeSentForEmail, setCodeSentForEmail] = useState<string | null>(null);
+  const [codeSentViaRelay, setCodeSentViaRelay] = useState<boolean>(false);
   const [resendCooldown, setResendCooldown] = useState<number>(0);
   const [devPreviewCode, setDevPreviewCode] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -206,10 +208,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const fetchEmailLogs = async (targetEmail?: string) => {
     const e = (targetEmail || email || '').trim().toLowerCase();
     if (!e) return;
+    if (!hasAuthenticatedSession()) return;
     try {
       await ensureAuthSession(currentUser.id);
-      const res = await apiFetch(`/api/email/logs?email=${encodeURIComponent(e)}`);
-      const data = await res.json();
+      const res = await apiFetch(`/api/email/logs?email=${encodeURIComponent(e)}`, {
+        suppressSessionExpired: true,
+      });
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success && Array.isArray(data.logs)) {
         setEmailLogs(data.logs);
       }
@@ -220,28 +225,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   useEffect(() => {
     if (activeSubModal === 'email') {
-      fetchEmailLogs(email);
       setEmailError(null);
       setEmailStatus(null);
+      fetchEmailLogs(email);
     }
     if (activeSubModal === 'help') {
       setFeedbackStatus(null);
     }
-  }, [activeSubModal, email]);
+  }, [activeSubModal]);
 
-  // Hydrate the authenticated user's own email from /api/auth/me if missing in client state
+  // Hydrate the authenticated user's own email & verification status from /api/auth/me
   useEffect(() => {
-    if (activeSubScreen !== 'account' || currentUser.email || !hasAuthenticatedSession()) return;
+    if (
+      (activeSubScreen !== 'account' && activeSubModal !== 'email') ||
+      !hasAuthenticatedSession()
+    ) {
+      return;
+    }
     let cancelled = false;
     authApi
       .me()
       .then((res) => {
         if (cancelled) return;
-        const authEmail = typeof res?.user?.email === 'string' ? res.user.email.trim() : '';
-        if (res?.success && res.user?.id === currentUser.id && authEmail) {
+        if (!res?.success || res.user?.id !== currentUser.id) return;
+        const authEmail = typeof res.user.email === 'string' ? res.user.email.trim() : '';
+        const authVerified =
+          typeof res.user.isEmailVerified === 'boolean' ? res.user.isEmailVerified : undefined;
+        const updates: Partial<User> = {};
+        if (authEmail && authEmail !== currentUser.email) {
           setEmail(authEmail);
-          setEmailInput(authEmail);
-          onUpdateUser({ email: authEmail });
+          setEmailInput((prev) => (isEditingEmail ? prev : authEmail));
+          updates.email = authEmail;
+        }
+        if (authVerified !== undefined && authVerified !== Boolean(currentUser.isEmailVerified)) {
+          setIsEmailVerified(authVerified);
+          updates.isEmailVerified = authVerified;
+        }
+        if (Object.keys(updates).length > 0) {
+          onUpdateUser(updates);
         }
       })
       .catch(() => {
@@ -250,12 +271,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeSubScreen, currentUser.id, currentUser.email]);
+  }, [activeSubScreen, activeSubModal, currentUser.id]);
 
   const handleSendVerificationCode = async (targetEmail?: string) => {
-    const toVerify = (targetEmail || emailInput || email).trim();
+    if (isSendingCode) return;
+    const toVerify = (targetEmail || emailInput || email).trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toVerify)) {
       setEmailError('Please enter a valid email address');
+      return;
+    }
+    if (codeSentSuccess && codeSentForEmail === toVerify && resendCooldown > 0) {
       return;
     }
     setEmailError(null);
@@ -268,22 +293,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: toVerify,
-          userId: currentUser.id,
           userName: currentUser.name,
         }),
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setEmail(toVerify);
-        setEmailInput(toVerify);
-        setCodeSentSuccess(true);
-        setResendCooldown(60);
-        if (data.previewCode) setDevPreviewCode(data.previewCode);
-        onUpdateUser({ email: toVerify });
-        setEmailStatus(`Verification code sent to ${toVerify}`);
-      } else {
-        setEmailError(data.error || 'Failed to send verification code');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setEmailError(data?.error || `Failed to send verification code (${res.status})`);
+        return;
       }
+
+      const deliveredViaRelay = data.smtpSent === true;
+      const previewCode = typeof data.previewCode === 'string' ? data.previewCode : null;
+
+      if (!deliveredViaRelay && !previewCode) {
+        setCodeSentSuccess(false);
+        setCodeSentForEmail(null);
+        setCodeSentViaRelay(false);
+        setEmailError('Email delivery failed. Please try again later.');
+        return;
+      }
+
+      setEmailInput(toVerify);
+      setCodeSentForEmail(toVerify);
+      setCodeSentViaRelay(deliveredViaRelay);
+      setCodeSentSuccess(true);
+      setVerificationCode('');
+      setResendCooldown(60);
+      setDevPreviewCode(previewCode);
+      setEmailStatus(
+        deliveredViaRelay
+          ? `Verification code sent to ${toVerify}`
+          : `Preview mode: code generated for ${toVerify} (no email sent)`
+      );
     } catch {
       setEmailError('Network error while sending verification code');
     } finally {
@@ -292,8 +333,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleVerifyCode = async () => {
-    if (!verificationCode || verificationCode.trim().length < 4) {
+    if (isVerifyingCode) return;
+    const cleanCode = verificationCode.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
       setEmailError('Please enter the 6-digit verification code');
+      return;
+    }
+    const targetEmail = (codeSentForEmail || emailInput || email).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setEmailError('Please enter a valid email address');
       return;
     }
     setEmailError(null);
@@ -304,23 +352,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          code: verificationCode.trim(),
-          userId: currentUser.id,
+          email: targetEmail,
+          code: cleanCode,
         }),
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success && data?.isVerified === true) {
+        const verifiedEmail =
+          typeof data.email === 'string' && data.email.trim()
+            ? data.email.trim().toLowerCase()
+            : targetEmail;
+        setEmail(verifiedEmail);
+        setEmailInput(verifiedEmail);
         setIsEmailVerified(true);
         setCodeSentSuccess(false);
+        setCodeSentForEmail(null);
+        setCodeSentViaRelay(false);
         setVerificationCode('');
         setDevPreviewCode(null);
         setIsEditingEmail(false);
-        onUpdateUser({ isEmailVerified: true });
+        onUpdateUser({ email: verifiedEmail, isEmailVerified: true });
         setEmailStatus('Email verified');
-        fetchEmailLogs(email);
+        fetchEmailLogs(verifiedEmail);
       } else {
-        setEmailError(data.error || 'Invalid or expired code');
+        setEmailError(data?.error || 'Invalid or expired code');
       }
     } catch {
       setEmailError('Verification failed. Please try again.');
@@ -330,9 +385,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleSendMessageToEmail = async () => {
-    const targetEmail = (email || emailInput || '').trim();
+    if (isSendingMessage) return;
+    const targetEmail = (email || emailInput || '').trim().toLowerCase();
     if (!targetEmail || !messageSubject.trim() || !messageBody.trim()) {
       setEmailError('Please fill in email, subject, and message');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setEmailError('Please enter a valid email address');
       return;
     }
     setEmailError(null);
@@ -350,12 +410,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           userName: currentUser.name,
         }),
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setEmailStatus(`Sent to ${targetEmail}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setEmailError(data?.error || `Failed to dispatch email (${res.status})`);
+        return;
+      }
+      if (data.smtpSent === true) {
+        setEmailStatus(`Email sent to ${targetEmail}`);
         fetchEmailLogs(targetEmail);
       } else {
-        setEmailError(data.error || 'Failed to dispatch email');
+        setEmailError(
+          'Email was not delivered by the mail relay. Check the relay status and try again.'
+        );
       }
     } catch {
       setEmailError('Network error while sending email');
@@ -708,81 +774,158 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[16px] font-medium truncate">{email}</p>
                 <Button
+                  id="email-change-btn"
                   variant="secondary"
                   size="sm"
                   onClick={() => {
                     setIsEditingEmail(true);
                     setCodeSentSuccess(false);
+                    setCodeSentForEmail(null);
+                    setCodeSentViaRelay(false);
+                    setVerificationCode('');
+                    setDevPreviewCode(null);
+                    setEmailError(null);
+                    setEmailStatus(null);
                   }}
                   className="bg-white dark:bg-[#1C1C1E]"
                 >
                   Change
                 </Button>
               </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex gap-2">
-                  <TextField
-                    type="email"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder={t('email_placeholder_example', 'name@example.com')}
-                  />
-                  <Button
-                    variant="primary"
-                    size="md"
-                    loading={isSendingCode}
-                    onClick={() => handleSendVerificationCode(emailInput)}
-                  >
-                    {codeSentSuccess
-                      ? resendCooldown > 0
-                        ? `${resendCooldown}s`
-                        : 'Resend'
-                      : 'Send'}
-                  </Button>
-                </div>
-
-                {codeSentSuccess && (
-                  <div className="space-y-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
-                    {devPreviewCode && (
-                      <div className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[13px]">
-                        <span className="flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-[#0A84FF]" />
-                          Code: <strong className="tabular-nums">{devPreviewCode}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setVerificationCode(devPreviewCode)}
-                          className="text-[#0A84FF] font-semibold cursor-pointer"
-                        >
-                          Fill
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="flex gap-2">
-                      <TextField
-                        type="text"
-                        maxLength={6}
-                        value={verificationCode}
-                        onChange={(e) =>
-                          setVerificationCode(e.target.value.replace(/\D/g, ''))
+            ) : (() => {
+              const normalizedEmailInput = emailInput.trim().toLowerCase();
+              const isCodeActiveForInput =
+                codeSentSuccess && codeSentForEmail === normalizedEmailInput;
+              const isSendDisabled =
+                isSendingCode ||
+                !normalizedEmailInput ||
+                (isCodeActiveForInput && resendCooldown > 0);
+              return (
+                <div className="space-y-3">
+                  <div className="flex gap-2">
+                    <TextField
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={emailInput}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setEmailInput(nextVal);
+                        if (
+                          codeSentForEmail &&
+                          nextVal.trim().toLowerCase() !== codeSentForEmail
+                        ) {
+                          setCodeSentSuccess(false);
+                          setCodeSentForEmail(null);
+                          setCodeSentViaRelay(false);
+                          setVerificationCode('');
+                          setDevPreviewCode(null);
                         }
-                        placeholder={t('six_digit_code', '6-digit code')}
-                      />
-                      <Button
-                        variant="primary"
-                        size="md"
-                        loading={isVerifyingCode}
-                        onClick={handleVerifyCode}
-                      >
-                        Verify
-                      </Button>
-                    </div>
+                        if (emailError) setEmailError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !isSendDisabled) {
+                          e.preventDefault();
+                          handleSendVerificationCode(emailInput);
+                        }
+                      }}
+                      placeholder={t('email_placeholder_example', 'name@example.com')}
+                    />
+                    <Button
+                      id="email-send-verification-btn"
+                      variant="primary"
+                      size="md"
+                      loading={isSendingCode}
+                      disabled={isSendDisabled}
+                      onClick={() => handleSendVerificationCode(emailInput)}
+                    >
+                      {isCodeActiveForInput
+                        ? resendCooldown > 0
+                          ? `${resendCooldown}s`
+                          : 'Resend'
+                        : 'Send'}
+                    </Button>
                   </div>
-                )}
-              </div>
-            )}
+
+                  {isEditingEmail && isEmailVerified && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingEmail(false);
+                          setEmailInput(email);
+                          setCodeSentSuccess(false);
+                          setCodeSentForEmail(null);
+                          setCodeSentViaRelay(false);
+                          setVerificationCode('');
+                          setDevPreviewCode(null);
+                          setEmailError(null);
+                          setEmailStatus(null);
+                        }}
+                        className="text-[13px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+
+                  {isCodeActiveForInput && (
+                    <div className="space-y-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+                      {!codeSentViaRelay && devPreviewCode && (
+                        <div className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[13px]">
+                          <span className="flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4 text-[#0A84FF]" />
+                            Preview code (no email sent): <strong className="tabular-nums">{devPreviewCode}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setVerificationCode(devPreviewCode)}
+                            className="text-[#0A84FF] font-semibold cursor-pointer"
+                          >
+                            Fill
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="flex gap-2">
+                        <TextField
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          value={verificationCode}
+                          onChange={(e) => {
+                            setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                            if (emailError) setEmailError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (
+                              e.key === 'Enter' &&
+                              !isVerifyingCode &&
+                              verificationCode.trim().length === 6
+                            ) {
+                              e.preventDefault();
+                              handleVerifyCode();
+                            }
+                          }}
+                          placeholder={t('six_digit_code', '6-digit code')}
+                        />
+                        <Button
+                          id="email-verify-code-btn"
+                          variant="primary"
+                          size="md"
+                          loading={isVerifyingCode}
+                          disabled={isVerifyingCode || verificationCode.trim().length !== 6}
+                          onClick={handleVerifyCode}
+                        >
+                          Verify
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Dispatch Message to Email */}
@@ -803,10 +946,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[15px] border border-black/[0.06] dark:border-white/[0.08] focus:border-[#0A84FF] resize-none outline-none"
             />
             <Button
+              id="email-send-message-btn"
               variant="primary"
               size="md"
               fullWidth
               loading={isSendingMessage}
+              disabled={
+                isSendingMessage ||
+                !(email || emailInput).trim() ||
+                !messageSubject.trim() ||
+                !messageBody.trim()
+              }
               leftIcon={<Send className="w-4 h-4" />}
               onClick={handleSendMessageToEmail}
             >

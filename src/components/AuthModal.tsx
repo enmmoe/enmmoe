@@ -83,6 +83,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [phoneNumber, setPhoneNumber] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
   const [isCodeSent, setIsCodeSent] = useState(false);
+  const [lastSentEmail, setLastSentEmail] = useState<string | null>(null);
+  const [codeSentViaRelay, setCodeSentViaRelay] = useState(false);
+  const [devPreviewCode, setDevPreviewCode] = useState<string | null>(null);
   const [emailVerificationToken, setEmailVerificationToken] = useState<string | null>(null);
   const [verifiedEmailAddress, setVerifiedEmailAddress] = useState<string | null>(null);
   const [resendTimer, setResendTimer] = useState(0);
@@ -156,8 +159,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isSendingCode) return;
     setErrorMsg(null);
     if (signupMethod === 'email') {
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
         setErrorMsg('Please enter a valid email address.');
+        return;
+      }
+      if (resendTimer > 0 && lastSentEmail === normalizedEmail) {
         return;
       }
       setIsSendingCode(true);
@@ -165,20 +172,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         const res = await apiFetch('/api/email/send-verification', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: email.trim().toLowerCase(), userName: fullName || undefined }),
+          body: JSON.stringify({ email: normalizedEmail, userName: fullName || undefined }),
           suppressSessionExpired: true,
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setErrorMsg(data?.error || 'Could not send verification code.');
+        if (!res.ok || !data?.success) {
+          setErrorMsg(data?.error || `Could not send verification code (${res.status}).`);
           return;
         }
+        const deliveredViaRelay = data.smtpSent === true;
+        const previewCode = typeof data.previewCode === 'string' ? data.previewCode : null;
+        if (!deliveredViaRelay && !previewCode) {
+          setIsCodeSent(false);
+          setCodeSentViaRelay(false);
+          setErrorMsg('Email delivery failed. Please try again later.');
+          return;
+        }
+        setLastSentEmail(normalizedEmail);
+        setCodeSentViaRelay(deliveredViaRelay);
+        setDevPreviewCode(previewCode);
         setIsCodeSent(true);
+        setVerificationCode('');
         setResendTimer(60);
-        if (typeof data?.previewCode === 'string') {
-          showToast('Preview verification code generated', { type: 'info' });
-        } else {
+        if (deliveredViaRelay) {
           showToast('Verification code sent', { type: 'success' });
+        } else {
+          showToast('Preview mode: code generated locally (no email sent)', { type: 'info' });
         }
       } catch {
         setErrorMsg('Network error sending verification code. Please try again.');
@@ -865,9 +884,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           setEmailVerificationToken(null);
                           setVerifiedEmailAddress(null);
                         }
-                        if (isCodeSent) {
+                        if (isCodeSent && nextEmail.trim().toLowerCase() !== lastSentEmail) {
                           setIsCodeSent(false);
                           setVerificationCode('');
+                          setDevPreviewCode(null);
+                          setCodeSentViaRelay(false);
                         }
                       }}
                       placeholder={t('email_placeholder_example', 'name@example.com')}
@@ -876,14 +897,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       inputMode="email"
                     />
                     <Button
+                      id="auth-send-code-btn"
                       type="button"
                       variant="secondary"
                       size="sm"
                       loading={isSendingCode}
-                      disabled={resendTimer > 0 || isSendingCode}
+                      disabled={
+                        isSendingCode ||
+                        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim().toLowerCase()) ||
+                        (resendTimer > 0 && email.trim().toLowerCase() === lastSentEmail)
+                      }
                       onClick={handleSendCode}
                     >
-                      {resendTimer > 0
+                      {resendTimer > 0 && email.trim().toLowerCase() === lastSentEmail
                         ? `Resend in ${resendTimer}s`
                         : isCodeSent
                         ? 'Resend code'
@@ -940,9 +966,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         Verification code
                       </label>
                       <span className="text-[#0A84FF] font-medium inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Ready
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {codeSentViaRelay ? 'Sent' : 'Preview'}
                       </span>
                     </div>
+                    {!codeSentViaRelay && devPreviewCode && (
+                      <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[12px]">
+                        <span className="text-[#8E8E93]">
+                          Preview code (no email sent): <strong className="text-black dark:text-white tabular-nums">{devPreviewCode}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setVerificationCode(devPreviewCode)}
+                          className="text-[#0A84FF] font-semibold cursor-pointer"
+                        >
+                          Fill
+                        </button>
+                      </div>
+                    )}
                     <input
                       id="auth-verification-code"
                       type="text"
@@ -960,12 +1000,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 )}
 
                 <Button
+                  id="auth-step1-next-btn"
                   type="button"
                   variant="primary"
                   size="md"
                   fullWidth
                   loading={isSendingCode || isVerifyingCode}
-                  disabled={isSendingCode || isVerifyingCode}
+                  disabled={
+                    isSendingCode ||
+                    isVerifyingCode ||
+                    (signupMethod === 'email' &&
+                      !(emailVerificationToken && verifiedEmailAddress === email.trim().toLowerCase()) &&
+                      isCodeSent &&
+                      verificationCode.trim().length !== 6)
+                  }
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                   onClick={handleStep1Next}
                 >

@@ -111,10 +111,24 @@ export type TelegramAuthResponse =
       telegramProfile: TelegramOnboardingProfile;
     };
 
-const RAW_API_BASE_URL =
-  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
-    ? String(import.meta.env.VITE_API_BASE_URL).trim().replace(/\/+$/, '')
-    : '';
+const PRODUCTION_RENDER_API_ORIGIN = 'https://enmmoe.onrender.com';
+
+function computeApiBaseUrl(): string {
+  const configured =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
+      ? String(import.meta.env.VITE_API_BASE_URL).trim().replace(/\/+$/, '')
+      : '';
+  if (configured) return configured;
+  if (typeof window !== 'undefined' && IS_PRODUCTION_BUILD) {
+    const host = window.location.hostname.toLowerCase();
+    if (host === 'enmmoe.vercel.app' || (host.endsWith('.vercel.app') && host.includes('enmmoe'))) {
+      return PRODUCTION_RENDER_API_ORIGIN;
+    }
+  }
+  return '';
+}
+
+const RAW_API_BASE_URL = computeApiBaseUrl();
 
 export function resolveApiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
