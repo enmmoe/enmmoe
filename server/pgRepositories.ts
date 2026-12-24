@@ -3048,50 +3048,44 @@ export async function searchUsersDb(
   let whereClause = 'WHERE 1=1';
 
   if (cleanQuery) {
-    values.push(`%${cleanQuery}%`);
-    whereClause += ` AND (LOWER(ud.username) LIKE $${values.length} OR LOWER(ud.name) LIKE $${values.length})`;
+    const escapedQuery = cleanQuery.replace(/[\\%_]/g, '\\$&');
+    values.push(`%${escapedQuery}%`);
+    whereClause += ` AND (LOWER(u.username) LIKE $${values.length} ESCAPE '\\' OR LOWER(u.name) LIKE $${values.length} ESCAPE '\\')`;
   }
 
   if (viewerId) {
     values.push(viewerId);
-    whereClause += ` AND ud.user_id <> $${values.length}`;
+    const viewerParam = `$${values.length}`;
+    whereClause += ` AND u.id <> ${viewerParam}`;
     whereClause += ` AND NOT EXISTS (
       SELECT 1 FROM user_relationships ur
-      WHERE (ur.user_id = $${values.length} AND ur.target_id = ud.user_id AND ur.relation_type = 'block')
-         OR (ur.user_id = ud.user_id AND ur.target_id = $${values.length} AND ur.relation_type = 'block')
-    )`;
-    whereClause += ` AND (
-      COALESCE(up.is_private, false) = false
-      OR ud.user_id = $${values.length}
-      OR EXISTS (
-        SELECT 1 FROM user_relationships ur2
-        WHERE ur2.user_id = $${values.length} AND ur2.target_id = ud.user_id AND ur2.relation_type = 'follow'
-      )
+      WHERE ur.relation_type = 'block'
+        AND ((ur.actor_id = ${viewerParam} AND ur.target_id = u.id)
+          OR (ur.actor_id = u.id AND ur.target_id = ${viewerParam}))
     )`;
   }
 
   values.push(safeLimit);
 
   const sql = `
-    SELECT 
-      ud.user_id,
-      ud.name,
-      ud.username,
-      ud.avatar_url,
-      ud.bio,
-      ud.is_verified,
-      ud.is_premium,
-      (SELECT COUNT(*) FROM user_relationships r WHERE r.target_id = ud.user_id AND r.relation_type = 'follow') as followers_count
-    FROM user_directory ud
-    LEFT JOIN user_privacy up ON up.user_id = ud.user_id
+    SELECT
+      u.id,
+      u.name,
+      u.username,
+      u.avatar_url,
+      u.bio,
+      u.is_verified,
+      u.is_premium,
+      (SELECT COUNT(*) FROM user_relationships r WHERE r.target_id = u.id AND r.relation_type = 'follow') AS followers_count
+    FROM users u
     ${whereClause}
-    ORDER BY followers_count DESC, ud.name ASC
+    ORDER BY followers_count DESC, u.name ASC
     LIMIT $${values.length}
   `;
 
   const res = await dbQuery(sql, values);
   return res.rows.map((r) => ({
-    id: r.user_id,
+    id: r.id,
     name: r.name || r.username,
     username: r.username,
     avatar: r.avatar_url || '',

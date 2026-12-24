@@ -6,6 +6,8 @@ import {
   ChevronRight,
   Clock,
   TrendingUp,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { User, SocialPost, ShortVideo } from '../types';
 import {
@@ -21,7 +23,7 @@ import { EnmmoeLogo } from './EnmmoeLogo';
 import { useBackLayer } from '../navigation/NavigationContext';
 import { safeStorage } from '../utils/storage';
 import { isWebtoonLiked, isWebtoonSubscribed } from '../utils/webtoonInteractions';
-import { socialApi } from '../utils/socialSync';
+import { ApiError, socialApi } from '../utils/socialSync';
 import {
   Avatar,
   BookCover,
@@ -227,10 +229,18 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   }>>([]);
   const [isSearchingUsers, setIsSearchingUsers] = useState<boolean>(false);
   const [userSearchError, setUserSearchError] = useState<string | null>(null);
+  const [userSearchRetryNonce, setUserSearchRetryNonce] = useState<number>(0);
+  const skipNextDebounceRef = useRef<boolean>(false);
+
+  const handleRetryUserSearch = () => {
+    skipNextDebounceRef.current = true;
+    setUserSearchRetryNonce((n) => n + 1);
+  };
 
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
+      skipNextDebounceRef.current = false;
       setSearchedUsers([]);
       setIsSearchingUsers(false);
       setUserSearchError(null);
@@ -238,6 +248,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     }
 
     let cancelled = false;
+    const delayMs = skipNextDebounceRef.current ? 0 : 300;
+    skipNextDebounceRef.current = false;
     setIsSearchingUsers(true);
     setUserSearchError(null);
 
@@ -246,28 +258,35 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         const results = await socialApi.searchUsers(q, 25);
         if (cancelled) return;
         setSearchedUsers(results);
-      } catch {
+      } catch (err) {
         if (cancelled) return;
-        setUserSearchError('Could not load user search results.');
+        const message =
+          err instanceof ApiError && err.status === 401
+            ? 'Please sign in to search users.'
+            : err instanceof ApiError && err.status === 429
+            ? 'Too many searches. Please wait a moment and try again.'
+            : 'Could not load user search results.';
+        setUserSearchError(message);
         setSearchedUsers([]);
       } finally {
         if (!cancelled) {
           setIsSearchingUsers(false);
         }
       }
-    }, 300);
+    }, delayMs);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchQuery]);
+  }, [searchQuery, userSearchRetryNonce]);
+
+  const hasTrimmedSearch = Boolean(searchQuery.trim());
 
   const displayCreators = useMemo(() => {
-    const q = searchQuery.trim();
-    if (!q) return creators || [];
+    if (!hasTrimmedSearch) return creators || [];
     return searchedUsers;
-  }, [searchQuery, creators, searchedUsers]);
+  }, [hasTrimmedSearch, creators, searchedUsers]);
 
   const filteredCreators = displayCreators;
 
@@ -526,17 +545,20 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         )}
 
         <>
-          {/* Creators Directory (shown in Creators tab, All tab, or matching Search) */}
-            {filteredCreators.length > 0 &&
-              (activeCategory === 'creators' ||
-                (activeCategory === 'all' && !searchQuery) ||
-                Boolean(searchQuery.trim())) && (
+          {/* Creators Directory (shown in Creators tab, All tab, or during any active Search) */}
+            {(hasTrimmedSearch ||
+              (filteredCreators.length > 0 &&
+                (activeCategory === 'creators' || activeCategory === 'all'))) && (
                 <section aria-label={t('creators_label', 'Creators')}>
                   <div className="flex items-center justify-between mb-2.5">
                     <h2 className="text-[22px] font-semibold tracking-tight text-black dark:text-white">
-                      {searchQuery ? `Creators (${filteredCreators.length})` : 'Creators to Subscribe'}
+                      {hasTrimmedSearch
+                        ? isSearchingUsers || userSearchError
+                          ? t('people', 'Creators')
+                          : `Creators (${filteredCreators.length})`
+                        : 'Creators to Subscribe'}
                     </h2>
-                    {activeCategory !== 'creators' && creators.length > 3 && !searchQuery && (
+                    {activeCategory !== 'creators' && creators.length > 3 && !hasTrimmedSearch && (
                       <button
                         id="discover-see-all-creators-btn"
                         type="button"
@@ -553,60 +575,108 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     )}
                   </div>
 
-                  <div className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
-                    {(activeCategory === 'creators' || searchQuery
-                      ? filteredCreators
-                      : filteredCreators.slice(0, 4)
-                    ).map((creator) => {
-                      const isSubscribed = (currentUser?.followingIds || []).includes(creator.id);
-                      return (
-                        <div
-                          key={creator.id}
-                          className="flex items-center gap-3 px-3.5 py-3 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenUserProfile?.({
-                                id: creator.id,
-                                name: creator.name,
-                                username: creator.username,
-                                avatar: creator.avatar,
-                                isVerified: creator.isVerified,
-                              })
-                            }
-                            className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                  {hasTrimmedSearch && isSearchingUsers ? (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-5 flex items-center justify-center gap-2.5 text-[15px] text-[#8E8E93]"
+                    >
+                      <Loader2 className="w-4 h-4 animate-spin text-[#0A84FF] shrink-0" />
+                      <span>Searching users...</span>
+                    </div>
+                  ) : hasTrimmedSearch && userSearchError ? (
+                    <div
+                      role="alert"
+                      className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AlertCircle className="w-5 h-5 text-[#FF3B30] dark:text-[#FF453A] shrink-0" />
+                        <p className="text-[14px] text-black dark:text-white leading-snug">
+                          {userSearchError}
+                        </p>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleRetryUserSearch}
+                        className="bg-white dark:bg-[#2C2C2E] shrink-0"
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  ) : hasTrimmedSearch && filteredCreators.length === 0 ? (
+                    activeCategory === 'creators' ? (
+                      <EmptyState
+                        icon={<Search className="w-6 h-6" />}
+                        title={`No users found for "${searchQuery.trim()}"`}
+                        description="Check the spelling or try searching without @."
+                        actionLabel={t('clear_search', 'Clear Search')}
+                        onAction={() => {
+                          setSearchQuery('');
+                          searchInputRef.current?.focus();
+                        }}
+                      />
+                    ) : (
+                      <div className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 text-[14px] text-[#8E8E93]">
+                        No users found for &ldquo;{searchQuery.trim()}&rdquo;.
+                      </div>
+                    )
+                  ) : (
+                    <div className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
+                      {(activeCategory === 'creators' || hasTrimmedSearch
+                        ? filteredCreators
+                        : filteredCreators.slice(0, 4)
+                      ).map((creator) => {
+                        const isSubscribed = (currentUser?.followingIds || []).includes(creator.id);
+                        return (
+                          <div
+                            key={creator.id}
+                            className="flex items-center gap-3 px-3.5 py-3 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
                           >
-                            <Avatar src={creator.avatar} name={creator.name} size="md" />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1">
-                                <span className="text-[16px] font-semibold truncate">
-                                  {creator.name}
-                                </span>
-                                {creator.isVerified && <VerifiedBadge size={14} />}
-                              </div>
-                              <p className="text-[13px] text-[#8E8E93] truncate">
-                                @{creator.username} · {formatLocalizedNumber(creator.followersCount, language)} {t('subscribers', 'subscribers')}
-                              </p>
-                            </div>
-                          </button>
-
-                          {onToggleFollow && (
-                            <Button
-                              variant={isSubscribed ? 'secondary' : 'primary'}
-                              size="sm"
-                              aria-label={isSubscribed ? `Unsubscribe from ${creator.name}` : `Subscribe to ${creator.name}`}
-                              title={isSubscribed ? t('unsubscribe', 'Unsubscribe') : t('subscribe', 'Subscribe')}
-                              onClick={() => onToggleFollow(creator.id)}
-                              className={isSubscribed ? 'bg-white dark:bg-[#2C2C2E]' : ''}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenUserProfile?.({
+                                  id: creator.id,
+                                  name: creator.name,
+                                  username: creator.username,
+                                  avatar: creator.avatar,
+                                  isVerified: creator.isVerified,
+                                })
+                              }
+                              className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
                             >
-                              {isSubscribed ? t('subscribed', 'Subscribed') : t('subscribe', 'Subscribe')}
-                            </Button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                              <Avatar src={creator.avatar} name={creator.name} size="md" />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[16px] font-semibold truncate">
+                                    {creator.name}
+                                  </span>
+                                  {creator.isVerified && <VerifiedBadge size={14} />}
+                                </div>
+                                <p className="text-[13px] text-[#8E8E93] truncate">
+                                  @{creator.username} · {formatLocalizedNumber(creator.followersCount, language)} {t('subscribers', 'subscribers')}
+                                </p>
+                              </div>
+                            </button>
+
+                            {onToggleFollow && (
+                              <Button
+                                variant={isSubscribed ? 'secondary' : 'primary'}
+                                size="sm"
+                                aria-label={isSubscribed ? `Unsubscribe from ${creator.name}` : `Subscribe to ${creator.name}`}
+                                title={isSubscribed ? t('unsubscribe', 'Unsubscribe') : t('subscribe', 'Subscribe')}
+                                onClick={() => onToggleFollow(creator.id)}
+                                className={isSubscribed ? 'bg-white dark:bg-[#2C2C2E]' : ''}
+                              >
+                                {isSubscribed ? t('subscribed', 'Subscribed') : t('subscribe', 'Subscribe')}
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -678,7 +748,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   </span>
                 </div>
 
-                {filteredWebtoons.length === 0 && filteredCreators.length === 0 ? (
+                {filteredWebtoons.length === 0 &&
+                 filteredCreators.length === 0 &&
+                 !isSearchingUsers &&
+                 !userSearchError ? (
                   <EmptyState
                     icon={<Search className="w-6 h-6" />}
                     title={`No results for "${searchQuery}"`}

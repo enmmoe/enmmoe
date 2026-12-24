@@ -3723,7 +3723,7 @@ function buildProfileViewsPayload(ownerId: string) {
   };
 }
 
-// 2d. User Directory Search (authenticated + rate-limited + privacy/block filtered)
+// 2d. User Directory Search (authenticated + rate-limited + block filtered)
 app.get('/api/users/search', requireAuth, userSearchLimiter, asyncHandler(async (req, res) => {
   const auth = (req as AuthenticatedRequest).auth!;
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
@@ -3736,15 +3736,16 @@ app.get('/api/users/search', requireAuth, userSearchLimiter, asyncHandler(async 
       return res.json({ success: true, users: results });
     } catch (err: any) {
       if (err?.code === '42P01') {
-        logEvent('error', 'user_directory_tables_missing', { route: '/api/users/search' });
+        logEvent('error', 'users_tables_missing', { route: '/api/users/search' });
         return res.status(503).json({ error: 'User search service is temporarily unavailable.' });
       }
       throw err;
     }
   }
 
-  // JSON fallback mode search
+  // JSON fallback mode search (self-excluded + bidirectional block filtered)
   const cleanQ = q.replace(/^@/, '').toLowerCase();
+  const viewerBlocked = new Set(serverUsersPrivacy.get(auth.userId)?.blockedUserIds || []);
   const matched: Array<{
     id: string;
     name: string;
@@ -3758,7 +3759,8 @@ app.get('/api/users/search', requireAuth, userSearchLimiter, asyncHandler(async 
 
   for (const [uid, dir] of serverUserDirectory.entries()) {
     if (uid === auth.userId) continue;
-    const cred = authCredentialsByUserId.get(uid);
+    if (viewerBlocked.has(uid)) continue;
+    if (serverUsersPrivacy.get(uid)?.blockedUserIds?.includes(auth.userId)) continue;
     if (!dir.username) continue;
     const uLower = dir.username.toLowerCase();
     const nLower = (dir.name || '').toLowerCase();
