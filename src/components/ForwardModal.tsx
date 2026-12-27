@@ -4,7 +4,7 @@ import { SocialConversation, SocialMessage, Story, User } from '../types';
 import { INITIAL_CREATORS } from '../data/socialMockData';
 import { IS_PRODUCTION_BUILD } from '../utils/socialSync';
 import { useLanguage } from '../utils/i18n';
-import { Avatar, BottomSheet, EmptyState, SearchBar, VerifiedBadge, useToast } from './ui';
+import { AppIcon, Avatar, BottomSheet, EmptyState, SearchBar, VerifiedBadge, useToast } from './ui';
 
 export interface ForwardMessagePayload {
   text: string;
@@ -157,7 +157,7 @@ export const ForwardModal: React.FC<ForwardModalProps> = ({
 
         {filteredTargets.length === 0 ? (
           <EmptyState
-            icon={<Users className="w-7 h-7" />}
+            icon={<AppIcon icon={Users} size="hero" />}
             title={t('no_matching_people', 'No Matching People')}
             description={searchQuery ? `"${searchQuery}"` : ''}
           />
@@ -170,9 +170,11 @@ export const ForwardModal: React.FC<ForwardModalProps> = ({
                 <button
                   key={person.id}
                   type="button"
+                  aria-label={person.name}
+                  aria-pressed={isSent}
                   disabled={isSent || Boolean(sendingTargetId)}
                   onClick={() => handleSendToPerson(person)}
-                  className={`flex flex-col items-center text-center cursor-pointer ios-press ${
+                  className={`flex flex-col items-center text-center cursor-pointer ios-press disabled:cursor-not-allowed ${
                     isBusy ? 'opacity-70' : ''
                   }`}
                 >
@@ -180,7 +182,7 @@ export const ForwardModal: React.FC<ForwardModalProps> = ({
                     <Avatar src={person.avatar} name={person.name} size="lg" />
                     {isSent && (
                       <div className="absolute inset-0 rounded-full bg-black/55 flex items-center justify-center text-white">
-                        <Check className="w-6 h-6 text-[#0A84FF] stroke-[3]" />
+                        <AppIcon icon={Check} size="xl" weight="emphasis" className="text-[#0A84FF]" />
                       </div>
                     )}
                   </div>

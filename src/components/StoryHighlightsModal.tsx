@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Story, StoryHighlight, User } from '../types';
 import { formatRelativeStoryTime } from '../utils/storyMedia';
-import { Avatar, BottomSheet, Button, EmptyState, ENMMOE_ICON_WEIGHT, TextField, useToast } from './ui';
+import { AppIcon, Avatar, Button, EmptyState, FullScreenScreen, TextField, useToast } from './ui';
 import { EmojiText } from './AppleEmoji';
 import { useLanguage } from '../utils/i18n';
 
@@ -104,86 +104,13 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
   };
 
   return (
-    <BottomSheet
+    <FullScreenScreen
       isOpen={isOpen}
       onClose={onClose}
+      leftAction="close"
       title={editingHighlight ? 'Edit Highlight' : 'New Story Highlight'}
-    >
-      <div className="px-4 py-3 space-y-4">
-        <TextField
-          label="Highlight Name"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={t('highlight_name_example', 'e.g. Behind the Scenes')}
-          maxLength={24}
-        />
-
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
-              Select Stories ({selectedIds.length})
-            </p>
-            {selectedIds.length > 0 && (
-              <span className="text-[12px] text-[#0A84FF]">{t('tap_to_include', 'Tap to include')}</span>
-            )}
-          </div>
-
-          {availableStories.length === 0 ? (
-            <EmptyState
-              icon={<Sparkles className="w-7 h-7" />}
-              title={t('no_stories_in_archive', 'No Stories in Archive')}
-              description={t('share_story_highlight_hint', 'Share a story first — it automatically saves to your Archive so you can feature it in Highlights.')}
-            />
-          ) : (
-            <div className="grid grid-cols-3 gap-2.5 max-h-[300px] overflow-y-auto pr-0.5">
-              {availableStories.map((st) => {
-                const isSelected = selectedIds.includes(st.id);
-                const thumb = st.thumbnailUrl || (st.mediaType !== 'video' ? st.mediaUrl : '');
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => toggleStory(st)}
-                    className={`relative aspect-[9/14] rounded-2xl overflow-hidden text-left cursor-pointer transition-all ios-press ${
-                      isSelected
-                        ? 'ring-2 ring-[#0A84FF] ring-offset-2 ring-offset-white dark:ring-offset-[#1C1C1E]'
-                        : 'opacity-80 hover:opacity-100'
-                    }`}
-                    style={{ background: st.backgroundGradient || '#1C1C1E' }}
-                  >
-                    {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={st.caption || 'Story'}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center p-2 text-center text-white text-[12px] font-semibold">
-                        <EmojiText text={st.caption || 'Story'} />
-                      </div>
-                    )}
-                    <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/75 to-transparent">
-                      <p className="text-[10px] text-white/90 truncate">
-                        {formatRelativeStoryTime(st.createdAt)}
-                      </p>
-                    </div>
-                    <span
-                      className={`absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center border ${
-                        isSelected
-                          ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
-                          : 'bg-black/35 border-white/70 text-transparent'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5 stroke-[3]" />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2.5 pt-1">
+      footer={
+        <div className="flex items-center gap-2.5">
           {editingHighlight && onDelete && (
             <Button
               type="button"
@@ -209,8 +136,84 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
             {editingHighlight ? t('save_details', 'Save Highlight') : t('add_to_highlight', 'Create Highlight')}
           </Button>
         </div>
+      }
+    >
+      <div className="px-4 py-4 space-y-4">
+        <TextField
+          label="Highlight Name"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder={t('highlight_name_example', 'e.g. Behind the Scenes')}
+          maxLength={24}
+        />
+
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
+              Select Stories ({selectedIds.length})
+            </p>
+            {selectedIds.length > 0 && (
+              <span className="text-[12px] text-[#0A84FF]">{t('tap_to_include', 'Tap to include')}</span>
+            )}
+          </div>
+
+          {availableStories.length === 0 ? (
+            <EmptyState
+              icon={<Sparkles className="w-7 h-7" />}
+              title={t('no_stories_in_archive', 'No Stories in Archive')}
+              description={t('share_story_highlight_hint', 'Share a story first — it automatically saves to your Archive so you can feature it in Highlights.')}
+            />
+          ) : (
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+              {availableStories.map((st) => {
+                const isSelected = selectedIds.includes(st.id);
+                const thumb = st.thumbnailUrl || (st.mediaType !== 'video' ? st.mediaUrl : '');
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => toggleStory(st)}
+                    className={`relative aspect-[9/14] rounded-2xl overflow-hidden text-start cursor-pointer transition-all ios-press ${
+                      isSelected
+                        ? 'ring-2 ring-[#0A84FF] ring-offset-2 ring-offset-white dark:ring-offset-[#1C1C1E]'
+                        : 'opacity-80 hover:opacity-100'
+                    }`}
+                    style={{ background: st.backgroundGradient || '#1C1C1E' }}
+                  >
+                    {thumb ? (
+                      <img
+                        src={thumb}
+                        alt={st.caption || 'Story'}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center p-2 text-center text-white text-[12px] font-semibold">
+                        <EmojiText text={st.caption || 'Story'} />
+                      </div>
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/75 to-transparent">
+                      <p className="text-[10px] text-white/90 truncate">
+                        {formatRelativeStoryTime(st.createdAt)}
+                      </p>
+                    </div>
+                    <span
+                      className={`absolute top-2 end-2 w-6 h-6 rounded-full flex items-center justify-center border ${
+                        isSelected
+                          ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                          : 'bg-black/35 border-white/70 text-transparent'
+                      }`}
+                    >
+                      <AppIcon icon={Check} size="xs" weight="emphasis" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
       </div>
-    </BottomSheet>
+    </FullScreenScreen>
   );
 };
 
@@ -240,12 +243,13 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
   const closeFriendIds = currentUser.closeFriendIds || [];
 
   return (
-    <BottomSheet
+    <FullScreenScreen
       isOpen={isOpen}
       onClose={onClose}
+      leftAction="close"
       title={tab === 'archive' ? 'Story Archive' : 'Close Friends'}
     >
-      <div className="px-4 py-3 space-y-4">
+      <div className="px-4 py-4 space-y-4">
         <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
           <button
             type="button"
@@ -279,7 +283,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
               description="Stories you post stay saved privately here even after 24 hours."
             />
           ) : (
-            <div className="grid grid-cols-3 gap-2.5 max-h-[380px] overflow-y-auto pr-0.5">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
               {archiveStories.map((st) => {
                 const thumb = st.thumbnailUrl || (st.mediaType !== 'video' ? st.mediaUrl : '');
                 return (
@@ -291,7 +295,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenStory?.(st)}
-                      className="w-full h-full block text-left cursor-pointer"
+                      className="w-full h-full block text-start cursor-pointer"
                     >
                       {thumb ? (
                         <img
@@ -324,9 +328,9 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                       onClick={() => onCreateHighlightFromStory(st)}
                       aria-label={t('add_to_highlight_short', 'Add to Highlight')}
                       title={t('add_to_highlight_short', 'Add to Highlight')}
-                      className="absolute top-1.5 end-1.5 w-7 h-7 flex items-center justify-center cursor-pointer ios-press"
+                      className="absolute -top-0.5 -end-0.5 min-w-[44px] min-h-[44px] flex items-start justify-end p-1.5 cursor-pointer ios-press"
                     >
-                      <span className="w-7 h-7 rounded-full bg-[#0A84FF] text-white shadow-md flex items-center justify-center"><Plus className="w-4 h-4" strokeWidth={ENMMOE_ICON_WEIGHT.emphasis} /></span>
+                      <span className="w-7 h-7 rounded-full bg-[#0A84FF] text-white shadow-md flex items-center justify-center"><AppIcon icon={Plus} size="sm" weight="emphasis" /></span>
                     </button>
                   </div>
                 );
@@ -334,7 +338,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
             </div>
           )
         ) : (
-          <div className="space-y-2 max-h-[380px] overflow-y-auto">
+          <div className="space-y-2">
             {creators.length === 0 ? (
               <EmptyState
                 icon={<Users className="w-7 h-7" />}
@@ -360,7 +364,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <Avatar src={person.avatar} name={person.name} size="sm" />
-                        <div className="text-left min-w-0">
+                        <div className="text-start min-w-0">
                           <p className="text-[15px] font-semibold truncate">{person.name}</p>
                           <p className="text-[12px] text-[#636366] dark:text-[#98989D] truncate">@{person.username}</p>
                         </div>
@@ -372,7 +376,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                             : 'border-[#C7C7CC] dark:border-[#48484A]'
                         }`}
                       >
-                        {isCF && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                        {isCF && <AppIcon icon={Check} size="xs" weight="emphasis" />}
                       </span>
                     </button>
                   );
@@ -381,6 +385,6 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
           </div>
         )}
       </div>
-    </BottomSheet>
+    </FullScreenScreen>
   );
 };

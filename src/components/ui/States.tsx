@@ -2,6 +2,7 @@ import React from 'react';
 import { WifiOff, AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from './Button';
 import { useLanguage } from '../../utils/i18n';
+import { AppIcon } from './Icon';
 
 export const EmptyState: React.FC<{
   icon: React.ReactNode;
@@ -48,7 +49,7 @@ export const ErrorState: React.FC<{
   return (
     <div className={`py-14 px-6 flex flex-col items-center justify-center text-center ${className}`}>
       <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#FF9500] mb-3.5">
-        <AlertTriangle className="w-7 h-7" />
+        <AppIcon icon={AlertTriangle} size="hero" />
       </div>
       <h3 className="text-[18px] font-semibold text-black dark:text-white">{resolvedTitle}</h3>
       <p className="text-[15px] text-[#636366] dark:text-[#98989D] mt-1 max-w-xs leading-snug">
@@ -59,7 +60,7 @@ export const ErrorState: React.FC<{
           variant="primary"
           size="sm"
           onClick={onRetry}
-          leftIcon={<RefreshCw className="w-4 h-4" />}
+          leftIcon={<AppIcon icon={RefreshCw} size="sm" />}
           className="mt-4"
         >
           {resolvedRetry}
@@ -77,7 +78,7 @@ export const OfflineBanner: React.FC<{ onRetry?: () => void }> = ({ onRetry }) =
       className="w-full px-4 py-1 bg-[#F2F2F7] dark:bg-[#1C1C1E] border-b border-black/[0.08] dark:border-white/[0.1] flex items-center justify-between gap-3 text-[13px] text-black dark:text-white shrink-0 min-h-[44px]"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <WifiOff className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+        <AppIcon icon={WifiOff} size="sm" className="text-[#636366] dark:text-[#98989D]" />
         <span className="font-medium truncate">
           {t('offline_banner', 'You are offline. Some actions may be unavailable.')}
         </span>

@@ -94,7 +94,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                   isVerified: comment.authorVerified,
                 })
               }
-              className="inline-flex items-center gap-1 text-left cursor-pointer min-w-0"
+              className="inline-flex items-center gap-1 text-start cursor-pointer min-w-0"
             >
               <span className="text-[14px] font-semibold truncate hover:underline">
                 {comment.authorName}
@@ -107,7 +107,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
           </div>
           <p className="text-[15px] leading-snug break-words">
             {comment.replyToUsername && (
-              <span className="text-[#0A84FF] font-medium mr-1">
+              <span className="text-[#0A84FF] font-medium me-1">
                 @{comment.replyToUsername}
               </span>
             )}

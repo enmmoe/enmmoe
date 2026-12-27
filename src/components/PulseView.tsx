@@ -17,7 +17,7 @@ import { formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { triggerHaptic } from '../utils/telegram';
 import { EmojiText } from './AppleEmoji';
 import { EnmmoeLogo } from './EnmmoeLogo';
-import { Avatar, SmartImage, VerifiedBadge, useToast } from './ui';
+import { AppIcon, Avatar, SmartImage, VerifiedBadge, useToast } from './ui';
 import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
 
@@ -172,7 +172,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 title={t('nav_game', 'Play Game')}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
               >
-                <Gamepad2 className="w-[22px] h-[22px]" strokeWidth={1.9} />
+                <AppIcon icon={Gamepad2} size="lg" />
               </button>
             )}
 
@@ -184,7 +184,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
               title={t('search', 'Search')}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
-              <Search className="w-[22px] h-[22px]" strokeWidth={1.9} />
+              <AppIcon icon={Search} size="lg" />
             </button>
 
             <button
@@ -194,7 +194,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
               aria-label={t('notifications_title', 'Activity & Notifications')}
               className="relative min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
-              <Heart className="w-[22px] h-[22px]" strokeWidth={1.9} />
+              <AppIcon icon={Heart} size="lg" />
               {unreadNotificationsCount > 0 && (
                 <span className="absolute top-1.5 end-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}

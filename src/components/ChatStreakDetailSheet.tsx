@@ -8,7 +8,7 @@ import {
   normalizeChatPetState,
   PET_ACCESSORY_DEFS,
 } from '../utils/streaks';
-import { BottomSheet, Toggle } from './ui';
+import { AppIcon, BottomSheet, Toggle } from './ui';
 import { useLanguage } from '../utils/i18n';
 import { EnmmoeFlame } from './EnmmoeFlame';
 import { ChatCatMascot } from './ChatCatMascot';
@@ -280,7 +280,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
 
           {/* Friendship Streak Summary Row */}
           <div className="mt-4 pt-3.5 border-t border-black/[0.06] dark:border-white/[0.08] w-full flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0 text-left">
+            <div className="flex items-center gap-2.5 min-w-0 text-start">
               <EnmmoeFlame
                 status={
                   isActive ? 'active' : isAtRisk ? 'at_risk' : 'inactive'
@@ -315,7 +315,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                 </p>
               </div>
             </div>
-            <div className="text-right shrink-0 tabular-nums">
+            <div className="text-end shrink-0 tabular-nums">
               <p className="text-[11px] text-[#636366] dark:text-[#98989D]">
                 {t('longest_streak', 'Longest streak')}
               </p>
@@ -344,7 +344,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                 >
                   {info.mySentToday ? (
                     <>
-                      <Check className="w-4 h-4 stroke-[2.4]" />
+                      <AppIcon icon={Check} size="sm" weight="emphasis" />
                       <span>{t('sent_today', 'Sent today')}</span>
                     </>
                   ) : (
@@ -363,7 +363,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                 >
                   {info.partnerSentToday ? (
                     <>
-                      <Check className="w-4 h-4 stroke-[2.4]" />
+                      <AppIcon icon={Check} size="sm" weight="emphasis" />
                       <span>{t('replied_today', 'Replied today')}</span>
                     </>
                   ) : (

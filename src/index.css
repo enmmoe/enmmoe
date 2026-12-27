@@ -22,6 +22,7 @@
     --ios-green: #248A3D;
     --ios-orange: #C93400;
     --type-scale: 1;
+    --app-height: 100dvh;
     --font-sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
 
@@ -74,9 +75,11 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     height: 100%;
+    height: var(--app-height, 100dvh);
     margin: 0;
     padding: 0;
     overflow: hidden;
+    overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
     transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -143,6 +146,21 @@
   ::-webkit-scrollbar-thumb:hover {
     background: rgba(142, 142, 147, 0.48);
   }
+}
+
+/* Dynamic Full-Screen Viewport Utilities */
+.h-app-screen {
+  height: 100vh;
+  height: 100dvh;
+  height: var(--app-height, 100dvh);
+  max-height: 100dvh;
+  max-height: var(--app-height, 100dvh);
+}
+
+.min-h-app-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  min-height: var(--app-height, 100dvh);
 }
 
 /* Safe area insets */

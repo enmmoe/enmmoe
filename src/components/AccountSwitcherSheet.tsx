@@ -8,7 +8,7 @@ import {
   UserPlus,
   AlertCircle,
 } from 'lucide-react';
-import { Avatar, BottomSheet, Dialog, ENMMOE_ICON_WEIGHT, VerifiedBadge } from './ui';
+import { Avatar, Dialog, ENMMOE_ICON_WEIGHT, FullScreenScreen, VerifiedBadge } from './ui';
 import { useLanguage } from '../utils/i18n';
 import type { SavedAccountEntry } from '../utils/accountSwitcher';
 
@@ -42,15 +42,16 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
 
   return (
     <>
-      <BottomSheet
+      <FullScreenScreen
         isOpen={isOpen}
         onClose={onClose}
         title={t('accounts_switcher_title', 'Accounts')}
-        maxHeightClass="max-h-[82vh]"
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
+        headerBgClassName="bg-[#F2F2F7]/95 dark:bg-black/95 backdrop-blur-xl"
       >
-        <div className="px-4 py-2 space-y-4">
+        <div className="px-4 py-4 space-y-4">
           {/* Saved Accounts List */}
-          <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E]/70 divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
+          <div className="rounded-2xl bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
             {savedAccounts.length === 0 ? (
               <div className="px-4 py-5 text-center text-[14px] text-[#636366] dark:text-[#98989D]">
                 {t('no_saved_accounts', 'No accounts saved on this device yet.')}
@@ -133,7 +134,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
           </div>
 
           {/* Add / Create Actions */}
-          <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E]/70 divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
+          <div className="rounded-2xl bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
             <button
               id="account-switcher-add-existing"
               type="button"
@@ -164,7 +165,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
           </div>
 
           {/* Security & Sign Out */}
-          <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E]/70 divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
+          <div className="rounded-2xl bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
             {onManageSessions && (
               <button
                 id="account-switcher-manage-sessions"
@@ -199,7 +200,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
             )}
           </p>
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
       <Dialog
         isOpen={Boolean(accountToRemove)}

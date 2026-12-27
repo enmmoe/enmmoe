@@ -1,6 +1,7 @@
 import React, { useState, forwardRef } from 'react';
 import { Search, X } from 'lucide-react';
 import { useLanguage } from '../../utils/i18n';
+import { AppIcon } from './Icon';
 
 export interface SearchBarProps {
   value: string;
@@ -51,7 +52,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
               : 'border-transparent'
           }`}
         >
-          <Search className="w-[18px] h-[18px] text-[#636366] dark:text-[#98989D] shrink-0 me-2" />
+          <AppIcon icon={Search} size={18} className="text-[#636366] dark:text-[#98989D] me-2" />
           <input
             ref={ref}
             type="text"
@@ -61,7 +62,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
             onBlur={handleBlur}
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder}
-            className="w-full bg-transparent border-0 text-[16px] text-black dark:text-white placeholder-[#8E8E93] focus:outline-none leading-none text-start"
+            className="w-full bg-transparent border-0 text-[16px] text-black dark:text-white placeholder-[#636366] dark:placeholder-[#98989D] focus:outline-none leading-none text-start"
           />
           {value && (
             <button
@@ -71,7 +72,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
               className="min-w-[44px] min-h-[44px] -my-2 -me-2 flex items-center justify-center shrink-0 cursor-pointer hover:opacity-80 transition-opacity bg-transparent border-0"
             >
               <span className="w-5 h-5 rounded-full bg-[#8E8E93]/25 dark:bg-white/20 text-[#636366] dark:text-white/80 flex items-center justify-center">
-                <X className="w-3 h-3" />
+                <AppIcon icon={X} size={12} weight="medium" />
               </span>
             </button>
           )}
@@ -117,7 +118,7 @@ export const TextField: React.FC<TextFieldProps> = ({
       </label>
     )}
     <input
-      className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[16px] text-black dark:text-white placeholder-[#8E8E93] border transition-all focus:bg-white dark:focus:bg-[#2C2C2E] text-start ${
+      className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[16px] text-black dark:text-white placeholder-[#636366] dark:placeholder-[#98989D] border transition-all focus:bg-white dark:focus:bg-[#2C2C2E] text-start ${
         error
           ? 'border-[#FF3B30] dark:border-[#FF453A] focus:border-[#FF3B30] dark:focus:border-[#FF453A]'
           : 'border-black/[0.06] dark:border-white/[0.08] focus:border-[#0A84FF]'

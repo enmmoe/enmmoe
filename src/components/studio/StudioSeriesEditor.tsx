@@ -475,7 +475,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
             placeholder={t('studio_synopsis_placeholder', 'Describe the story premise...')}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder-[#8E8E93] border border-black/[0.06] dark:border-white/[0.08] focus:border-[#0A84FF] outline-none resize-y"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder-[#636366] dark:placeholder-[#98989D] border border-black/[0.06] dark:border-white/[0.08] focus:border-[#0A84FF] outline-none resize-y"
           />
         </div>
 

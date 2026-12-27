@@ -1,5 +1,6 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
+import { AppIcon } from './Icon';
 
 export const ProgressBar: React.FC<{
   value: number;
@@ -28,8 +29,10 @@ export const InlineSpinner: React.FC<{ size?: number; className?: string }> = ({
   size = 18,
   className = '',
 }) => (
-  <Loader2
-    style={{ width: size, height: size }}
+  <AppIcon
+    icon={Loader2}
+    size={size}
+    weight="medium"
     className={`animate-spin text-[#0A84FF] ${className}`}
   />
 );

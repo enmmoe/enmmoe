@@ -12,7 +12,7 @@ import {
 import { useLanguage } from '../utils/i18n';
 import { SocialPost, Story, User } from '../types';
 import { ALL_WEBTOONS } from '../data/webtoonData';
-import { Avatar, BottomSheet, Button, SmartImage, TextField, useToast } from './ui';
+import { Avatar, Button, FullScreenScreen, SmartImage, TextField, useToast } from './ui';
 
 interface CreateModalProps {
   isOpen: boolean;
@@ -121,12 +121,30 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   };
 
   return (
-    <BottomSheet
+    <FullScreenScreen
       isOpen={isOpen}
       onClose={onClose}
+      leftAction="close"
       title={t('create_title', 'Create')}
+      footer={
+        <div className="flex items-center gap-2.5">
+          <Button type="button" variant="secondary" size="md" className="flex-1" onClick={onClose}>
+            {t('cancel', 'Cancel')}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            className="flex-1"
+            leftIcon={<Send className="w-4 h-4" />}
+            onClick={handlePublish}
+          >
+            {t('publish', 'Publish')}
+          </Button>
+        </div>
+      }
     >
-      <div className="px-4 py-3 space-y-4">
+      <div className="px-4 py-4 space-y-4">
         {/* Content Type Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 rounded-[14px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
           {[
@@ -303,22 +321,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 pt-2">
-          <Button type="button" variant="secondary" size="md" className="flex-1" onClick={onClose}>
-            {t('cancel', 'Cancel')}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            className="flex-1"
-            leftIcon={<Send className="w-4 h-4" />}
-            onClick={handlePublish}
-          >
-            {t('publish', 'Publish')}
-          </Button>
-        </div>
       </div>
-    </BottomSheet>
+    </FullScreenScreen>
   );
 };

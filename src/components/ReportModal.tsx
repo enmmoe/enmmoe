@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
-import { BottomSheet, Button, useToast } from './ui';
+import { AppIcon, BottomSheet, Button, useToast } from './ui';
 import { useLanguage } from '../utils/i18n';
 
 interface ReportModalProps {
@@ -51,13 +51,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               <button
                 key={r.id}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => setSelectedReason(r.id)}
-                className="w-full px-4 py-3.5 flex items-center justify-between text-left text-[15px] cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+                className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between text-start text-[15px] cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
               >
                 <span className={selected ? 'font-semibold text-[#0A84FF]' : ''}>
                   {r.label}
                 </span>
-                {selected && <Check className="w-4 h-4 text-[#0A84FF] shrink-0" />}
+                {selected && <AppIcon icon={Check} size="sm" weight="emphasis" className="text-[#0A84FF]" />}
               </button>
             );
           })}

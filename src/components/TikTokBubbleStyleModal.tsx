@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Ban, Check } from 'lucide-react';
+import { AppIcon } from './ui/Icon';
 import { BackButton } from './BackButton';
 import { triggerHaptic } from '../utils/telegram';
 import { useLanguage } from '../utils/i18n';
@@ -403,8 +404,8 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
                       </div>
 
                       {isSelected && (
-                        <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#0A84FF] flex items-center justify-center text-white shadow-xs z-20">
-                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        <div className="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-[#0A84FF] flex items-center justify-center text-white shadow-xs z-20">
+                          <AppIcon icon={Check} size={10} weight="emphasis" />
                         </div>
                       )}
                     </div>

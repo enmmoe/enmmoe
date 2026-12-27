@@ -24,9 +24,12 @@ declare global {
         themeParams?: Record<string, string>;
         isExpanded?: boolean;
         viewportHeight?: number;
+        viewportStableHeight?: number;
         expand: () => void;
         ready: () => void;
         close: () => void;
+        onEvent?: (eventType: string, callback: () => void) => void;
+        offEvent?: (eventType: string, callback: () => void) => void;
         openInvoice?: (url: string, callback?: (status: string) => void) => void;
         HapticFeedback?: {
           impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void;
@@ -59,6 +62,52 @@ export const initTelegramWebApp = () => {
     webApp.ready?.();
     webApp.expand?.();
   }
+};
+
+export const installDynamicViewportVars = (): (() => void) => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => {};
+  }
+
+  const root = document.documentElement;
+  const updateHeight = () => {
+    const tgHeight = window.Telegram?.WebApp?.viewportHeight;
+    const vvHeight = window.visualViewport?.height;
+    const innerH = window.innerHeight;
+    const nextHeight = Math.round(
+      typeof vvHeight === 'number' && vvHeight > 0
+        ? typeof tgHeight === 'number' && tgHeight > 0
+          ? Math.min(tgHeight, vvHeight)
+          : vvHeight
+        : typeof tgHeight === 'number' && tgHeight > 0
+          ? tgHeight
+          : innerH
+    );
+    if (nextHeight > 0) {
+      root.style.setProperty('--app-height', `${nextHeight}px`);
+    }
+  };
+
+  updateHeight();
+
+  const onViewportChanged = () => {
+    window.Telegram?.WebApp?.expand?.();
+    updateHeight();
+  };
+
+  window.addEventListener('resize', updateHeight, { passive: true });
+  window.addEventListener('orientationchange', updateHeight, { passive: true });
+  window.visualViewport?.addEventListener('resize', updateHeight, { passive: true });
+  window.visualViewport?.addEventListener('scroll', updateHeight, { passive: true });
+  window.Telegram?.WebApp?.onEvent?.('viewportChanged', onViewportChanged);
+
+  return () => {
+    window.removeEventListener('resize', updateHeight);
+    window.removeEventListener('orientationchange', updateHeight);
+    window.visualViewport?.removeEventListener('resize', updateHeight);
+    window.visualViewport?.removeEventListener('scroll', updateHeight);
+    window.Telegram?.WebApp?.offEvent?.('viewportChanged', onViewportChanged);
+  };
 };
 
 export const getTelegramUserData = () => {

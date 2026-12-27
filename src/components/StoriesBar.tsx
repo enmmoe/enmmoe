@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { Story, User } from '../types';
 import { StoryAuthorGroup, groupStoriesByAuthor } from '../utils/storyMedia';
 import { useLanguage } from '../utils/i18n';
-import { ENMMOE_ICON_WEIGHT } from './ui/Icon';
+import { AppIcon } from './ui/Icon';
 
 export interface StoriesBarProps {
   currentUser: User;
@@ -144,7 +144,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
               aria-label={t('add_story', 'Your Story')}
               className="absolute bottom-0 end-0 w-6 h-6 rounded-full bg-[#0A84FF] text-white ring-[2px] ring-white dark:ring-black flex items-center justify-center cursor-pointer ios-press"
             >
-              <Plus className="w-3.5 h-3.5" strokeWidth={ENMMOE_ICON_WEIGHT.emphasis} />
+              <AppIcon icon={Plus} size="xs" weight="emphasis" />
             </button>
           </div>
 

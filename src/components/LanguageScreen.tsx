@@ -7,7 +7,7 @@ import {
   LanguageCode,
   SupportedLanguage,
 } from '../utils/i18n';
-import { EmptyState, SearchBar } from './ui';
+import { AppIcon, EmptyState, SearchBar } from './ui';
 
 interface LanguageScreenProps {
   onBack: () => void;
@@ -53,9 +53,10 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
         id={`lang-row-${lang.code}`}
         type="button"
         onClick={() => handleSelectLanguage(lang.code)}
+        aria-pressed={isSelected}
         className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.04] transition-colors"
       >
-        <div className="min-w-0 pr-3">
+        <div className="min-w-0 pe-3">
           <p className="text-[16px] font-normal text-black dark:text-white leading-snug truncate">
             {lang.nativeName}
           </p>
@@ -65,7 +66,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
         </div>
 
         {isSelected && (
-          <Check className="w-5 h-5 text-[#0A84FF] stroke-[2.4] shrink-0" />
+          <AppIcon icon={Check} size="md" weight="emphasis" className="text-[#0A84FF]" />
         )}
       </button>
     );

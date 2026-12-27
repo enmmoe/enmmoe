@@ -82,8 +82,10 @@ import {
   BottomSheet,
   Button,
   Dialog,
+  AppIcon,
   EmptyState,
   ENMMOE_ICON_WEIGHT,
+  FullScreenScreen,
   IosSettingIcon,
   SearchBar,
   SmartImage,
@@ -1423,7 +1425,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 {spamConversations.length === 0 ? (
                   <div className="py-16 px-6 text-center">
                     <div className="w-14 h-14 rounded-full bg-[#EFEFF4] dark:bg-[#1C1C1E] flex items-center justify-center mx-auto mb-3">
-                      <OctagonAlert className="w-6 h-6 text-[#636366] dark:text-[#98989D] stroke-[1.75]" />
+                      <AppIcon icon={OctagonAlert} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                     </div>
                     <p className="text-[16px] font-semibold text-black dark:text-white">
                       {t('no_spam_messages', 'No spam messages')}
@@ -1476,7 +1478,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   : 'border-[#C7C7CC] dark:border-[#636366]'
                               }`}
                             >
-                              {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                              {isSelected && <AppIcon icon={Check} size="xs" weight="emphasis" />}
                             </span>
                           )}
 
@@ -1608,7 +1610,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   : 'border-[#C7C7CC] dark:border-[#636366]'
                               }`}
                             >
-                              {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                              {isSelected && <AppIcon icon={Check} size="xs" weight="emphasis" />}
                             </span>
                           )}
 
@@ -1677,7 +1679,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="w-[52px] h-[52px] rounded-full bg-[#EFEFF4] dark:bg-[#1C1C1E] flex items-center justify-center shrink-0">
-                      <OctagonAlert className="w-[22px] h-[22px] text-black dark:text-white stroke-[1.75]" />
+                      <AppIcon icon={OctagonAlert} size="lg" className="text-black dark:text-white" />
                     </div>
                     <span className="text-[15px] font-semibold text-black dark:text-white">
                       {t('spam', 'Spam')}
@@ -1783,7 +1785,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                   title={t('new_message', 'New Message')}
                   className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-black dark:text-white transition-opacity hover:opacity-70 ios-press cursor-pointer"
                 >
-                  <SquarePen className="w-[21px] h-[21px]" strokeWidth={1.9} />
+                  <AppIcon icon={SquarePen} size={21} />
                 </button>
               </div>
             </div>
@@ -1975,7 +1977,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             </span>
                           </span>
                           {isSelected && (
-                            <Check className="w-4 h-4 text-[#0A84FF] shrink-0 stroke-[2.4]" />
+                            <AppIcon icon={Check} size="sm" weight="emphasis" className="text-[#0A84FF]" />
                           )}
                         </button>
                       );
@@ -2811,7 +2813,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       aria-label={t('search_in_conversation', 'Search in conversation')}
                       className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-60 transition-opacity"
                     >
-                      <Search className="w-[21px] h-[21px]" strokeWidth={1.9} />
+                      <AppIcon icon={Search} size={21} />
                     </button>
                     <HamburgerButton
                       id="chat-topbar-tiktok-menu-btn"
@@ -3550,13 +3552,14 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
         </div>
       )}
 
-      {/* ==================== COMPOSE NEW MESSAGE SHEET ==================== */}
-      <BottomSheet
+      {/* ==================== COMPOSE NEW MESSAGE FULL-SCREEN ==================== */}
+      <FullScreenScreen
         isOpen={isComposeOpen}
         onClose={() => setIsComposeOpen(false)}
+        leftAction="close"
         title={t('new_message', 'New Message')}
       >
-        <div className="px-4 py-3 space-y-4">
+        <div className="px-4 py-4 space-y-4">
           <SearchBar
             value={composeSearch}
             onChange={setComposeSearch}
@@ -3625,14 +3628,14 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">@{person.username}</p>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#C7C7CC]" />
+                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
                   </button>
                 ))}
               </div>
             )}
           </div>
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
       {/* ==================== INSTAGRAM-STYLE FLOATING MESSAGE CONTEXT MENU ==================== */}
       <AnimatePresence>
@@ -3925,7 +3928,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                   <div className={`w-8 h-8 rounded-full ${cfg.preview}`} />
                   <span className="text-[16px] font-medium">{cfg.name}</span>
                 </div>
-                {isSelected && <Check className="w-5 h-5 text-[#0A84FF] stroke-[2.5]" />}
+                {isSelected && <AppIcon icon={Check} size="md" weight="emphasis" className="text-[#0A84FF]" />}
               </button>
             );
           })}
@@ -4133,61 +4136,13 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
         </div>
       </BottomSheet>
 
-      {/* ==================== CREATE GROUP SHEET ==================== */}
-      <BottomSheet
+      {/* ==================== CREATE GROUP FULL-SCREEN ==================== */}
+      <FullScreenScreen
         isOpen={isGroupCreateOpen}
         onClose={() => setIsGroupCreateOpen(false)}
+        leftAction="close"
         title={t('new_group_chat', 'New Group Chat')}
-      >
-        <div className="px-4 py-3 space-y-4">
-          <TextField
-            label={t('group_name', 'Group Name')}
-            value={newGroupName}
-            onChange={(e) => setNewGroupName(e.target.value)}
-            placeholder={t('example_group_placeholder', 'e.g. Weekend Readers')}
-          />
-
-          <div className="space-y-1 max-h-60 overflow-y-auto">
-            {allConversations
-              .map((c) => c.participants[0])
-              .filter((p, idx, self) => p && self.findIndex((s) => s?.id === p?.id) === idx)
-              .map((contact) => {
-                if (!contact) return null;
-                const isSelected = selectedGroupUsers.includes(contact.id);
-                return (
-                  <button
-                    key={contact.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedGroupUsers((prev) =>
-                        prev.includes(contact.id)
-                          ? prev.filter((id) => id !== contact.id)
-                          : [...prev, contact.id]
-                      )
-                    }
-                    className="w-full p-2.5 rounded-2xl flex items-center justify-between hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Avatar src={contact.avatar} name={contact.name} size="sm" />
-                      <div className="text-start">
-                        <p className="text-[15px] font-semibold">{contact.name}</p>
-                        <p className="text-[13px] text-[#636366] dark:text-[#98989D]">@{contact.username}</p>
-                      </div>
-                    </div>
-                    <div
-                      className={`w-6 h-6 rounded-full border flex items-center justify-center ${
-                        isSelected
-                          ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
-                          : 'border-[#C7C7CC] dark:border-[#48484A]'
-                      }`}
-                    >
-                      {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </div>
-                  </button>
-                );
-              })}
-          </div>
-
+        footer={
           <Button
             variant="primary"
             size="md"
@@ -4227,8 +4182,58 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
           >
             {t('create_group', 'Create Group')} ({selectedGroupUsers.length})
           </Button>
+        }
+      >
+        <div className="px-4 py-4 space-y-4">
+          <TextField
+            label={t('group_name', 'Group Name')}
+            value={newGroupName}
+            onChange={(e) => setNewGroupName(e.target.value)}
+            placeholder={t('example_group_placeholder', 'e.g. Weekend Readers')}
+          />
+
+          <div className="space-y-1">
+            {allConversations
+              .map((c) => c.participants[0])
+              .filter((p, idx, self) => p && self.findIndex((s) => s?.id === p?.id) === idx)
+              .map((contact) => {
+                if (!contact) return null;
+                const isSelected = selectedGroupUsers.includes(contact.id);
+                return (
+                  <button
+                    key={contact.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedGroupUsers((prev) =>
+                        prev.includes(contact.id)
+                          ? prev.filter((id) => id !== contact.id)
+                          : [...prev, contact.id]
+                      )
+                    }
+                    className="w-full p-2.5 rounded-2xl flex items-center justify-between hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Avatar src={contact.avatar} name={contact.name} size="sm" />
+                      <div className="text-start">
+                        <p className="text-[15px] font-semibold">{contact.name}</p>
+                        <p className="text-[13px] text-[#636366] dark:text-[#98989D]">@{contact.username}</p>
+                      </div>
+                    </div>
+                    <div
+                      className={`w-6 h-6 rounded-full border flex items-center justify-center ${
+                        isSelected
+                          ? 'bg-[#0A84FF] border-[#0A84FF] text-white'
+                          : 'border-[#C7C7CC] dark:border-[#48484A]'
+                      }`}
+                    >
+                      {isSelected && <AppIcon icon={Check} size="xs" weight="emphasis" />}
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
       {/* ==================== REPORT CONVERSATION / MESSAGE SHEET ==================== */}
       <BottomSheet
@@ -4369,7 +4374,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     }`}
                   >
                     {deleteForEveryoneChecked && (
-                      <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                      <AppIcon icon={Check} size="xs" weight="emphasis" className="text-white" />
                     )}
                   </span>
                   <span className="text-[14px] font-medium text-black dark:text-white leading-snug">
@@ -4390,7 +4395,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       aria-hidden="true"
                       className="w-[22px] h-[22px] rounded-[6px] border-2 border-[#C7C7CC] dark:border-[#48484A] bg-[#F2F2F7] dark:bg-[#2C2C2E] shrink-0 inline-flex items-center justify-center text-[#636366] dark:text-[#98989D]"
                     >
-                      <Lock className="w-3 h-3 stroke-[2.2]" />
+                      <AppIcon icon={Lock} size={12} weight="medium" />
                     </span>
                     <span className="text-[14px] font-medium text-black dark:text-white leading-snug">
                       {deleteDialogConfig.isGroup
@@ -4553,7 +4558,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       : 'border-[#C7C7CC] dark:border-[#636366]'
                   }`}
                 >
-                  {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  {isSelected && <AppIcon icon={Check} size="xs" weight="emphasis" />}
                 </div>
               </button>
             );

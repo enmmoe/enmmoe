@@ -1194,5 +1194,7 @@ export const ENGLISH_TRANSLATIONS: Record<string, string> = {
   "account_switcher_security_note": "Only display profiles are remembered on this device. Switching accounts always verifies securely and keeps each account separated.",
   "remove_account_confirm_desc": "Remove @{username} from the switcher on this device? Your account itself will not be deleted.",
   "session_expired_reauth": "Sign in again to continue as @{username}.",
-  "account_removed_device": "Removed from this device"
+  "account_removed_device": "Removed from this device",
+  "new_to_enmmoe": "New to enmmoe?",
+  "already_have_account": "Already have an account?"
 };

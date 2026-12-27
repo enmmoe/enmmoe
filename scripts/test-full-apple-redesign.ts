@@ -49,16 +49,17 @@ const badge = read('src/components/ui/Badge.tsx');
 const switcher = read('src/components/AccountSwitcherSheet.tsx');
 const storiesBar = read('src/components/StoriesBar.tsx');
 const highlightsModal = read('src/components/StoryHighlightsModal.tsx');
+const usesIconSystem = (src: string) => src.includes('ENMMOE_ICON_WEIGHT') || src.includes('<AppIcon');
 assert(
-  iosSettingIcon.includes('ENMMOE_ICON_WEIGHT') &&
-    backButton.includes('ENMMOE_ICON_WEIGHT') &&
-    hamburgerButton.includes('ENMMOE_ICON_WEIGHT') &&
-    bottomNav.includes('ENMMOE_ICON_WEIGHT') &&
-    badge.includes('ENMMOE_ICON_WEIGHT') &&
-    switcher.includes('ENMMOE_ICON_WEIGHT') &&
-    storiesBar.includes('ENMMOE_ICON_WEIGHT') &&
-    highlightsModal.includes('ENMMOE_ICON_WEIGHT'),
-  'All core shared chrome and navigation components consume ENMMOE_ICON_WEIGHT'
+  usesIconSystem(iosSettingIcon) &&
+    usesIconSystem(backButton) &&
+    usesIconSystem(hamburgerButton) &&
+    usesIconSystem(bottomNav) &&
+    usesIconSystem(badge) &&
+    usesIconSystem(switcher) &&
+    usesIconSystem(storiesBar) &&
+    usesIconSystem(highlightsModal),
+  'All core shared chrome and navigation components consume ENMMOE_ICON_WEIGHT or AppIcon'
 );
 
 // 3. Zero green branding across src/components and src/App.tsx

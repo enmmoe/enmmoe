@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Search, Users, X } from 'lucide-react';
 import { BackButton } from './BackButton';
-import { Avatar, EmptyState } from './ui';
+import { AppIcon, Avatar, EmptyState } from './ui';
 import { User } from '../types';
 import { useLanguage } from '../utils/i18n';
 
@@ -166,7 +166,7 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
                         : 'border-[#C7C7CC] dark:border-[#48484A]'
                     }`}
                   >
-                    {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                    {isSelected && <AppIcon icon={Check} size="xs" weight="emphasis" />}
                   </span>
                 </button>
               );

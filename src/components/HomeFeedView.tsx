@@ -36,6 +36,7 @@ import {
   toggleWebtoonSubscription,
 } from '../utils/webtoonInteractions';
 import {
+  AppIcon,
   EmptyState,
   ErrorState,
   HomeFeedSkeleton,
@@ -645,7 +646,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
     }
 
     return (
-      <div className="space-y-6 pt-2">
+      <div className="max-w-5xl mx-auto space-y-6 pt-2">
         {catalogError && (
           <div className="px-4">
             <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] px-3.5 py-2.5 text-[13px]">
@@ -1041,7 +1042,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
         id="home-top-bar"
         className="sticky top-0 z-30 bg-white dark:bg-black pt-safe"
       >
-        <div className="h-[48px] px-4 flex items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto h-[48px] px-4 flex items-center justify-between gap-3">
           <h1
             aria-label="enmmoe"
             className="shrink-0 flex items-center select-none pointer-events-none"
@@ -1063,7 +1064,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
                 title={t('nav_game', 'Play Game')}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
               >
-                <Gamepad2 className="w-[22px] h-[22px]" strokeWidth={1.9} />
+                <AppIcon icon={Gamepad2} size="lg" />
               </button>
             )}
             <button
@@ -1073,7 +1074,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
               aria-label={t('notifications_title', 'Activity & Notifications')}
               className="relative min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
-              <Heart className="w-[22px] h-[22px]" strokeWidth={1.9} />
+              <AppIcon icon={Heart} size="lg" />
               {unreadNotificationsCount > 0 && (
                 <span className="absolute top-1.5 end-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}

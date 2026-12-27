@@ -79,7 +79,7 @@ import {
   isRetryableNetworkError,
   socialApi,
 } from './utils/socialSync';
-import { getTelegramInitData, initTelegramWebApp } from './utils/telegram';
+import { getTelegramInitData, initTelegramWebApp, installDynamicViewportVars } from './utils/telegram';
 import { hydrateImageKitEndpoint, setActiveImageQualityTier } from './utils/imagekit';
 import { resolvePublicUser } from './utils/profileResolver';
 import {
@@ -1428,12 +1428,16 @@ function AppContent() {
   }, []);
   hydrateFromServerRef.current = hydrateFromServer;
 
-  // Initialize Telegram Mini App WebView and non-blocking ImageKit public CDN endpoint once on startup
+  // Initialize Telegram Mini App WebView, dynamic viewport vars, and non-blocking ImageKit public CDN endpoint once on startup
   useEffect(() => {
     try {
       initTelegramWebApp();
     } catch {}
+    const cleanupViewport = installDynamicViewportVars();
     void hydrateImageKitEndpoint();
+    return () => {
+      cleanupViewport();
+    };
   }, []);
 
   // Startup session validation via HttpOnly cookie (GET /api/auth/me) + production auth gate
@@ -4427,21 +4431,21 @@ function AppContent() {
 
   return (
     <MotionConfig reducedMotion={user.reduceMotion ? 'always' : 'user'}>
-    <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
+    <div className="min-h-app-screen h-app-screen w-full bg-white dark:bg-black flex flex-col overflow-hidden">
       <EnmmoeIntro isDark={effectiveTheme === 'dark'} reduceMotion={Boolean(user.reduceMotion)} />
 
       {authStatus === 'checking' ? (
-        <div className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center bg-white dark:bg-black text-black dark:text-white px-6">
+        <div className="h-app-screen w-full flex flex-col items-center justify-center bg-white dark:bg-black text-black dark:text-white px-6">
           <EnmmoeLogo height={40} ariaLabel="enmmoe" />
         </div>
       ) : authStatus === 'error' ? (
         <div
           id="enmmoe-auth-retry"
-          className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center px-6 bg-white dark:bg-black text-black dark:text-white"
+          className="h-app-screen w-full flex flex-col items-center justify-center px-6 bg-white dark:bg-black text-black dark:text-white"
         >
           <div className="flex flex-col items-center text-center max-w-sm space-y-3">
             <EnmmoeLogo height={40} ariaLabel="enmmoe" />
-            <p className="text-[15px] text-[#8E8E93]">
+            <p className="text-[15px] text-[#636366] dark:text-[#98989D]">
               {authErrorMessage ||
                 t(
                   'auth_connection_error',
@@ -4465,11 +4469,11 @@ function AppContent() {
       ) : authStatus === 'unauthenticated' ? (
         <div
           id="enmmoe-auth-gate"
-          className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center px-6 bg-white dark:bg-black text-black dark:text-white relative overflow-hidden"
+          className="h-app-screen w-full flex flex-col items-center justify-center px-6 bg-white dark:bg-black text-black dark:text-white relative overflow-hidden"
         >
           <div className="flex flex-col items-center text-center max-w-sm space-y-3">
             <EnmmoeLogo height={42} ariaLabel="enmmoe" />
-            <p className="text-[15px] text-[#8E8E93]">
+            <p className="text-[15px] text-[#636366] dark:text-[#98989D]">
               {t(
                 'auth_gate_subtitle',
                 'Sign in or create an account to read webtoons, follow creators, and message friends.'
@@ -4555,7 +4559,7 @@ function AppContent() {
       ) : (
       <div
         id="enmmoe-app-root"
-        className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col overflow-hidden relative font-sans select-none bg-white dark:bg-black text-black dark:text-white"
+        className="h-app-screen w-full flex flex-col overflow-hidden relative font-sans select-none bg-white dark:bg-black text-black dark:text-white"
       >
         {isOffline && <OfflineBanner onRetry={() => window.location.reload()} />}
 

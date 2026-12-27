@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useRef } from 
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, AlertCircle, Info, WifiOff, X } from 'lucide-react';
 import { useLanguage } from '../../utils/i18n';
+import { AppIcon } from './Icon';
 
 export type ToastType = 'success' | 'error' | 'info' | 'offline';
 
@@ -100,13 +101,13 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const renderIcon = (type: ToastType) => {
     switch (type) {
       case 'success':
-        return <CheckCircle2 className="w-[18px] h-[18px] text-[#0A84FF] shrink-0" />;
+        return <AppIcon icon={CheckCircle2} size={18} className="text-[#0A84FF]" />;
       case 'error':
-        return <AlertCircle className="w-[18px] h-[18px] text-[#FF3B30] shrink-0" />;
+        return <AppIcon icon={AlertCircle} size={18} className="text-[#FF3B30]" />;
       case 'offline':
-        return <WifiOff className="w-[18px] h-[18px] text-[#636366] dark:text-[#98989D] shrink-0" />;
+        return <AppIcon icon={WifiOff} size={18} className="text-[#636366] dark:text-[#98989D]" />;
       default:
-        return <Info className="w-[18px] h-[18px] text-[#0A84FF] shrink-0" />;
+        return <AppIcon icon={Info} size={18} className="text-[#0A84FF]" />;
     }
   };
 
@@ -139,7 +140,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     toast.onAction?.();
                     dismissToast(toast.id);
                   }}
-                  className="text-[13px] font-semibold text-[#0A84FF] px-2 py-0.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center text-[13px] font-semibold text-[#0A84FF] px-2.5 -my-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
                 >
                   {toast.actionLabel}
                 </button>
@@ -150,7 +151,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 aria-label={tr('dismiss_notification', 'Dismiss notification')}
                 className="min-w-[44px] min-h-[44px] -my-2 -me-2 flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white rounded-full cursor-pointer shrink-0 bg-transparent border-0"
               >
-                <X className="w-3.5 h-3.5" />
+                <AppIcon icon={X} size="xs" weight="medium" />
               </button>
             </motion.div>
           ))}

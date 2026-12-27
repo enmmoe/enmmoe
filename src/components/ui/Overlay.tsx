@@ -1,13 +1,15 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useDragControls } from 'motion/react';
-import { X } from 'lucide-react';
+import { ChevronLeft, X } from 'lucide-react';
 import { useLanguage } from '../../utils/i18n';
+import { AppIcon } from './Icon';
 import {
   IOS_EASE,
   IOS_SHEET_DISMISS_OFFSET,
   IOS_SHEET_DISMISS_VELOCITY,
   IOS_SPRING_SHEET,
   IOS_TRANSITION_FAST,
+  IOS_TRANSITION_ROUTE,
 } from '../../utils/motion';
 
 export interface BottomSheetProps {
@@ -26,13 +28,27 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   onClose,
   title,
   children,
-  maxHeightClass = 'max-h-[88vh]',
+  maxHeightClass = 'max-h-[min(88vh,calc(var(--app-height,100dvh)-16px))]',
   showCloseButton = true,
   dismissible = true,
   headerRight,
 }) => {
   const { t } = useLanguage();
   const dragControls = useDragControls();
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const raf = requestAnimationFrame(() => {
+      sheetRef.current?.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      prevFocusRef.current?.focus?.({ preventScroll: true });
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !dismissible) return;
@@ -80,10 +96,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
               }
             }}
             onClick={(e) => e.stopPropagation()}
+            ref={sheetRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={title || t('sheet_label', 'Sheet')}
-            className={`relative z-10 w-full sm:max-w-md bg-white dark:bg-[#1C1C1E] text-black dark:text-white rounded-t-[24px] sm:rounded-[24px] shadow-[0_-10px_40px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden ${maxHeightClass}`}
+            className={`relative z-10 w-full sm:max-w-md bg-white dark:bg-[#1C1C1E] text-black dark:text-white rounded-t-[24px] sm:rounded-[24px] shadow-[0_-10px_40px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden outline-none ${maxHeightClass}`}
           >
             {/* Drag Handle (exclusive drag trigger so inner scroll never fights dismissal) */}
             {dismissible && (
@@ -115,7 +133,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                       aria-label={t('close', 'Close')}
                       className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ios-press cursor-pointer bg-transparent border-0"
                     >
-                      <X className="w-5 h-5" />
+                      <AppIcon icon={X} size="md" weight="medium" />
                     </button>
                   )}
                 </div>
@@ -153,13 +171,24 @@ export const Dialog: React.FC<DialogProps> = ({
   destructive = false,
   children,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
+    prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const raf = requestAnimationFrame(() => {
+      dialogRef.current?.focus({ preventScroll: true });
+    });
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', handleKey);
+      prevFocusRef.current?.focus?.({ preventScroll: true });
+    };
   }, [isOpen, onClose]);
 
   return (
@@ -180,10 +209,12 @@ export const Dialog: React.FC<DialogProps> = ({
             exit={{ opacity: 0, scale: 0.94 }}
             transition={IOS_TRANSITION_FAST}
             onClick={(e) => e.stopPropagation()}
+            ref={dialogRef}
+            tabIndex={-1}
             role="alertdialog"
             aria-modal="true"
             aria-label={title}
-            className="relative z-10 w-full max-w-[320px] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-2xl rounded-[20px] border border-black/[0.08] dark:border-white/[0.12] shadow-2xl overflow-hidden text-center"
+            className="relative z-10 w-full max-w-[320px] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-2xl rounded-[20px] border border-black/[0.08] dark:border-white/[0.12] shadow-2xl overflow-hidden text-center outline-none"
           >
             <div className="p-5">
               <h3 className="text-[18px] font-semibold text-black dark:text-white">{title}</h3>
@@ -224,3 +255,160 @@ export const Dialog: React.FC<DialogProps> = ({
     </AnimatePresence>
   );
 };
+
+export interface FullScreenScreenProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title?: string;
+  children: React.ReactNode;
+  dismissible?: boolean;
+  showCloseButton?: boolean;
+  leftAction?: 'back' | 'close' | React.ReactNode;
+  headerCenter?: React.ReactNode;
+  headerRight?: React.ReactNode;
+  footer?: React.ReactNode;
+  id?: string;
+  zIndexClass?: string;
+  bgClassName?: string;
+  headerBgClassName?: string;
+  contentMaxWidthClass?: string;
+  bodyClassName?: string;
+  hideHeader?: boolean;
+  hideHeaderBorder?: boolean;
+  footerClassName?: string;
+}
+
+export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
+  isOpen,
+  onClose,
+  title,
+  children,
+  dismissible = true,
+  showCloseButton = true,
+  leftAction = 'close',
+  headerCenter,
+  headerRight,
+  footer,
+  id,
+  zIndexClass = 'z-50',
+  bgClassName = 'bg-white dark:bg-black',
+  headerBgClassName = 'bg-white/95 dark:bg-black/95 backdrop-blur-xl',
+  contentMaxWidthClass = 'max-w-2xl',
+  bodyClassName = '',
+  hideHeader = false,
+  hideHeaderBorder = false,
+  footerClassName = 'border-t border-black/[0.06] dark:border-white/[0.08] bg-white/95 dark:bg-black/95 backdrop-blur-xl',
+}) => {
+  const { t, isRtl } = useLanguage();
+  const screenRef = useRef<HTMLDivElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const raf = requestAnimationFrame(() => {
+      screenRef.current?.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      prevFocusRef.current?.focus?.({ preventScroll: true });
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !dismissible) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, dismissible, onClose]);
+
+  const effectiveCloseButton = dismissible && showCloseButton;
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          id={id}
+          ref={screenRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title || t('sheet_label', 'Screen')}
+          dir={isRtl ? 'rtl' : 'ltr'}
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 14 }}
+          transition={IOS_TRANSITION_ROUTE}
+          className={`fixed inset-0 ${zIndexClass} h-app-screen w-full flex flex-col overflow-hidden outline-none text-black dark:text-white ${bgClassName}`}
+        >
+          {!hideHeader && (
+            <header
+              className={`shrink-0 pt-safe ${
+                hideHeaderBorder ? '' : 'border-b border-black/[0.06] dark:border-white/[0.08]'
+              } ${headerBgClassName}`}
+            >
+              <div
+                className={`w-full ${contentMaxWidthClass} mx-auto min-h-[48px] px-3 sm:px-4 flex items-center justify-between gap-2`}
+              >
+                <div className="min-w-[44px] flex items-center justify-start">
+                  {React.isValidElement(leftAction) ? (
+                    leftAction
+                  ) : effectiveCloseButton && leftAction === 'back' ? (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label={t('back', 'Back')}
+                      className="min-w-[44px] min-h-[44px] -ms-2 px-1.5 flex items-center justify-center gap-0.5 text-[#0A84FF] hover:opacity-80 transition-opacity ios-press cursor-pointer bg-transparent border-0"
+                    >
+                      <AppIcon icon={ChevronLeft} size="lg" weight="medium" className="rtl:rotate-180" />
+                    </button>
+                  ) : effectiveCloseButton && leftAction === 'close' ? (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label={t('close', 'Close')}
+                      className="min-w-[44px] min-h-[44px] -ms-2 flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ios-press cursor-pointer bg-transparent border-0"
+                    >
+                      <AppIcon icon={X} size="md" weight="medium" />
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="flex-1 min-w-0 flex items-center justify-center">
+                  {headerCenter ? (
+                    headerCenter
+                  ) : title ? (
+                    <h2 className="text-[17px] font-semibold tracking-tight truncate text-center">
+                      {title}
+                    </h2>
+                  ) : null}
+                </div>
+
+                <div className="min-w-[44px] flex items-center justify-end gap-1">
+                  {headerRight}
+                </div>
+              </div>
+            </header>
+          )}
+
+          <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${footer ? '' : 'pb-safe'}`}>
+            <div className={`w-full min-h-full ${contentMaxWidthClass} mx-auto ${bodyClassName}`}>
+              {children}
+            </div>
+          </div>
+
+          {footer && (
+            <div className={`shrink-0 pb-safe ${footerClassName}`}>
+              <div className={`w-full ${contentMaxWidthClass} mx-auto px-4 py-3`}>
+                {footer}
+              </div>
+            </div>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
+

@@ -10,7 +10,7 @@ import {
 import { SocialNotification } from '../types';
 import { formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { EmojiText } from './AppleEmoji';
-import { Avatar, BottomSheet, EmptyState } from './ui';
+import { Avatar, EmptyState, FullScreenScreen } from './ui';
 
 interface NotificationsModalProps {
   isOpen: boolean;
@@ -81,9 +81,10 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
-    <BottomSheet
+    <FullScreenScreen
       isOpen={isOpen}
       onClose={onClose}
+      leftAction="close"
       title={t('activity', 'Activity')}
       headerRight={
         <button
@@ -220,6 +221,6 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           </div>
         )}
       </div>
-    </BottomSheet>
+    </FullScreenScreen>
   );
 };

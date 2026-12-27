@@ -1,7 +1,7 @@
 import React from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { useLanguage } from '../utils/i18n';
-import { ENMMOE_ICON_WEIGHT } from './ui/Icon';
+import { AppIcon } from './ui/Icon';
 
 export interface BackButtonProps {
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -45,7 +45,7 @@ export const BackButton: React.FC<BackButtonProps> = ({
       title={title || resolvedAriaLabel}
       className={`min-h-[44px] inline-flex items-center justify-start gap-1.5 ps-0 pe-1.5 py-1 bg-transparent border-0 shadow-none text-[#0A84FF] ${overlayClass} hover:opacity-75 transition-opacity cursor-pointer ios-press select-none shrink-0 focus-visible:outline-none ${className}`}
     >
-      <ChevronLeft className="w-[22px] h-[22px] -ms-1 shrink-0 rtl:rotate-180" strokeWidth={ENMMOE_ICON_WEIGHT.active} />
+      <AppIcon icon={ChevronLeft} size="lg" active rtlFlip className="-ms-1" />
       <span className="text-[17px] font-normal tracking-[-0.022em] leading-none whitespace-nowrap">
         {labelText}
       </span>

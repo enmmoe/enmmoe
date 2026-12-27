@@ -44,7 +44,7 @@ import {
   sanitizeExternalUrl,
   saveStoryDraft,
 } from '../utils/storyMedia';
-import { Avatar, BottomSheet, Button, Dialog, SmartImage, Toggle, VerifiedBadge, useToast } from './ui';
+import { AppIcon, Avatar, BottomSheet, Button, Dialog, SmartImage, Toggle, VerifiedBadge, useToast } from './ui';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import { useLanguage } from '../utils/i18n';
 
@@ -448,7 +448,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
   return (
     <div
       id="story-creator-modal"
-      className="fixed inset-0 z-50 bg-black text-white flex flex-col items-center justify-center select-none"
+      className="fixed inset-0 z-50 h-app-screen bg-black text-white flex flex-col items-center justify-center select-none overflow-hidden"
     >
       <input
         ref={fileInputRef}
@@ -460,41 +460,44 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
 
       {/* Resume Draft Banner */}
       {savedDraftPrompt && (
-        <div className="w-full max-w-md px-4 pt-safe pt-2 pb-1 z-30">
-          <div className="px-3.5 py-2.5 rounded-2xl bg-[#1C1C1E] border border-white/10 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold">{t('saved_draft_available', 'Saved Draft Available')}</p>
-              <p className="text-[11px] text-[#636366] dark:text-[#98989D] truncate">
-                {savedDraftPrompt.caption || t('resume_unfinished_story', 'Resume your unfinished story')}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  saveStoryDraft(null);
-                  setSavedDraftPrompt(null);
-                }}
-                className="px-2.5 py-1 rounded-lg text-[12px] text-[#636366] dark:text-[#98989D] hover:text-white cursor-pointer"
-              >
-                {t('discard', 'Discard')}
-              </button>
-              <button
-                type="button"
-                onClick={() => applyDraft(savedDraftPrompt)}
-                className="px-3 py-1 rounded-lg bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer"
-              >
-                {t('resume', 'Resume')}
-              </button>
+        <div className="w-full max-w-md pt-safe z-30 shrink-0">
+          <div className="px-4 pt-2 pb-1">
+            <div className="px-3.5 py-2.5 rounded-2xl bg-[#1C1C1E] border border-white/10 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold">{t('saved_draft_available', 'Saved Draft Available')}</p>
+                <p className="text-[11px] text-[#636366] dark:text-[#98989D] truncate">
+                  {savedDraftPrompt.caption || t('resume_unfinished_story', 'Resume your unfinished story')}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveStoryDraft(null);
+                    setSavedDraftPrompt(null);
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-[12px] text-[#636366] dark:text-[#98989D] hover:text-white cursor-pointer"
+                >
+                  {t('discard', 'Discard')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyDraft(savedDraftPrompt)}
+                  className="px-3 py-1 rounded-lg bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer"
+                >
+                  {t('resume', 'Resume')}
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
       {/* Main Portrait 9:16 Studio Frame */}
-      <div className="relative w-full max-w-md flex-1 min-h-0 flex flex-col justify-between bg-[#0B0B0F] sm:my-3 sm:rounded-[28px] overflow-hidden">
+      <div className="relative w-full max-w-md flex-1 min-h-0 flex flex-col justify-between bg-[#0B0B0F] overflow-hidden">
         {/* Top Controls Bar */}
-        <div className="relative z-30 pt-safe px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 to-transparent">
+        <div className="relative z-30 pt-safe bg-gradient-to-b from-black/75 to-transparent">
+          <div className="px-3 pt-2 pb-2 flex items-center justify-between gap-2">
           <button
             type="button"
             aria-label={t('close_story_studio', 'Close Story Studio')}
@@ -548,6 +551,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               {t('exit_preview', 'Exit Preview')}
             </button>
           )}
+          </div>
         </div>
 
         {/* Interactive Canvas Stage */}
@@ -1245,7 +1249,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     setStickerFormMode(null);
                     setActiveTool(null);
                   }}
-                  className="w-full p-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center gap-3 text-left cursor-pointer"
+                  className="w-full p-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center gap-3 text-start cursor-pointer"
                 >
                   <Avatar src={c.avatar} name={c.name} size="sm" />
                   <div className="min-w-0 flex-1">
@@ -1506,7 +1510,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                         : [...closeFriendIds, c.id];
                       handleSaveCloseFriends(next);
                     }}
-                    className="w-full py-2.5 flex items-center justify-between text-left cursor-pointer"
+                    className="w-full py-2.5 flex items-center justify-between text-start cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
                       <Avatar src={c.avatar} name={c.name} size="sm" />
@@ -1522,7 +1526,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                           : 'border-[#C7C7CC] dark:border-[#3A3A3C]'
                       }`}
                     >
-                      {isCf && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                      {isCf && <AppIcon icon={Check} size="xs" weight="emphasis" />}
                     </span>
                   </button>
                 );

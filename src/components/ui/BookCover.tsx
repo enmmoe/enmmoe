@@ -25,7 +25,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
   <button
     type="button"
     onClick={onClick}
-    className={`group text-left flex flex-col cursor-pointer ios-press focus-visible:outline-none ${className}`}
+    className={`group text-start flex flex-col cursor-pointer ios-press focus-visible:outline-none ${className}`}
   >
     <div className="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E] mb-2">
       <SmartImage
@@ -38,7 +38,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
       />
 
       {badgeText && (
-        <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-white text-[10px] font-semibold tracking-wide uppercase">
+        <span className="absolute top-2 start-2 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-white text-[10px] font-semibold tracking-wide uppercase">
           {badgeText}
         </span>
       )}

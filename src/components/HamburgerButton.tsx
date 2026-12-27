@@ -1,7 +1,7 @@
 import React from 'react';
 import { useLanguage } from '../utils/i18n';
 import { Menu } from 'lucide-react';
-import { ENMMOE_ICON_WEIGHT } from './ui/Icon';
+import { AppIcon } from './ui/Icon';
 
 export interface HamburgerButtonProps {
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -50,7 +50,7 @@ export const HamburgerButton: React.FC<HamburgerButtonProps> = ({
       aria-haspopup={ariaHaspopup}
       className={`min-w-[44px] min-h-[44px] -me-[7px] inline-flex items-center justify-center p-0 bg-transparent border-0 shadow-none text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer select-none shrink-0 focus-visible:outline-none ${className}`}
     >
-      <Menu className="w-[24px] h-[24px]" strokeWidth={ENMMOE_ICON_WEIGHT.medium} />
+      <AppIcon icon={Menu} size="xl" weight="medium" />
     </button>
   );
 };

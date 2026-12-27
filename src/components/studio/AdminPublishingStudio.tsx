@@ -460,7 +460,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
       : t('studio_title', 'Publishing Studio');
 
   return (
-    <div className="min-h-screen w-full bg-white dark:bg-black text-black dark:text-white flex flex-col">
+    <div className="min-h-full w-full bg-white dark:bg-black text-black dark:text-white flex flex-col">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] pt-safe">
         <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
@@ -477,7 +477,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 pt-4">
+      <main className="flex-1 max-w-3xl w-full mx-auto px-4 pt-4 pb-8 pb-safe">
         {statusLoading ? (
           <div className="space-y-3" aria-busy="true">
             <SkeletonBox className="h-12 w-full rounded-2xl" />

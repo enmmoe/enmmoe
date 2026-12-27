@@ -67,6 +67,33 @@ export const EnmmoeLogo: React.FC<EnmmoeLogoProps> = ({
   );
 };
 
+const WORDMARK_SUBPATHS = ENMMOE_WORDMARK_PATH.split(' M');
+export const ENMMOE_MARK_PATH =
+  WORDMARK_SUBPATHS.length >= 8
+    ? `M${WORDMARK_SUBPATHS[4]} M${WORDMARK_SUBPATHS[7]}`
+    : ENMMOE_WORDMARK_PATH;
+
+export const EnmmoeAppIcon: React.FC<{
+  className?: string;
+  ariaLabel?: string;
+}> = ({ className = 'w-9 h-9', ariaLabel = 'enmmoe' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="-30 -12 215 258"
+    role="img"
+    aria-label={ariaLabel}
+    className={`shrink-0 select-none text-[#000000] dark:text-[#FFFFFF] ${className}`}
+  >
+    <path fill="currentColor" fillRule="evenodd" d={ENMMOE_MARK_PATH} />
+    <circle
+      fill={ENMMOE_BRAND_BLUE}
+      cx={ENMMOE_DOT_GEOMETRY.cx}
+      cy={ENMMOE_DOT_GEOMETRY.cy}
+      r={ENMMOE_DOT_GEOMETRY.r}
+    />
+  </svg>
+);
+
 export const EnmmoeInlineLoader: React.FC<{
   label?: string;
   className?: string;

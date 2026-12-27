@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check, Lock, Trophy } from 'lucide-react';
 import { AchievementItem } from '../types';
-import { BottomSheet, ProgressBar, SmartImage } from './ui';
+import { AppIcon, FullScreenScreen, ProgressBar, SmartImage } from './ui';
 import { useLanguage } from '../utils/i18n';
 
 interface AchievementShowcaseModalProps {
@@ -25,13 +25,13 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
   const earnedCount = achievements.filter((a) => a.isUnlocked).length;
 
   return (
-    <BottomSheet
+    <FullScreenScreen
       isOpen={isOpen}
       onClose={onClose}
+      leftAction="close"
       title={t('achievements', 'Achievements')}
-      maxHeightClass="max-h-[90vh]"
     >
-      <div className="px-4 py-3 space-y-5">
+      <div className="px-4 py-4 space-y-5">
         {/* Progress Summary */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -94,10 +94,10 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
 
                   {ach.isUnlocked ? (
                     <span className="w-6 h-6 rounded-full bg-[#0A84FF] flex items-center justify-center text-white shrink-0">
-                      <Check className="w-3.5 h-3.5 stroke-[2.8]" />
+                      <AppIcon icon={Check} size="xs" weight="emphasis" />
                     </span>
                   ) : (
-                    <Lock className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+                    <AppIcon icon={Lock} size="sm" className="text-[#636366] dark:text-[#98989D]" />
                   )}
                 </div>
               </div>
@@ -105,6 +105,6 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
           })}
         </div>
       </div>
-    </BottomSheet>
+    </FullScreenScreen>
   );
 };

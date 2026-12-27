@@ -508,7 +508,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
               className={`w-full pl-9 pr-8 py-1.5 text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A84FF] transition-colors border ${
                 isLight
                   ? 'bg-[#F2F2F7] text-[#000000] placeholder-zinc-400 border-zinc-200'
-                  : 'bg-[#2C2C2E] text-[#FFFFFF] placeholder-[#8E8E93] border-white/10'
+                  : 'bg-[#2C2C2E] text-[#FFFFFF] placeholder-[#98989D] border-white/10'
               }`}
             />
             {searchQuery && (

@@ -95,6 +95,7 @@ const UserProfileModal = lazyWithRetry(() =>
 import { WebtoonReaderModal, getAllReadingProgress } from './WebtoonReaderModal';
 import {
   Avatar,
+  AppIcon,
   BookCover,
   BottomSheet,
   Button,
@@ -977,7 +978,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   title={t('open_game', 'Play Mini Game')}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
                 >
-                  <Gamepad2 className="w-[21px] h-[21px]" strokeWidth={1.9} />
+                  <AppIcon icon={Gamepad2} size={21} />
                 </button>
               )}
               <button
@@ -991,7 +992,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 title={t('profile_views', 'Profile Views')}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
               >
-                <Footprints className="w-[21px] h-[21px]" strokeWidth={1.9} />
+                <AppIcon icon={Footprints} size={21} />
               </button>
               <HamburgerButton
                 id="profile-top-more-button"

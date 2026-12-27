@@ -52,6 +52,7 @@ import {
   toggleWebtoonLike,
 } from '../utils/webtoonInteractions';
 import {
+  AppIcon,
   BottomSheet,
   Button,
   EmptyState,
@@ -1396,11 +1397,14 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 aria-label={t('rate_score_aria', 'Rate {score} out of 10', { score })}
                 className="min-w-[34px] min-h-[44px] flex items-center justify-center p-1 cursor-pointer ios-press focus-visible:outline-none"
               >
-                <Star
-                  className={`w-6 h-6 sm:w-7 sm:h-7 transition-colors ${
-                    active
-                      ? 'text-[#FFD60A] fill-[#FFD60A]'
-                      : 'text-[#636366] dark:text-[#98989D] stroke-[1.75]'
+                <AppIcon
+                  icon={Star}
+                  size={26}
+                  weight="regular"
+                  active={active}
+                  filledWhenActive
+                  className={`transition-colors ${
+                    active ? 'text-[#FFD60A]' : 'text-[#636366] dark:text-[#98989D]'
                   }`}
                 />
               </button>
@@ -1433,7 +1437,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   // ================= 1. IMMERSIVE FULL-SCREEN READER =================
   if (activeTab === 'reader' && usesStructuredPanels && !currentEpisode) {
     return (
-      <div className={`fixed inset-0 z-50 flex flex-col overflow-hidden select-none ${readerCanvasClass}`}>
+      <div className={`fixed inset-0 h-app-screen w-full z-50 flex flex-col overflow-hidden select-none ${readerCanvasClass}`}>
         <header className="shrink-0 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md text-black dark:text-white pt-safe">
           <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
             <div className="min-w-[76px] shrink-0 flex items-center justify-start">
@@ -1498,7 +1502,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     const renderedPanelCount = usesStructuredPanels ? livePanels.length : currentEpisode.panels.length;
     const hideAggregateStats = isPreviewMode || (isLiveCatalog && !webtoon.hasAggregateStats);
     return (
-      <div className={`fixed inset-0 z-50 flex flex-col overflow-hidden select-none ${readerCanvasClass}`}>
+      <div className={`fixed inset-0 h-app-screen w-full z-50 flex flex-col overflow-hidden select-none ${readerCanvasClass}`}>
         {/* Top Auto-Hiding Navigation HUD */}
         <AnimatePresence>
           {showReaderControls && (
@@ -1926,7 +1930,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-white dark:bg-black text-black dark:text-white flex flex-col overflow-hidden select-none">
+    <div className="fixed inset-0 h-app-screen w-full z-50 bg-white dark:bg-black text-black dark:text-white flex flex-col overflow-hidden select-none">
       {/* Navigation Bar */}
       <header className="shrink-0 bg-white/92 dark:bg-black/92 backdrop-blur-md pt-safe">
         <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">

@@ -1,23 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
-  ArrowRight,
   Check,
   CheckCircle2,
+  ChevronLeft,
   Eye,
   EyeOff,
   Info,
   Lock,
   Mail,
-  Phone,
-  Smartphone,
+  Send,
   User as UserIcon,
 } from 'lucide-react';
 import { User, Gender } from '../types';
 import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
-import { Avatar, BottomSheet, Button, TextField, useToast } from './ui';
-import { EnmmoeLogo } from './EnmmoeLogo';
+import { AppIcon, Avatar, Button, FullScreenScreen, useToast } from './ui';
+import { EnmmoeAppIcon } from './EnmmoeLogo';
 import { useLanguage } from '../utils/i18n';
+import { IOS_EASE } from '../utils/motion';
 import {
   TelegramOnboardingProfile,
   apiFetch,
@@ -37,18 +38,8 @@ interface AuthModalProps {
   onClearTelegramOnboarding?: () => void;
 }
 
-const COUNTRY_CODES = [
-  { code: '+1', name: 'US / CA' },
-  { code: '+44', name: 'UK' },
-  { code: '+49', name: 'DE' },
-  { code: '+33', name: 'FR' },
-  { code: '+81', name: 'JP' },
-  { code: '+82', name: 'KR' },
-  { code: '+91', name: 'IN' },
-  { code: '+251', name: 'ET' },
-];
-
 const AVATAR_PRESETS = ENMMOE_AVATARS.map((a) => a.src);
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function getPasswordStrength(pw: string): { score: 0 | 1 | 2 | 3; label: string } {
   if (!pw) return { score: 0, label: '' };
@@ -63,11 +54,107 @@ function getPasswordStrength(pw: string): { score: 0 | 1 | 2 | 3; label: string 
   };
 }
 
+function buildUserFromAuth(
+  srvUser: {
+    id: string;
+    name: string;
+    username: string;
+    email?: string;
+    avatar?: string;
+    bio?: string;
+    isVerified?: boolean;
+    isPremium?: boolean;
+    isEmailVerified?: boolean;
+  },
+  fallback: {
+    gender: Gender;
+    age: number;
+    email?: string;
+    avatar?: string;
+    bio?: string;
+    joinDate: string;
+    isNew?: boolean;
+  }
+): User {
+  return {
+    id: srvUser.id,
+    name: srvUser.name,
+    surname: '',
+    username: srvUser.username,
+    email: srvUser.email || fallback.email,
+    isEmailVerified: Boolean(srvUser.isEmailVerified),
+    avatar: srvUser.avatar ?? fallback.avatar ?? '',
+    gender: fallback.gender,
+    age: fallback.age,
+    bio: srvUser.bio ?? fallback.bio ?? '',
+    location: '',
+    joinDate: fallback.joinDate,
+    isVerified: Boolean(srvUser.isVerified),
+    isPremium: Boolean(srvUser.isPremium),
+    followersCount: 0,
+    followingCount: 0,
+    postsCount: 0,
+    likesCount: 0,
+    followingIds: [],
+    blockedUserIds: [],
+    mutedUserIds: [],
+    closeFriendIds: [],
+    hiddenStoryUserIds: [],
+    mutedStoryAuthorIds: [],
+    savedPostIds: [],
+    hearts: fallback.isNew ? 250 : 0,
+    moneyPoints: fallback.isNew ? 500 : 0,
+    walletBalance: 0,
+    level: 1,
+    xp: 0,
+    maxXp: 500,
+    kissPoints: 0,
+    emotionPoints: 0,
+    admire: 0,
+    league: 'Bronze',
+    rank: fallback.isNew ? 450 : 1,
+    referralCode: fallback.isNew
+      ? `ENM${Math.floor(100000 + Math.random() * 900000)}`
+      : '',
+    referralCount: 0,
+    lastClaimTimestamp: Date.now(),
+    isChannelJoined: true,
+    inventory: [],
+    relationships: [],
+    guests: [],
+    theme: 'light',
+  };
+}
+
+const VIEW_MOTION = {
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -6 },
+  transition: { duration: 0.18, ease: IOS_EASE },
+};
+
+const GROUPED_CARD =
+  'rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] divide-y divide-[#E5E5EA] dark:divide-[#38383A] overflow-hidden';
+
+const GROUPED_ROW =
+  'flex items-center min-h-[50px] px-3.5 gap-2.5 transition-colors focus-within:bg-[#0A84FF]/[0.03] dark:focus-within:bg-[#0A84FF]/[0.06]';
+
+const GROUPED_INPUT =
+  'flex-1 min-w-0 bg-transparent border-0 text-[16px] leading-[1.35] text-black dark:text-white placeholder-[#636366] dark:placeholder-[#98989D] outline-none text-start py-3';
+
+const GROUPED_SELECT =
+  'w-full min-h-[50px] bg-transparent border-0 px-3 text-[16px] text-black dark:text-white outline-none focus:bg-[#0A84FF]/[0.04] dark:focus:bg-[#0A84FF]/[0.08] transition-colors cursor-pointer';
+
+const PRIMARY_AUTH_BTN = '!h-[50px] !min-h-[50px] !rounded-[14px] active:scale-[0.98]';
+
+const SECONDARY_AUTH_BTN =
+  '!h-[50px] !min-h-[50px] !rounded-[14px] !bg-[#FFFFFF] hover:!bg-[#E5E5EA]/60 dark:!bg-[#1C1C1E] dark:hover:!bg-[#2C2C2E] border border-[#E5E5EA] dark:border-[#38383A] active:scale-[0.98]';
+
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
-  initialMode = 'signup',
+  initialMode = 'login',
   initialIdentifier = '',
   sessionExpiredMessage,
   dismissible = true,
@@ -75,14 +162,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClearTelegramOnboarding,
 }) => {
   const { showToast } = useToast();
-  const { t } = useLanguage();
-  const [authMode, setAuthMode] = useState<'signup' | 'login'>(initialMode);
-  const [signupMethod, setSignupMethod] = useState<'email' | 'phone'>('email');
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const { t, isRtl } = useLanguage();
+  const headingId = useId();
 
+  const [authMode, setAuthMode] = useState<'signup' | 'login'>(initialMode);
+  // Two-phase progressive signup: 'details' -> 'verify' (no 3-step bloat, no duplicate Send Code)
+  const [signupStage, setSignupStage] = useState<'details' | 'verify'>('details');
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+
+  // Sign-up fields
+  const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
-  const [selectedCountryCode, setSelectedCountryCode] = useState('+1');
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [birthYear, setBirthYear] = useState('2000');
+  const [birthMonth, setBirthMonth] = useState('06');
+  const [birthDay, setBirthDay] = useState('15');
+  const [calculatedAge, setCalculatedAge] = useState(24);
+  const [ageValid, setAgeValid] = useState(true);
+  const [gender] = useState<Gender>('Girl');
+  const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_PRESETS[0] || '');
+  const [bio] = useState('Creator & story reader.');
+
+  // Email verification state
   const [verificationCode, setVerificationCode] = useState('');
   const [isCodeSent, setIsCodeSent] = useState(false);
   const [lastSentEmail, setLastSentEmail] = useState<string | null>(null);
@@ -92,37 +195,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [verifiedEmailAddress, setVerifiedEmailAddress] = useState<string | null>(null);
   const [resendTimer, setResendTimer] = useState(0);
 
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-
-  const [birthYear, setBirthYear] = useState('2000');
-  const [birthMonth, setBirthMonth] = useState('06');
-  const [birthDay, setBirthDay] = useState('15');
-  const [calculatedAge, setCalculatedAge] = useState(24);
-  const [ageValid, setAgeValid] = useState(true);
-
-  const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
-  const [bio] = useState('Creator & story reader.');
-  const [gender, setGender] = useState<Gender>('Girl');
-  const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_PRESETS[0] || '');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
+  // Login fields
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
+
+  // Forgot-password reset fields
   const [resetEmail, setResetEmail] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [resetNewPassword, setResetNewPassword] = useState('');
   const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
   const [resetCodeSent, setResetCodeSent] = useState(false);
   const [resetPreviewCode, setResetPreviewCode] = useState<string | null>(null);
-  const [resetStatus, setResetStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [resetStatus, setResetStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(
+    null
+  );
   const [isSendingResetCode, setIsSendingResetCode] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
+
+  // Telegram onboarding
   const [activeTelegramProfile, setActiveTelegramProfile] =
     useState<TelegramOnboardingProfile | null>(telegramOnboarding);
 
+  // Feedback & busy states
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -131,11 +227,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isOpen) {
       setErrorMsg(null);
       setShowForgotPassword(false);
+      setShowPassword(false);
+      setShowResetPassword(false);
       setResetStatus(null);
       setResetCodeSent(false);
       setResetCode('');
+      setResetNewPassword('');
+      setResetConfirmPassword('');
       setResetPreviewCode(null);
       setAuthMode(initialMode);
+      setSignupStage('details');
       if (initialIdentifier) {
         setLoginIdentifier(initialIdentifier);
       }
@@ -154,7 +255,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     if (resendTimer <= 0) return;
-    const interval = setInterval(() => setResendTimer((prev) => prev - 1), 1000);
+    const interval = setInterval(() => setResendTimer((prev) => Math.max(0, prev - 1)), 1000);
     return () => clearInterval(interval);
   }, [resendTimer]);
 
@@ -174,228 +275,118 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setAgeValid(age >= 18);
   }, [birthYear, birthMonth, birthDay]);
 
-  const handleSendCode = async () => {
-    if (isSendingCode) return;
+  const normalizedSignupEmail = email.trim().toLowerCase();
+  const isEmailValid = EMAIL_REGEX.test(normalizedSignupEmail);
+  const isEmailAlreadyVerified = Boolean(
+    emailVerificationToken && verifiedEmailAddress === normalizedSignupEmail
+  );
+  const meetsMinLength = password.length >= 8;
+  const pwStrength = getPasswordStrength(password);
+  const telegramInitData = getTelegramInitData();
+
+  const switchMode = (next: 'login' | 'signup') => {
+    setAuthMode(next);
+    setShowForgotPassword(false);
+    setShowPassword(false);
     setErrorMsg(null);
-    if (signupMethod === 'email') {
-      const normalizedEmail = email.trim().toLowerCase();
-      if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-        setErrorMsg('Please enter a valid email address.');
-        return;
-      }
-      if (resendTimer > 0 && lastSentEmail === normalizedEmail) {
-        return;
-      }
-      setIsSendingCode(true);
-      try {
-        const res = await apiFetch('/api/email/send-verification', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: normalizedEmail, userName: fullName || undefined }),
-          suppressSessionExpired: true,
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data?.success) {
-          setErrorMsg(data?.error || `Could not send verification code (${res.status}).`);
-          return;
-        }
-        const deliveredViaRelay = data.smtpSent === true;
-        const previewCode = typeof data.previewCode === 'string' ? data.previewCode : null;
-        if (!deliveredViaRelay && !previewCode) {
-          setIsCodeSent(false);
-          setCodeSentViaRelay(false);
-          setErrorMsg('Email delivery failed. Please try again later.');
-          return;
-        }
-        setLastSentEmail(normalizedEmail);
-        setCodeSentViaRelay(deliveredViaRelay);
-        setDevPreviewCode(previewCode);
-        setIsCodeSent(true);
-        setVerificationCode('');
-        setResendTimer(60);
-        if (deliveredViaRelay) {
-          showToast('Verification code sent', { type: 'success' });
-        } else {
-          showToast('Preview mode: code generated locally (no email sent)', { type: 'info' });
-        }
-      } catch {
-        setErrorMsg('Network error sending verification code. Please try again.');
-      } finally {
-        setIsSendingCode(false);
-      }
-      return;
+    setResetStatus(null);
+    if (next === 'signup' && isCodeSent && lastSentEmail === normalizedSignupEmail && !isEmailAlreadyVerified) {
+      setSignupStage('verify');
+    } else {
+      setSignupStage('details');
     }
-    if (!phoneNumber || phoneNumber.length < 6) {
-      setErrorMsg('Please enter a valid phone number.');
-      return;
-    }
-    setErrorMsg('SMS verification requires an external SMS provider. Please sign up with email.');
   };
 
-  const handleStep1Next = async () => {
-    if (isSendingCode || isVerifyingCode) return;
-    setErrorMsg(null);
-    if (signupMethod !== 'email') {
-      setErrorMsg('SMS verification requires an external SMS provider. Please sign up with email.');
-      return;
-    }
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setErrorMsg('Please enter a valid email address.');
-      return;
-    }
-    // If already server-verified for this exact email, allow advancing without re-consuming the code.
-    if (emailVerificationToken && verifiedEmailAddress === normalizedEmail) {
-      setStep(2);
-      return;
-    }
-    if (!isCodeSent) {
-      await handleSendCode();
-      return;
-    }
-    if (verificationCode.trim().length < 6) {
-      setErrorMsg('Please enter the 6-digit verification code.');
-      return;
-    }
-    setIsVerifyingCode(true);
+  const requestSignupCode = async (targetEmail: string): Promise<boolean> => {
+    setIsSendingCode(true);
     try {
-      const res = await apiFetch('/api/email/verify-code', {
+      const res = await apiFetch('/api/email/send-verification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: normalizedEmail,
-          code: verificationCode.trim(),
-        }),
+        body: JSON.stringify({ email: targetEmail, userName: fullName.trim() || undefined }),
         suppressSessionExpired: true,
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setErrorMsg(data?.error || 'Invalid or expired verification code.');
-        return;
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.error || `Could not send verification code (${res.status}).`);
+        return false;
       }
-      if (!data?.isVerified || typeof data?.emailVerificationToken !== 'string' || !data.emailVerificationToken) {
-        setErrorMsg('Could not confirm email verification with the server. Please request a new code.');
-        return;
+      const deliveredViaRelay = data.smtpSent === true;
+      const previewCode = typeof data.previewCode === 'string' ? data.previewCode : null;
+      if (!deliveredViaRelay && !previewCode) {
+        setIsCodeSent(false);
+        setCodeSentViaRelay(false);
+        setErrorMsg('Email delivery failed. Please try again later.');
+        return false;
       }
-      setEmailVerificationToken(data.emailVerificationToken);
-      setVerifiedEmailAddress(normalizedEmail);
-      setStep(2);
+      setLastSentEmail(targetEmail);
+      setCodeSentViaRelay(deliveredViaRelay);
+      setDevPreviewCode(previewCode);
+      setIsCodeSent(true);
+      setVerificationCode('');
+      setResendTimer(60);
+      if (deliveredViaRelay) {
+        showToast('Verification code sent', { type: 'success' });
+      } else {
+        showToast('Preview mode: code generated locally (no email sent)', { type: 'info' });
+      }
+      return true;
     } catch {
-      setErrorMsg('Network error verifying code. Please check your connection and try again.');
+      setErrorMsg('Network error sending verification code. Please try again.');
+      return false;
     } finally {
-      setIsVerifyingCode(false);
+      setIsSendingCode(false);
     }
   };
 
-  const handleStep2Next = () => {
+  const handleResendSignupCode = async () => {
+    if (isSendingCode || resendTimer > 0) return;
     setErrorMsg(null);
-    if (!password || password.length < 8) {
-      setErrorMsg('Password must be at least 8 characters.');
+    if (!isEmailValid) {
+      setErrorMsg(t('invalid_email_error', 'Please enter a valid email address.'));
+      setSignupStage('details');
       return;
     }
-    if (!ageValid) {
-      setErrorMsg('You must be at least 18 years old.');
-      return;
-    }
-    setStep(3);
+    await requestSignupCode(normalizedSignupEmail);
   };
 
-  const handleFinalSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmitting) return;
-    setErrorMsg(null);
-    if (!fullName.trim()) {
-      setErrorMsg('Please enter your display name.');
-      return;
-    }
-    const cleanEmail = email.trim().toLowerCase();
-    if (
-      signupMethod !== 'email' ||
-      !emailVerificationToken ||
-      !verifiedEmailAddress ||
-      verifiedEmailAddress !== cleanEmail
-    ) {
-      setErrorMsg('Please verify your email address before creating an account.');
-      setStep(1);
-      return;
-    }
+  const performRegistration = async (tokenToUse: string) => {
     const cleanUsername =
       username.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '') ||
       fullName.trim().toLowerCase().replace(/[^a-z0-9_.]+/g, '_').replace(/^_+|_+$/g, '');
     if (cleanUsername.length < 2 || cleanUsername.length > 32) {
       setErrorMsg('Username must be between 2 and 32 characters.');
+      setSignupStage('details');
       return;
     }
-
-    if (!ageValid) {
-      setErrorMsg('You must be at least 18 years old.');
-      setStep(2);
-      return;
-    }
-
     const formattedBirthDate = `${birthYear}-${birthMonth}-${birthDay}`;
     setIsSubmitting(true);
     try {
       const authRes = await authApi.register({
         name: fullName.trim(),
         username: cleanUsername,
-        email: cleanEmail,
-        emailVerificationToken,
+        email: normalizedSignupEmail,
+        emailVerificationToken: tokenToUse,
         password,
         birthDate: formattedBirthDate,
         avatar: selectedAvatar,
         bio,
       });
 
-      const newUser: User = {
-        id: authRes.user.id,
-        name: authRes.user.name,
-        surname: '',
-        username: authRes.user.username,
-        email: authRes.user.email || cleanEmail,
-        isEmailVerified: Boolean(authRes.user.isEmailVerified),
-        age: calculatedAge,
+      const newUser = buildUserFromAuth(authRes.user, {
         gender,
-        avatar: authRes.user.avatar ?? selectedAvatar,
-        bio: authRes.user.bio ?? bio,
-        location: '',
+        age: calculatedAge,
+        email: normalizedSignupEmail,
+        avatar: selectedAvatar,
+        bio,
         joinDate: 'Just now',
-        isVerified: Boolean(authRes.user.isVerified),
-        isPremium: Boolean(authRes.user.isPremium),
-        followersCount: 0,
-        followingCount: 0,
-        postsCount: 0,
-        likesCount: 0,
-        followingIds: [],
-        blockedUserIds: [],
-        mutedUserIds: [],
-        closeFriendIds: [],
-        hiddenStoryUserIds: [],
-        mutedStoryAuthorIds: [],
-        savedPostIds: [],
-        hearts: 250,
-        moneyPoints: 500,
-        walletBalance: 0,
-        level: 1,
-        xp: 0,
-        maxXp: 500,
-        kissPoints: 0,
-        emotionPoints: 0,
-        admire: 0,
-        league: 'Bronze',
-        rank: 450,
-        referralCode: `ENM${Math.floor(100000 + Math.random() * 900000)}`,
-        referralCount: 0,
-        lastClaimTimestamp: Date.now(),
-        isChannelJoined: true,
-        inventory: [],
-        relationships: [],
-        guests: [],
-        theme: 'light',
-      };
+        isNew: true,
+      });
 
       setEmailVerificationToken(null);
       setVerifiedEmailAddress(null);
+      setPassword('');
+      setVerificationCode('');
       showToast(`Welcome, ${newUser.name}`, { type: 'success' });
       onSuccess(newUser);
       onClose();
@@ -405,13 +396,114 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setVerifiedEmailAddress(null);
         setIsCodeSent(false);
         setVerificationCode('');
-        setStep(1);
+        setSignupStage('details');
+      } else if (err?.status === 409) {
+        // Keep verified proof intact so the user can adjust username/email without re-verifying.
+        setSignupStage('details');
       }
       setErrorMsg(
         err?.message || 'Could not create account. Please check your connection and try again.'
       );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSignupDetailsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSendingCode || isSubmitting) return;
+    setErrorMsg(null);
+
+    if (!fullName.trim()) {
+      setErrorMsg('Please enter your display name.');
+      return;
+    }
+    if (!isEmailValid) {
+      setErrorMsg(t('invalid_email_error', 'Please enter a valid email address.'));
+      return;
+    }
+    if (!meetsMinLength) {
+      setErrorMsg(t('at_least_8_chars', 'At least 8 characters'));
+      return;
+    }
+    if (!ageValid) {
+      setErrorMsg('You must be at least 18 years old.');
+      return;
+    }
+
+    // If this exact email already has a valid verification proof token, register immediately.
+    if (isEmailAlreadyVerified && emailVerificationToken) {
+      await performRegistration(emailVerificationToken);
+      return;
+    }
+
+    // If code was already sent for this exact email and cooldown is active, proceed directly to code entry.
+    if (isCodeSent && lastSentEmail === normalizedSignupEmail && resendTimer > 0) {
+      setSignupStage('verify');
+      return;
+    }
+
+    const ok = await requestSignupCode(normalizedSignupEmail);
+    if (ok) {
+      setSignupStage('verify');
+    }
+  };
+
+  const handleVerifyAndRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isVerifyingCode || isSubmitting) return;
+    setErrorMsg(null);
+
+    if (isEmailAlreadyVerified && emailVerificationToken) {
+      await performRegistration(emailVerificationToken);
+      return;
+    }
+
+    const cleanCode = verificationCode.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setErrorMsg(t('enter_6_digit_code', 'Please enter the 6-digit verification code.'));
+      return;
+    }
+
+    setIsVerifyingCode(true);
+    let verifiedToken: string | null = null;
+    try {
+      const res = await apiFetch('/api/email/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: normalizedSignupEmail,
+          code: cleanCode,
+        }),
+        suppressSessionExpired: true,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data?.error || 'Invalid or expired verification code.');
+        return;
+      }
+      if (
+        !data?.isVerified ||
+        typeof data?.emailVerificationToken !== 'string' ||
+        !data.emailVerificationToken
+      ) {
+        setErrorMsg(
+          'Could not confirm email verification with the server. Please request a new code.'
+        );
+        return;
+      }
+      verifiedToken = data.emailVerificationToken;
+      setEmailVerificationToken(verifiedToken);
+      setVerifiedEmailAddress(normalizedSignupEmail);
+    } catch {
+      setErrorMsg('Network error verifying code. Please check your connection and try again.');
+      return;
+    } finally {
+      setIsVerifyingCode(false);
+    }
+
+    if (verifiedToken) {
+      await performRegistration(verifiedToken);
     }
   };
 
@@ -431,52 +523,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         password: loginPassword,
       });
 
-      const loggedUser: User = {
-        id: authRes.user.id,
-        name: authRes.user.name,
-        username: authRes.user.username,
-        email: authRes.user.email,
-        isEmailVerified: Boolean(authRes.user.isEmailVerified),
-        avatar: authRes.user.avatar || '',
+      const loggedUser = buildUserFromAuth(authRes.user, {
         gender: 'Girl',
         age: 22,
-        bio: authRes.user.bio || '',
-        location: '',
         joinDate: 'Member',
-        isVerified: Boolean(authRes.user.isVerified),
-        isPremium: Boolean(authRes.user.isPremium),
-        followersCount: 0,
-        followingCount: 0,
-        postsCount: 0,
-        likesCount: 0,
-        followingIds: [],
-        blockedUserIds: [],
-        mutedUserIds: [],
-        closeFriendIds: [],
-        hiddenStoryUserIds: [],
-        mutedStoryAuthorIds: [],
-        savedPostIds: [],
-        hearts: 0,
-        moneyPoints: 0,
-        walletBalance: 0,
-        level: 1,
-        xp: 0,
-        maxXp: 500,
-        kissPoints: 0,
-        emotionPoints: 0,
-        admire: 0,
-        league: 'Bronze',
-        rank: 1,
-        referralCode: '',
-        referralCount: 0,
-        lastClaimTimestamp: Date.now(),
-        isChannelJoined: true,
-        inventory: [],
-        relationships: [],
-        guests: [],
-        theme: 'light',
-      };
+      });
 
+      setLoginPassword('');
       showToast('Signed in', { type: 'success' });
       onSuccess(loggedUser);
       onClose();
@@ -491,7 +544,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isSendingResetCode) return;
     setResetStatus(null);
     const normalized = resetEmail.trim().toLowerCase();
-    if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+    if (!EMAIL_REGEX.test(normalized)) {
       setResetStatus({
         kind: 'error',
         text: t('invalid_email_error', 'Please enter a valid email address.'),
@@ -518,7 +571,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setResetPreviewCode(typeof data.previewCode === 'string' ? data.previewCode : null);
       setResetStatus({
         kind: 'success',
-        text: t('reset_code_sent', 'If an account matches that email, a 6-digit reset code was sent.'),
+        text: t(
+          'reset_code_sent',
+          'If an account matches that email, a 6-digit reset code was sent.'
+        ),
       });
     } catch {
       setResetStatus({
@@ -530,7 +586,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleConfirmPasswordReset = async () => {
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (isResettingPassword) return;
     setResetStatus(null);
     const normalized = resetEmail.trim().toLowerCase();
@@ -562,7 +619,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         code: resetCode.trim(),
         newPassword: resetNewPassword,
       });
-      showToast(t('password_reset_success', 'Password reset. Please sign in.'), { type: 'success' });
+      showToast(t('password_reset_success', 'Password reset. Please sign in.'), {
+        type: 'success',
+      });
       setLoginIdentifier(normalized);
       setLoginPassword('');
       setResetCode('');
@@ -582,68 +641,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const telegramInitData = getTelegramInitData();
-
-  const buildAuthenticatedUser = (
-    srvUser: {
-      id: string;
-      name: string;
-      username: string;
-      email?: string;
-      avatar?: string;
-      bio?: string;
-      isVerified?: boolean;
-      isPremium?: boolean;
-      isEmailVerified?: boolean;
-    },
-    ageValue: number
-  ): User => ({
-    id: srvUser.id,
-    name: srvUser.name,
-    surname: '',
-    username: srvUser.username,
-    email: srvUser.email,
-    isEmailVerified: Boolean(srvUser.isEmailVerified),
-    avatar: srvUser.avatar || '',
-    gender,
-    age: ageValue,
-    bio: srvUser.bio || '',
-    location: '',
-    joinDate: 'Member',
-    isVerified: Boolean(srvUser.isVerified),
-    isPremium: Boolean(srvUser.isPremium),
-    followersCount: 0,
-    followingCount: 0,
-    postsCount: 0,
-    likesCount: 0,
-    followingIds: [],
-    blockedUserIds: [],
-    mutedUserIds: [],
-    closeFriendIds: [],
-    hiddenStoryUserIds: [],
-    mutedStoryAuthorIds: [],
-    savedPostIds: [],
-    hearts: 0,
-    moneyPoints: 0,
-    walletBalance: 0,
-    level: 1,
-    xp: 0,
-    maxXp: 500,
-    kissPoints: 0,
-    emotionPoints: 0,
-    admire: 0,
-    league: 'Bronze',
-    rank: 1,
-    referralCode: '',
-    referralCount: 0,
-    lastClaimTimestamp: Date.now(),
-    isChannelJoined: true,
-    inventory: [],
-    relationships: [],
-    guests: [],
-    theme: 'light',
-  });
-
   const handleTelegramContinue = async () => {
     if (isSubmitting) return;
     setErrorMsg(null);
@@ -658,7 +655,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (res.success === true) {
         if (res.user?.id) {
           showToast(`Welcome, ${res.user.name}`, { type: 'success' });
-          onSuccess(buildAuthenticatedUser(res.user, 22));
+          onSuccess(buildUserFromAuth(res.user, { gender, age: 22, joinDate: 'Member' }));
           onClose();
         }
         return;
@@ -708,7 +705,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
       if (res.success && res.user?.id) {
         showToast(`Welcome, ${res.user.name}`, { type: 'success' });
-        onSuccess(buildAuthenticatedUser(res.user, calculatedAge));
+        onSuccess(
+          buildUserFromAuth(res.user, {
+            gender,
+            age: calculatedAge,
+            joinDate: 'Just now',
+            isNew: true,
+          })
+        );
         onClose();
       }
     } catch (err: any) {
@@ -718,33 +722,103 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const pwStrength = getPasswordStrength(password);
-  const meetsMinLength = password.length >= 8;
+  const sheetTitle = activeTelegramProfile
+    ? 'Finish Telegram Setup'
+    : showForgotPassword
+    ? t('reset_password_title', 'Reset Password')
+    : authMode === 'signup'
+    ? 'Create Account'
+    : t('sign_in', 'Sign In');
+
+  const activeViewKey = activeTelegramProfile
+    ? 'telegram'
+    : showForgotPassword
+    ? 'reset'
+    : authMode === 'signup'
+    ? `signup-${signupStage}`
+    : 'login';
+
+  const bottomModeSwitchFooter =
+    activeViewKey === 'login' ? (
+      <div className="flex items-center justify-center gap-1.5 text-[15px]">
+        <span className="text-[#636366] dark:text-[#98989D]">
+          {t('new_to_enmmoe', 'New to enmmoe?')}
+        </span>
+        <button
+          id="auth-switch-to-signup"
+          type="button"
+          onClick={() => switchMode('signup')}
+          className="min-h-[44px] px-1 font-semibold text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-0"
+        >
+          {'Create Account'}
+        </button>
+      </div>
+    ) : activeViewKey === 'signup-details' ? (
+      <div className="flex items-center justify-center gap-1.5 text-[15px]">
+        <span className="text-[#636366] dark:text-[#98989D]">
+          {t('already_have_account', 'Already have an account?')}
+        </span>
+        <button
+          id="auth-switch-to-login"
+          type="button"
+          onClick={() => switchMode('login')}
+          className="min-h-[44px] px-1 font-semibold text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-0"
+        >
+          {t('sign_in', 'Sign In')}
+        </button>
+      </div>
+    ) : undefined;
 
   return (
-    <BottomSheet
+    <FullScreenScreen
       isOpen={isOpen}
       onClose={onClose}
       dismissible={dismissible}
       showCloseButton={dismissible}
-      title={
-        activeTelegramProfile
-          ? 'Finish Telegram Setup'
-          : authMode === 'signup'
-          ? 'Create Account'
-          : 'Sign In'
-      }
+      hideHeader={!dismissible}
+      hideHeaderBorder
+      title={sheetTitle}
+      bgClassName="bg-[#F2F2F7] dark:bg-black"
+      headerBgClassName="bg-[#F2F2F7]/95 dark:bg-black/95 backdrop-blur-xl"
+      footerClassName="bg-[#F2F2F7]/95 dark:bg-black/95 backdrop-blur-xl border-t border-[#E5E5EA]/70 dark:border-[#38383A]/70"
+      footer={bottomModeSwitchFooter}
+      contentMaxWidthClass="max-w-md"
+      bodyClassName={`flex flex-col ${dismissible ? '' : 'pt-safe'}`}
     >
-      <div className="px-4 py-3 pb-6 space-y-4">
-        {/* Welcome Header */}
-        <div className="text-center pt-1 pb-1 flex flex-col items-center">
-          <EnmmoeLogo height={32} ariaLabel="enmmoe" />
-          <p className="text-[14px] text-[#636366] dark:text-[#98989D] mt-2">
+      <div
+        dir={isRtl ? 'rtl' : 'ltr'}
+        className="w-full my-auto px-5 sm:px-6 pt-4 pb-6 flex flex-col"
+        aria-labelledby={headingId}
+      >
+        {/* Centered Native iOS Hero Branding */}
+        <div className="mb-6 text-center">
+          <div className="w-16 h-16 rounded-[18px] mx-auto mb-4 bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] shadow-[0_6px_18px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_22px_rgba(0,0,0,0.45)] flex items-center justify-center">
+            <EnmmoeAppIcon className="w-9 h-9" ariaLabel="enmmoe" />
+          </div>
+          <h1
+            id={headingId}
+            className="text-[28px] leading-[1.18] font-bold tracking-tight text-black dark:text-white"
+          >
             {activeTelegramProfile
-              ? 'Verify your age and profile details to continue with Telegram.'
+              ? 'Complete your profile'
+              : showForgotPassword
+              ? t('reset_password_title', 'Reset Password')
               : authMode === 'signup'
-              ? 'Read stories, follow creators, and stay connected.'
-              : 'Welcome back. Sign in to continue reading.'}
+              ? signupStage === 'verify'
+                ? 'Verify your email'
+                : 'Create Account'
+              : 'Welcome back'}
+          </h1>
+          <p className="mt-1.5 text-[15px] leading-[1.4] text-[#636366] dark:text-[#98989D] max-w-[300px] mx-auto">
+            {activeTelegramProfile
+              ? 'Confirm your age and profile details to continue with Telegram.'
+              : showForgotPassword
+              ? 'Enter your email and we will send a 6-digit code to set a new password.'
+              : authMode === 'signup'
+              ? signupStage === 'verify'
+                ? `Enter the 6-digit code sent to ${normalizedSignupEmail}.`
+                : 'Read stories, follow creators, and stay connected.'
+              : 'Sign in to continue to enmmoe.'}
           </p>
         </div>
 
@@ -752,261 +826,558 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {sessionExpiredMessage && (
           <div
             role="status"
-            className="p-3 rounded-2xl bg-[#0A84FF]/10 border border-[#0A84FF]/25 text-black dark:text-white text-[13px] font-medium flex items-start gap-2"
+            className="mb-4 px-3.5 py-3 rounded-[14px] bg-[#0A84FF]/10 text-black dark:text-white text-[13.5px] font-medium flex items-start gap-2.5 text-start"
           >
-            <Info className="w-4 h-4 text-[#0A84FF] shrink-0" />
+            <AppIcon icon={Info} size="sm" className="text-[#0A84FF] mt-0.5 shrink-0" />
             <span>{sessionExpiredMessage}</span>
           </div>
         )}
 
-        {/* Segmented Mode Switcher (hidden while completing Telegram registration) */}
-        {!activeTelegramProfile && (
-          <div className="grid grid-cols-2 p-1 rounded-[12px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('signup');
-                setShowForgotPassword(false);
-                setErrorMsg(null);
-              }}
-              className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
-                authMode === 'signup'
-                  ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                  : 'text-[#636366] dark:text-[#98989D]'
-              }`}
+        {/* Inline Error Banner */}
+        <AnimatePresence initial={false}>
+          {errorMsg && (
+            <motion.div
+              key="auth-error"
+              role="alert"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: IOS_EASE }}
+              className="mb-4 px-3.5 py-3 rounded-[14px] bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-[#B40011] dark:text-[#FF6961] text-[13.5px] font-medium flex items-start gap-2.5 text-start"
             >
-              Create Account
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('login');
-                setShowForgotPassword(false);
-                setErrorMsg(null);
-              }}
-              className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
-                authMode === 'login'
-                  ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                  : 'text-[#636366] dark:text-[#98989D]'
-              }`}
+              <AppIcon icon={AlertCircle} size="sm" className="mt-0.5 shrink-0" />
+              <span>{errorMsg}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Animated View Area */}
+        <AnimatePresence mode="wait" initial={false}>
+          {/* ==================== TELEGRAM ONBOARDING ==================== */}
+          {activeViewKey === 'telegram' && activeTelegramProfile && (
+            <motion.form
+              key="telegram"
+              {...VIEW_MOTION}
+              onSubmit={handleCompleteTelegramSignup}
+              className="space-y-4"
             >
-              Sign In
-            </button>
-          </div>
-        )}
-
-        {!activeTelegramProfile && telegramInitData && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            fullWidth
-            loading={isSubmitting}
-            onClick={handleTelegramContinue}
-          >
-            Continue with Telegram
-          </Button>
-        )}
-
-        {errorMsg && (
-          <div
-            role="alert"
-            className="p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/20 dark:border-white/20 text-black dark:text-white text-[13px] font-medium flex items-start gap-2"
-          >
-            <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {activeTelegramProfile ? (
-          <form onSubmit={handleCompleteTelegramSignup} className="space-y-4">
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-              <Avatar
-                src={activeTelegramProfile.avatar || ''}
-                name={activeTelegramProfile.suggestedName}
-                size="md"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-semibold text-black dark:text-white truncate">
-                  {activeTelegramProfile.suggestedName}
-                </p>
-                <p className="text-[12px] text-[#0A84FF] font-medium">
-                  Telegram account verified
-                </p>
+              <div className="flex items-center gap-3 p-3 rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A]">
+                <Avatar
+                  src={activeTelegramProfile.avatar || ''}
+                  name={activeTelegramProfile.suggestedName}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1 text-start">
+                  <p className="text-[15px] font-semibold text-black dark:text-white truncate">
+                    {activeTelegramProfile.suggestedName}
+                  </p>
+                  <p className="text-[12.5px] text-[#0A84FF] font-medium">
+                    {'Telegram account verified'}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <TextField
-              label="Display name"
-              value={fullName}
-              autoComplete="name"
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder={t('example_name_placeholder', 'Full name')}
-            />
-
-            <TextField
-              label="Username"
-              value={username}
-              autoComplete="username"
-              onChange={(e) =>
-                setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
-              }
-              placeholder={t('username_placeholder', 'username')}
-            />
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5 text-[13px]">
-                <span className="font-medium text-[#636366] dark:text-[#98989D]">
-                  {t('date_of_birth_18', 'Date of birth (18+)')}
-                </span>
-                <span
-                  className={
-                    ageValid
-                      ? 'text-[#0A84FF] font-medium tabular-nums'
-                      : 'text-black dark:text-white font-semibold tabular-nums'
-                  }
-                >
-                  Age: {calculatedAge}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <select
-                  aria-label={t('birth_month', 'Birth month')}
-                  value={birthMonth}
-                  onChange={(e) => setBirthMonth(e.target.value)}
-                  className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
-                >
-                  {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(
-                    (m) => (
-                      <option key={m} value={m}>
-                        Month {m}
-                      </option>
-                    )
-                  )}
-                </select>
-                <select
-                  aria-label={t('birth_day', 'Birth day')}
-                  value={birthDay}
-                  onChange={(e) => setBirthDay(e.target.value)}
-                  className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
-                >
-                  {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(
-                    (d) => (
-                      <option key={d} value={d}>
-                        Day {d}
-                      </option>
-                    )
-                  )}
-                </select>
-                <select
-                  aria-label={t('birth_year', 'Birth year')}
-                  value={birthYear}
-                  onChange={(e) => setBirthYear(e.target.value)}
-                  className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
-                >
-                  {Array.from({ length: 70 }, (_, i) => String(2008 - i)).map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                disabled={isSubmitting}
-                onClick={() => {
-                  setActiveTelegramProfile(null);
-                  setErrorMsg(null);
-                  onClearTelegramOnboarding?.();
-                }}
-              >
-                Use Email
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                disabled={!ageValid}
-                loading={isSubmitting}
-                className="flex-1"
-              >
-                Continue with Telegram
-              </Button>
-            </div>
-          </form>
-        ) : authMode === 'signup' ? (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-semibold text-[#0A84FF]">
-                Step {step} of 3
-              </span>
-              <div className="flex items-center gap-1.5" aria-hidden="true">
-                {[1, 2, 3].map((s) => (
-                  <div
-                    key={s}
-                    className={`w-6 h-1.5 rounded-full transition-colors ${
-                      step >= s ? 'bg-[#0A84FF]' : 'bg-black/[0.08] dark:bg-white/[0.12]'
-                    }`}
+              <div className={GROUPED_CARD}>
+                <div className={GROUPED_ROW}>
+                  <label htmlFor="tg-full-name" className="sr-only">
+                    {t('example_name_placeholder', 'Full name')}
+                  </label>
+                  <AppIcon icon={UserIcon} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                  <input
+                    id="tg-full-name"
+                    type="text"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder={t('example_name_placeholder', 'Full name')}
+                    className={GROUPED_INPUT}
                   />
-                ))}
-              </div>
-            </div>
+                </div>
 
-            {step === 1 && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-2">
+                <div className={GROUPED_ROW}>
+                  <label htmlFor="tg-username" className="sr-only">
+                    {t('username_placeholder', 'username')}
+                  </label>
+                  <span className="text-[16px] text-[#636366] dark:text-[#98989D] select-none w-4 text-center shrink-0">
+                    @
+                  </span>
+                  <input
+                    id="tg-username"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    value={username}
+                    onChange={(e) =>
+                      setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
+                    }
+                    placeholder={t('username_placeholder', 'username')}
+                    className={GROUPED_INPUT}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5 px-1 text-[13px]">
+                  <span className="font-medium text-[#636366] dark:text-[#98989D]">
+                    {t('date_of_birth_18', 'Date of birth (18+)')}
+                  </span>
+                  <span
+                    className={`font-medium tabular-nums ${
+                      ageValid ? 'text-[#0A84FF]' : 'text-[#D70015] dark:text-[#FF453A]'
+                    }`}
+                  >
+                    {`Age ${calculatedAge}`}
+                  </span>
+                </div>
+                <div className="rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] grid grid-cols-3 divide-x rtl:divide-x-reverse divide-[#E5E5EA] dark:divide-[#38383A] overflow-hidden">
+                  <select
+                    aria-label={t('birth_month', 'Birth month')}
+                    value={birthMonth}
+                    onChange={(e) => setBirthMonth(e.target.value)}
+                    className={GROUPED_SELECT}
+                  >
+                    {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(
+                      (m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      )
+                    )}
+                  </select>
+                  <select
+                    aria-label={t('birth_day', 'Birth day')}
+                    value={birthDay}
+                    onChange={(e) => setBirthDay(e.target.value)}
+                    className={GROUPED_SELECT}
+                  >
+                    {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(
+                      (d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      )
+                    )}
+                  </select>
+                  <select
+                    aria-label={t('birth_year', 'Birth year')}
+                    value={birthYear}
+                    onChange={(e) => setBirthYear(e.target.value)}
+                    className={GROUPED_SELECT}
+                  >
+                    {Array.from({ length: 70 }, (_, i) => String(2008 - i)).map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-1 space-y-2.5">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={!ageValid}
+                  loading={isSubmitting}
+                  className={PRIMARY_AUTH_BTN}
+                >
+                  {'Continue with Telegram'}
+                </Button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setActiveTelegramProfile(null);
+                    setErrorMsg(null);
+                    onClearTelegramOnboarding?.();
+                  }}
+                  className="w-full min-h-[44px] text-[15px] font-medium text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-0"
+                >
+                  {'Use email instead'}
+                </button>
+              </div>
+            </motion.form>
+          )}
+
+          {/* ==================== FORGOT PASSWORD SUB-VIEW ==================== */}
+          {activeViewKey === 'reset' && (
+            <motion.form
+              key="reset"
+              {...VIEW_MOTION}
+              onSubmit={handleConfirmPasswordReset}
+              className="space-y-4"
+            >
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowForgotPassword(false);
+                    setResetStatus(null);
+                  }}
+                  className="min-h-[44px] -ms-1.5 px-1 inline-flex items-center gap-1 text-[15px] font-medium text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-0"
+                >
+                  <AppIcon icon={ChevronLeft} size="md" active rtlFlip />
+                  <span>{t('back', 'Back')}</span>
+                </button>
+              </div>
+
+              {resetStatus && (
+                <div
+                  role={resetStatus.kind === 'error' ? 'alert' : 'status'}
+                  className={`px-3.5 py-3 rounded-[14px] text-[13.5px] font-medium flex items-start gap-2.5 text-start ${
+                    resetStatus.kind === 'success'
+                      ? 'bg-[#0A84FF]/10 text-black dark:text-white'
+                      : 'bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-[#B40011] dark:text-[#FF6961]'
+                  }`}
+                >
+                  <AppIcon
+                    icon={resetStatus.kind === 'success' ? CheckCircle2 : AlertCircle}
+                    size="sm"
+                    className={
+                      resetStatus.kind === 'success' ? 'text-[#0A84FF] mt-0.5 shrink-0' : 'mt-0.5 shrink-0'
+                    }
+                  />
+                  <span>{resetStatus.text}</span>
+                </div>
+              )}
+
+              <div className={GROUPED_CARD}>
+                <div className={GROUPED_ROW}>
+                  <label htmlFor="auth-reset-email" className="sr-only">
+                    {t('email', 'Email')}
+                  </label>
+                  <AppIcon icon={Mail} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                  <input
+                    id="auth-reset-email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder={t('email_placeholder_example', 'name@example.com')}
+                    className={GROUPED_INPUT}
+                  />
+                </div>
+              </div>
+
+              {!resetCodeSent ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  loading={isSendingResetCode}
+                  disabled={isSendingResetCode || !EMAIL_REGEX.test(resetEmail.trim().toLowerCase())}
+                  onClick={handleSendResetCode}
+                  className={PRIMARY_AUTH_BTN}
+                >
+                  {t('send_reset_code', 'Send Reset Code')}
+                </Button>
+              ) : (
+                <div className="space-y-4">
+                  {resetPreviewCode && (
+                    <div className="px-3.5 py-2.5 rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] flex items-center justify-between text-[13px]">
+                      <span className="text-[#636366] dark:text-[#98989D]">
+                        {t('preview_code_label', 'Preview code')}:{' '}
+                        <strong className="text-black dark:text-white tabular-nums">
+                          {resetPreviewCode}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setResetCode(resetPreviewCode)}
+                        className="min-h-[44px] px-2 -my-2 text-[#0A84FF] font-semibold cursor-pointer bg-transparent border-0"
+                      >
+                        {t('fill_code', 'Fill')}
+                      </button>
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5 px-1">
+                      <label
+                        htmlFor="auth-reset-code"
+                        className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]"
+                      >
+                        {t('verification_code_label', 'Verification code')}
+                      </label>
+                      <button
+                        type="button"
+                        disabled={isSendingResetCode}
+                        onClick={handleSendResetCode}
+                        className="text-[13px] font-medium text-[#0A84FF] hover:opacity-75 disabled:opacity-45 cursor-pointer bg-transparent border-0"
+                      >
+                        {t('resend_code', 'Resend code')}
+                      </button>
+                    </div>
+                    <input
+                      id="auth-reset-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={resetCode}
+                      onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="000000"
+                      className="w-full min-h-[52px] rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] text-center text-[22px] font-bold tracking-[0.34em] text-black dark:text-white placeholder-[#636366]/60 dark:placeholder-[#98989D]/60 outline-none focus:ring-2 focus:ring-[#0A84FF]/35 tabular-nums"
+                    />
+                  </div>
+
+                  <div className={GROUPED_CARD}>
+                    <div className={`${GROUPED_ROW} pe-1`}>
+                      <label htmlFor="auth-reset-new-password" className="sr-only">
+                        {t('new_password', 'New Password')}
+                      </label>
+                      <AppIcon icon={Lock} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                      <input
+                        id="auth-reset-new-password"
+                        type={showResetPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={resetNewPassword}
+                        onChange={(e) => setResetNewPassword(e.target.value)}
+                        placeholder={t('at_least_8_chars', 'At least 8 characters')}
+                        className={GROUPED_INPUT}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowResetPassword((v) => !v)}
+                        aria-label={t('password_label', 'Password')}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer bg-transparent border-0"
+                      >
+                        <AppIcon icon={showResetPassword ? EyeOff : Eye} size="sm" />
+                      </button>
+                    </div>
+
+                    <div className={GROUPED_ROW}>
+                      <label htmlFor="auth-reset-confirm-password" className="sr-only">
+                        {t('confirm_new_password', 'Confirm New Password')}
+                      </label>
+                      <AppIcon icon={Lock} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                      <input
+                        id="auth-reset-confirm-password"
+                        type={showResetPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={resetConfirmPassword}
+                        onChange={(e) => setResetConfirmPassword(e.target.value)}
+                        placeholder={t('confirm_new_password', 'Confirm New Password')}
+                        className={GROUPED_INPUT}
+                      />
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    loading={isResettingPassword}
+                    disabled={
+                      isResettingPassword ||
+                      resetCode.trim().length !== 6 ||
+                      resetNewPassword.length < 8
+                    }
+                    className={PRIMARY_AUTH_BTN}
+                  >
+                    {t('reset_password_confirm', 'Reset Password')}
+                  </Button>
+                </div>
+              )}
+            </motion.form>
+          )}
+
+          {/* ==================== SIGN IN ==================== */}
+          {activeViewKey === 'login' && (
+            <motion.form key="login" {...VIEW_MOTION} onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <div className={GROUPED_CARD}>
+                  <div className={GROUPED_ROW}>
+                    <label htmlFor="auth-login-identifier" className="sr-only">
+                      {t('username_or_email', 'Username or email')}
+                    </label>
+                    <AppIcon icon={UserIcon} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                    <input
+                      id="auth-login-identifier"
+                      type="text"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      value={loginIdentifier}
+                      onChange={(e) => setLoginIdentifier(e.target.value)}
+                      placeholder={t('username_or_email', 'Username or email')}
+                      className={GROUPED_INPUT}
+                    />
+                  </div>
+
+                  <div className={`${GROUPED_ROW} pe-1`}>
+                    <label htmlFor="auth-login-password" className="sr-only">
+                      {t('password_label', 'Password')}
+                    </label>
+                    <AppIcon icon={Lock} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                    <input
+                      id="auth-login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder={t('password_label', 'Password')}
+                      className={GROUPED_INPUT}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={t('password_label', 'Password')}
+                      aria-pressed={showPassword}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer bg-transparent border-0"
+                    >
+                      <AppIcon icon={showPassword ? EyeOff : Eye} size="sm" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex justify-end mt-1 px-0.5">
                   <button
                     type="button"
                     onClick={() => {
-                      setSignupMethod('email');
-                      setIsCodeSent(false);
                       setErrorMsg(null);
+                      setResetStatus(null);
+                      if (EMAIL_REGEX.test(loginIdentifier.trim().toLowerCase())) {
+                        setResetEmail(loginIdentifier.trim().toLowerCase());
+                      }
+                      setShowForgotPassword(true);
                     }}
-                    className={`min-h-[44px] rounded-2xl border flex items-center justify-center gap-2 text-[14px] font-medium cursor-pointer transition-colors ${
-                      signupMethod === 'email'
-                        ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
-                        : 'border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
-                    }`}
+                    className="min-h-[44px] px-1 text-[14px] font-medium text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-0"
                   >
-                    <Mail className="w-4 h-4 shrink-0" />
-                    <span>{t('email', 'Email')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    title={t('sms_unavailable_notice', 'SMS verification is not connected yet.')}
-                    className="min-h-[44px] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D] flex items-center justify-center gap-2 text-[14px] font-medium opacity-55 cursor-not-allowed"
-                  >
-                    <Smartphone className="w-4 h-4 shrink-0" />
-                    <span>{t('phone_label', 'Phone')}</span>
+                    {'Forgot password?'}
                   </button>
                 </div>
-                <p className="text-[12px] text-[#636366] dark:text-[#98989D] text-start px-1">
-                  {t(
-                    'sms_unavailable_notice',
-                    'SMS phone verification is not connected yet. Please register with Email or Telegram.'
-                  )}
-                </p>
+              </div>
 
-                {signupMethod === 'email' ? (
-                  <div className="space-y-2">
-                    <TextField
-                      label="Email address"
+              <div className="space-y-3">
+                <Button
+                  id="auth-login-submit-btn"
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  loading={isSubmitting}
+                  disabled={isSubmitting || !loginIdentifier.trim() || !loginPassword}
+                  className={PRIMARY_AUTH_BTN}
+                >
+                  {t('sign_in', 'Sign In')}
+                </Button>
+
+                {telegramInitData && (
+                  <>
+                    <div className="flex items-center gap-3 py-1" aria-hidden="true">
+                      <div className="flex-1 h-px bg-[#E5E5EA] dark:bg-[#38383A]" />
+                      <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D]">
+                        {'or'}
+                      </span>
+                      <div className="flex-1 h-px bg-[#E5E5EA] dark:bg-[#38383A]" />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="lg"
+                      fullWidth
+                      disabled={isSubmitting}
+                      leftIcon={<AppIcon icon={Send} size="sm" />}
+                      onClick={handleTelegramContinue}
+                      className={SECONDARY_AUTH_BTN}
+                    >
+                      {'Continue with Telegram'}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </motion.form>
+          )}
+
+          {/* ==================== CREATE ACCOUNT — PHASE 1: DETAILS ==================== */}
+          {activeViewKey === 'signup-details' && (
+            <motion.form
+              key="signup-details"
+              {...VIEW_MOTION}
+              onSubmit={handleSignupDetailsSubmit}
+              className="space-y-4"
+            >
+              <div>
+                <div className={GROUPED_CARD}>
+                  <div className={GROUPED_ROW}>
+                    <label htmlFor="auth-signup-name" className="sr-only">
+                      {t('example_name_placeholder', 'Full name')}
+                    </label>
+                    <AppIcon icon={UserIcon} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                    <input
+                      id="auth-signup-name"
+                      type="text"
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setFullName(v);
+                        if (!username) {
+                          setUsername(
+                            v
+                              .toLowerCase()
+                              .replace(/[^a-z0-9_.\s]/g, '')
+                              .trim()
+                              .replace(/\s+/g, '_')
+                          );
+                        }
+                      }}
+                      placeholder={t('example_name_placeholder', 'Full name')}
+                      className={GROUPED_INPUT}
+                    />
+                  </div>
+
+                  <div className={GROUPED_ROW}>
+                    <label htmlFor="auth-signup-username" className="sr-only">
+                      {t('username_placeholder', 'username')}
+                    </label>
+                    <span className="text-[16px] text-[#636366] dark:text-[#98989D] select-none w-4 text-center shrink-0">
+                      @
+                    </span>
+                    <input
+                      id="auth-signup-username"
+                      type="text"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      value={username}
+                      onChange={(e) =>
+                        setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
+                      }
+                      placeholder={t('username_placeholder', 'username')}
+                      className={GROUPED_INPUT}
+                    />
+                  </div>
+
+                  <div className={GROUPED_ROW}>
+                    <label htmlFor="auth-signup-email" className="sr-only">
+                      {t('email_placeholder_example', 'name@example.com')}
+                    </label>
+                    <AppIcon icon={Mail} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                    <input
+                      id="auth-signup-email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
                       value={email}
                       onChange={(e) => {
                         const nextEmail = e.target.value;
                         setEmail(nextEmail);
-                        if (nextEmail.trim().toLowerCase() !== verifiedEmailAddress) {
+                        const norm = nextEmail.trim().toLowerCase();
+                        if (norm !== verifiedEmailAddress) {
                           setEmailVerificationToken(null);
                           setVerifiedEmailAddress(null);
                         }
-                        if (isCodeSent && nextEmail.trim().toLowerCase() !== lastSentEmail) {
+                        if (isCodeSent && norm !== lastSentEmail) {
                           setIsCodeSent(false);
                           setVerificationCode('');
                           setDevPreviewCode(null);
@@ -1014,151 +1385,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         }
                       }}
                       placeholder={t('email_placeholder_example', 'name@example.com')}
-                      type="email"
-                      autoComplete="email"
-                      inputMode="email"
+                      className={GROUPED_INPUT}
                     />
-                    <Button
-                      id="auth-send-code-btn"
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      loading={isSendingCode}
-                      disabled={
-                        isSendingCode ||
-                        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim().toLowerCase()) ||
-                        (resendTimer > 0 && email.trim().toLowerCase() === lastSentEmail)
-                      }
-                      onClick={handleSendCode}
-                    >
-                      {resendTimer > 0 && email.trim().toLowerCase() === lastSentEmail
-                        ? `Resend in ${resendTimer}s`
-                        : isCodeSent
-                        ? 'Resend code'
-                        : 'Send code'}
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex gap-2">
-                      <select
-                        aria-label={t('country_code', 'Country code')}
-                        value={selectedCountryCode}
-                        onChange={(e) => setSelectedCountryCode(e.target.value)}
-                        className="min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[15px] text-black dark:text-white outline-none"
-                      >
-                        {COUNTRY_CODES.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.name} {c.code}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="flex-1 flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2">
-                        <Phone className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
-                        <input
-                          type="tel"
-                          autoComplete="tel-national"
-                          value={phoneNumber}
-                          onChange={(e) => setPhoneNumber(e.target.value)}
-                          placeholder="555 123 4567"
-                          className="flex-1 bg-transparent text-[15px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
-                        />
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={resendTimer > 0}
-                      onClick={handleSendCode}
-                    >
-                      {resendTimer > 0
-                        ? `Resend in ${resendTimer}s`
-                        : isCodeSent
-                        ? 'Resend code'
-                        : 'Send code'}
-                    </Button>
-                  </div>
-                )}
-
-                {isCodeSent && (
-                  <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2">
-                    <div className="flex items-center justify-between text-[13px]">
-                      <label htmlFor="auth-verification-code" className="font-medium text-black dark:text-white">
-                        Verification code
-                      </label>
-                      <span className="text-[#0A84FF] font-medium inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" /> {codeSentViaRelay ? 'Sent' : 'Preview'}
+                    {isEmailAlreadyVerified && (
+                      <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0A84FF] shrink-0">
+                        <AppIcon icon={CheckCircle2} size={13} />
+                        <span>{t('verified', 'Verified')}</span>
                       </span>
-                    </div>
-                    {!codeSentViaRelay && devPreviewCode && (
-                      <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[12px]">
-                        <span className="text-[#636366] dark:text-[#98989D]">
-                          Preview code (no email sent): <strong className="text-black dark:text-white tabular-nums">{devPreviewCode}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setVerificationCode(devPreviewCode)}
-                          className="text-[#0A84FF] font-semibold cursor-pointer"
-                        >
-                          Fill
-                        </button>
-                      </div>
                     )}
-                    <input
-                      id="auth-verification-code"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      value={verificationCode}
-                      onChange={(e) =>
-                        setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                      }
-                      maxLength={6}
-                      placeholder="000000"
-                      className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#1C1C1E] text-center text-[18px] font-bold tracking-[0.28em] text-black dark:text-white outline-none tabular-nums"
-                    />
                   </div>
-                )}
 
-                <Button
-                  id="auth-step1-next-btn"
-                  type="button"
-                  variant="primary"
-                  size="md"
-                  fullWidth
-                  loading={isSendingCode || isVerifyingCode}
-                  disabled={
-                    isSendingCode ||
-                    isVerifyingCode ||
-                    (signupMethod === 'email' &&
-                      !(emailVerificationToken && verifiedEmailAddress === email.trim().toLowerCase()) &&
-                      isCodeSent &&
-                      verificationCode.trim().length !== 6)
-                  }
-                  rightIcon={<ArrowRight className="w-4 h-4" />}
-                  onClick={handleStep1Next}
-                >
-                  {emailVerificationToken && verifiedEmailAddress === email.trim().toLowerCase()
-                    ? 'Continue'
-                    : isCodeSent
-                    ? 'Verify & Continue'
-                    : 'Send Code & Continue'}
-                </Button>
-              </div>
-            )}
-
-            {step === 2 && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <label
-                    htmlFor="auth-signup-password"
-                    className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D]"
-                  >
-                    Create password
-                  </label>
-                  <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] pl-3.5 pr-1 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
-                    <Lock className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+                  <div className={`${GROUPED_ROW} pe-1`}>
+                    <label htmlFor="auth-signup-password" className="sr-only">
+                      {t('password_label', 'Password')}
+                    </label>
+                    <AppIcon icon={Lock} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
                     <input
                       id="auth-signup-password"
                       type={showPassword ? 'text' : 'password'}
@@ -1166,33 +1407,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={t('at_least_8_chars', 'At least 8 characters')}
-                      className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
+                      className={GROUPED_INPUT}
                     />
                     <button
                       type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={t('password_label', 'Password')}
+                      aria-pressed={showPassword}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer bg-transparent border-0"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      <AppIcon icon={showPassword ? EyeOff : Eye} size="sm" />
                     </button>
                   </div>
+                </div>
 
-                  {/* Live Password Requirement & Strength Feedback */}
-                  <div className="space-y-1.5 px-1">
-                    <div className="flex items-center justify-between text-[13px]">
-                      <span
-                        className={`inline-flex items-center gap-1.5 font-medium ${
-                          meetsMinLength ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
-                        }`}
-                      >
-                        <Check className={`w-3.5 h-3.5 ${meetsMinLength ? 'opacity-100' : 'opacity-35'}`} />
-                        <span>{t('at_least_8_chars', 'At least 8 characters')}</span>
+                <div className="mt-2 px-1 space-y-1.5">
+                  <div className="flex items-center justify-between text-[12.5px]">
+                    <span
+                      className={`inline-flex items-center gap-1 font-medium ${
+                        meetsMinLength ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
+                      }`}
+                    >
+                      <AppIcon
+                        icon={Check}
+                        size={13}
+                        weight="emphasis"
+                        className={meetsMinLength ? 'opacity-100' : 'opacity-40'}
+                      />
+                      <span>{t('at_least_8_chars', 'At least 8 characters')}</span>
+                    </span>
+                    {pwStrength.label && (
+                      <span className="text-[#636366] dark:text-[#98989D] font-medium">
+                        {pwStrength.label}
                       </span>
-                      {pwStrength.label && (
-                        <span className="text-[#636366] dark:text-[#98989D] font-medium">{pwStrength.label}</span>
-                      )}
-                    </div>
+                    )}
+                  </div>
+                  {password.length > 0 && (
                     <div className="grid grid-cols-3 gap-1" aria-hidden="true">
                       {[1, 2, 3].map((lvl) => (
                         <div
@@ -1205,340 +1455,236 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         />
                       ))}
                     </div>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1.5 text-[13px]">
-                    <span className="font-medium text-[#636366] dark:text-[#98989D]">{t('date_of_birth_18', 'Date of birth (18+)')}</span>
-                    <span
-                      className={
-                        ageValid
-                          ? 'text-[#0A84FF] font-medium tabular-nums'
-                          : 'text-black dark:text-white font-semibold tabular-nums'
-                      }
-                    >
-                      Age: {calculatedAge}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <select
-                      aria-label={t('birth_month', 'Birth month')}
-                      value={birthMonth}
-                      onChange={(e) => setBirthMonth(e.target.value)}
-                      className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
-                    >
-                      {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(
-                        (m) => (
-                          <option key={m} value={m}>
-                            Month {m}
-                          </option>
-                        )
-                      )}
-                    </select>
-                    <select
-                      aria-label={t('birth_day', 'Birth day')}
-                      value={birthDay}
-                      onChange={(e) => setBirthDay(e.target.value)}
-                      className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
-                    >
-                      {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(
-                        (d) => (
-                          <option key={d} value={d}>
-                            Day {d}
-                          </option>
-                        )
-                      )}
-                    </select>
-                    <select
-                      aria-label={t('birth_year', 'Birth year')}
-                      value={birthYear}
-                      onChange={(e) => setBirthYear(e.target.value)}
-                      className="min-h-[44px] rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3 text-[14px] text-black dark:text-white outline-none"
-                    >
-                      {Array.from({ length: 70 }, (_, i) => String(2008 - i)).map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex gap-2">
-                  <Button type="button" variant="secondary" size="md" onClick={() => setStep(1)}>
-                    Back
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="md"
-                    disabled={!ageValid}
-                    className="flex-1"
-                    onClick={handleStep2Next}
-                  >
-                    Continue
-                  </Button>
+                  )}
                 </div>
               </div>
-            )}
 
-            {step === 3 && (
-              <form onSubmit={handleFinalSignup} className="space-y-4">
-                <div>
-                  <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] mb-2">{t('choose_avatar', 'Choose avatar')}</p>
-                  <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1 px-0.5">
-                    {AVATAR_PRESETS.map((av, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        aria-label={`Select avatar ${idx + 1}`}
-                        onClick={() => setSelectedAvatar(av)}
-                        className={`rounded-full p-0.5 cursor-pointer transition-transform shrink-0 ${
-                          selectedAvatar === av ? 'ring-2 ring-[#0A84FF] scale-105' : 'opacity-70'
-                        }`}
-                      >
-                        <Avatar src={av} name={`Preset ${idx + 1}`} size="md" />
-                      </button>
+              <div>
+                <div className="flex items-center justify-between mb-1.5 px-1 text-[13px]">
+                  <span className="font-medium text-[#636366] dark:text-[#98989D]">
+                    {t('date_of_birth_18', 'Date of birth (18+)')}
+                  </span>
+                  <span
+                    className={`font-medium tabular-nums ${
+                      ageValid ? 'text-[#0A84FF]' : 'text-[#D70015] dark:text-[#FF453A]'
+                    }`}
+                  >
+                    {`Age ${calculatedAge}`}
+                  </span>
+                </div>
+                <div className="rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] grid grid-cols-3 divide-x rtl:divide-x-reverse divide-[#E5E5EA] dark:divide-[#38383A] overflow-hidden">
+                  <select
+                    aria-label={t('birth_month', 'Birth month')}
+                    value={birthMonth}
+                    onChange={(e) => setBirthMonth(e.target.value)}
+                    className={GROUPED_SELECT}
+                  >
+                    {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(
+                      (m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      )
+                    )}
+                  </select>
+                  <select
+                    aria-label={t('birth_day', 'Birth day')}
+                    value={birthDay}
+                    onChange={(e) => setBirthDay(e.target.value)}
+                    className={GROUPED_SELECT}
+                  >
+                    {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(
+                      (d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      )
+                    )}
+                  </select>
+                  <select
+                    aria-label={t('birth_year', 'Birth year')}
+                    value={birthYear}
+                    onChange={(e) => setBirthYear(e.target.value)}
+                    className={GROUPED_SELECT}
+                  >
+                    {Array.from({ length: 70 }, (_, i) => String(2008 - i)).map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
                     ))}
-                  </div>
+                  </select>
                 </div>
+              </div>
 
-                <TextField
-                  label="Display name"
-                  value={fullName}
-                  autoComplete="name"
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setFullName(v);
-                    if (!username) setUsername(v.toLowerCase().replace(/\s+/g, '_'));
-                  }}
-                  placeholder={t('example_name_placeholder', 'Full name')}
-                />
-
-                <TextField
-                  label="Username"
-                  value={username}
-                  autoComplete="username"
-                  onChange={(e) =>
-                    setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
+              <div className="pt-1 space-y-3">
+                <Button
+                  id="auth-signup-continue-btn"
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  loading={isSendingCode || isSubmitting}
+                  disabled={
+                    isSendingCode ||
+                    isSubmitting ||
+                    !fullName.trim() ||
+                    !isEmailValid ||
+                    !meetsMinLength ||
+                    !ageValid
                   }
-                  placeholder={t('username_placeholder', 'username')}
-                />
+                  className={PRIMARY_AUTH_BTN}
+                >
+                  {isEmailAlreadyVerified
+                    ? 'Create Account'
+                    : isCodeSent && lastSentEmail === normalizedSignupEmail && resendTimer > 0
+                    ? 'Enter Verification Code'
+                    : t('send_code', 'Send Code')}
+                </Button>
 
-                <div className="grid grid-cols-3 gap-2">
-                  {(['Girl', 'Boy', 'Non-binary'] as Gender[]).map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => setGender(g)}
-                      className={`min-h-[44px] py-2.5 rounded-xl text-[14px] font-medium cursor-pointer transition-colors ${
-                        gender === g
-                          ? 'bg-[#0A84FF] text-white font-semibold'
-                          : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
-                      }`}
-                    >
-                      {g}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex gap-2">
+                {telegramInitData && (
                   <Button
                     type="button"
                     variant="secondary"
-                    size="md"
-                    disabled={isSubmitting}
-                    onClick={() => setStep(2)}
+                    size="lg"
+                    fullWidth
+                    disabled={isSubmitting || isSendingCode}
+                    leftIcon={<AppIcon icon={Send} size="sm" />}
+                    onClick={handleTelegramContinue}
+                    className={SECONDARY_AUTH_BTN}
                   >
-                    Back
+                    {'Continue with Telegram'}
                   </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="md"
-                    loading={isSubmitting}
-                    className="flex-1"
-                  >
-                    Finish Setup
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-        ) : (
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label
-                htmlFor="auth-login-identifier"
-                className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] mb-1.5"
-              >
-                Email or username
-              </label>
-              <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
-                <UserIcon className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
-                <input
-                  id="auth-login-identifier"
-                  type="text"
-                  autoComplete="username"
-                  value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
-                  placeholder={t('username_or_email', 'Username or email')}
-                  className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
-                />
-              </div>
-            </div>
+                )}
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label
-                  htmlFor="auth-login-password"
-                  className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]"
-                >
-                  Password
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowForgotPassword((prev) => !prev)}
-                  className="text-[13px] font-medium text-[#0A84FF] cursor-pointer hover:underline"
-                >
-                  Forgot password?
-                </button>
-              </div>
-              <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] pl-3.5 pr-1 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
-                <Lock className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
-                <input
-                  id="auth-login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder={t('password_label', 'Password')}
-                  className="flex-1 bg-transparent text-[16px] text-black dark:text-white placeholder-[#8E8E93] outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {showForgotPassword && (
-              <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-3 text-start">
-                <p className="text-[13px] font-semibold text-black dark:text-white">
-                  {t('reset_password_title', 'Reset Password')}
+                <p className="text-[12px] leading-snug text-[#636366] dark:text-[#98989D] text-center px-1">
+                  {t('sms_unavailable_notice', 'SMS verification is not connected yet.')}
                 </p>
-                {resetStatus && (
-                  <p
-                    className={`text-[12px] font-medium ${
-                      resetStatus.kind === 'success'
-                        ? 'text-[#0A84FF]'
-                        : 'text-[#FF3B30] dark:text-[#FF453A]'
-                    }`}
-                  >
-                    {resetStatus.text}
-                  </p>
-                )}
-                <TextField
-                  label={t('email', 'Email')}
-                  type="email"
-                  autoComplete="email"
-                  value={resetEmail}
-                  onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder={t('email_placeholder_example', 'name@example.com')}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  loading={isSendingResetCode}
-                  disabled={isSendingResetCode || !resetEmail.trim()}
-                  onClick={handleSendResetCode}
-                >
-                  {resetCodeSent
-                    ? t('resend_code', 'Resend code')
-                    : t('send_reset_code', 'Send Reset Code')}
-                </Button>
-
-                {resetCodeSent && (
-                  <div className="space-y-2.5 pt-1">
-                    {resetPreviewCode && (
-                      <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[12px]">
-                        <span className="text-[#636366] dark:text-[#98989D]">
-                          {t('preview_code_label', 'Preview code')}:{' '}
-                          <strong className="text-black dark:text-white tabular-nums">
-                            {resetPreviewCode}
-                          </strong>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setResetCode(resetPreviewCode)}
-                          className="text-[#0A84FF] font-semibold cursor-pointer min-h-[32px] px-2"
-                        >
-                          {t('fill_code', 'Fill')}
-                        </button>
-                      </div>
-                    )}
-                    <TextField
-                      label={t('verification_code_label', 'Verification code')}
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      value={resetCode}
-                      onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="000000"
-                    />
-                    <TextField
-                      label={t('new_password', 'New Password')}
-                      type="password"
-                      autoComplete="new-password"
-                      value={resetNewPassword}
-                      onChange={(e) => setResetNewPassword(e.target.value)}
-                      placeholder={t('at_least_8_chars', 'At least 8 characters')}
-                    />
-                    <TextField
-                      label={t('confirm_new_password', 'Confirm New Password')}
-                      type="password"
-                      autoComplete="new-password"
-                      value={resetConfirmPassword}
-                      onChange={(e) => setResetConfirmPassword(e.target.value)}
-                      placeholder={t('confirm_new_password', 'Confirm New Password')}
-                    />
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="md"
-                      fullWidth
-                      loading={isResettingPassword}
-                      disabled={
-                        isResettingPassword ||
-                        resetCode.trim().length !== 6 ||
-                        resetNewPassword.length < 8
-                      }
-                      onClick={handleConfirmPasswordReset}
-                    >
-                      {t('reset_password_confirm', 'Reset Password')}
-                    </Button>
-                  </div>
-                )}
               </div>
-            )}
+            </motion.form>
+          )}
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              fullWidth
-              loading={isSubmitting}
+          {/* ==================== CREATE ACCOUNT — PHASE 2: VERIFY EMAIL ==================== */}
+          {activeViewKey === 'signup-verify' && (
+            <motion.form
+              key="signup-verify"
+              {...VIEW_MOTION}
+              onSubmit={handleVerifyAndRegister}
+              className="space-y-4"
             >
-              Sign In
-            </Button>
-          </form>
-        )}
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setSignupStage('details');
+                  }}
+                  className="min-h-[44px] -ms-1.5 px-1 inline-flex items-center gap-1 text-[15px] font-medium text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-0"
+                >
+                  <AppIcon icon={ChevronLeft} size="md" active rtlFlip />
+                  <span>{t('back', 'Back')}</span>
+                </button>
+
+                <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#0A84FF]">
+                  <AppIcon icon={CheckCircle2} size={14} />
+                  <span>{codeSentViaRelay ? 'Code sent' : 'Preview code'}</span>
+                </span>
+              </div>
+
+              {!codeSentViaRelay && devPreviewCode && (
+                <div className="px-3.5 py-2.5 rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] flex items-center justify-between text-[13px]">
+                  <span className="text-[#636366] dark:text-[#98989D]">
+                    {t('preview_code_label', 'Preview code')}:{' '}
+                    <strong className="text-black dark:text-white tabular-nums">
+                      {devPreviewCode}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setVerificationCode(devPreviewCode)}
+                    className="min-h-[44px] px-2 -my-2 text-[#0A84FF] font-semibold cursor-pointer bg-transparent border-0"
+                  >
+                    {t('fill_code', 'Fill')}
+                  </button>
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5 px-1">
+                  <label
+                    htmlFor="auth-verification-code"
+                    className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]"
+                  >
+                    {t('verification_code_label', 'Verification code')}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={isSendingCode || resendTimer > 0}
+                    onClick={handleResendSignupCode}
+                    className="text-[13px] font-medium text-[#0A84FF] hover:opacity-75 disabled:text-[#636366] dark:disabled:text-[#98989D] disabled:cursor-not-allowed cursor-pointer bg-transparent border-0 tabular-nums"
+                  >
+                    {resendTimer > 0
+                      ? `Resend in ${resendTimer}s`
+                      : t('resend_code', 'Resend code')}
+                  </button>
+                </div>
+                <input
+                  id="auth-verification-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  value={verificationCode}
+                  onChange={(e) =>
+                    setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                  placeholder="000000"
+                  className="w-full min-h-[54px] rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] text-center text-[24px] font-bold tracking-[0.36em] text-black dark:text-white placeholder-[#636366]/55 dark:placeholder-[#98989D]/55 outline-none focus:ring-2 focus:ring-[#0A84FF]/35 tabular-nums"
+                />
+              </div>
+
+              <div>
+                <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] mb-2 px-1 text-start">
+                  {t('choose_avatar', 'Choose avatar')}
+                </p>
+                <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1 px-0.5">
+                  {AVATAR_PRESETS.map((av, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={t('choose_avatar', 'Choose avatar')}
+                      aria-pressed={selectedAvatar === av}
+                      onClick={() => setSelectedAvatar(av)}
+                      className={`rounded-full p-0.5 cursor-pointer transition-transform shrink-0 bg-transparent border-0 ${
+                        selectedAvatar === av ? 'ring-2 ring-[#0A84FF] scale-105' : 'opacity-70'
+                      }`}
+                    >
+                      <Avatar src={av} name={`Avatar ${idx + 1}`} size="md" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <Button
+                id="auth-verify-submit-btn"
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={isVerifyingCode || isSubmitting}
+                disabled={
+                  isVerifyingCode ||
+                  isSubmitting ||
+                  (!isEmailAlreadyVerified && verificationCode.trim().length !== 6)
+                }
+                className={PRIMARY_AUTH_BTN}
+              >
+                {isEmailAlreadyVerified ? 'Create Account' : 'Verify & Create Account'}
+              </Button>
+            </motion.form>
+          )}
+        </AnimatePresence>
       </div>
-    </BottomSheet>
+    </FullScreenScreen>
   );
 };

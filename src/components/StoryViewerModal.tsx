@@ -440,7 +440,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   return (
     <div
       id="story-viewer-modal"
-      className="fixed inset-0 z-50 bg-black flex items-center justify-center select-none"
+      className="fixed inset-0 z-50 h-app-screen bg-black flex items-center justify-center select-none overflow-hidden"
     >
       <div
         onTouchStart={(e) => {
@@ -469,7 +469,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         style={{
           transform: dragY > 0 ? `translateY(${dragY}px) scale(${Math.max(0.9, 1 - dragY / 1200)})` : undefined,
         }}
-        className="relative w-full h-full max-w-md bg-[#0B0B0F] sm:max-h-[92dvh] sm:rounded-[28px] overflow-hidden flex flex-col justify-between transition-transform duration-150"
+        className="relative w-full h-full max-w-md bg-[#0B0B0F] overflow-hidden flex flex-col justify-between transition-transform duration-150"
       >
         {/* Background Media Layer */}
         <div
@@ -860,7 +860,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   isVerified: currentStory.authorVerified,
                 });
               }}
-              className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer ios-press"
+              className="flex items-center gap-2 flex-1 min-w-0 text-start cursor-pointer ios-press"
             >
               <Avatar
                 src={currentGroup.authorAvatar}
@@ -1142,7 +1142,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                         avatar: ans.avatar,
                       });
                     }}
-                    className="w-full p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-1 text-left cursor-pointer ios-press"
+                    className="w-full p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-1 text-start cursor-pointer ios-press"
                   >
                     <p className="text-[13px] font-semibold hover:underline">{ans.name}</p>
                     <p className="text-[14px] text-black/85 dark:text-white/85">{ans.answer}</p>
@@ -1174,7 +1174,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                         avatar: v.avatar,
                       });
                     }}
-                    className="w-full py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer ios-press"
+                    className="w-full py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer ios-press"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <Avatar src={v.avatar} name={v.name} size="sm" />
@@ -1212,7 +1212,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 onClick={handleOpenEdit}
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] cursor-pointer disabled:opacity-45"
               >
-                <div className="text-left">
+                <div className="text-start">
                   <span className="font-medium block">{t('edit_story_details', 'Edit Story Details')}</span>
                   <span className="text-[12px] text-[#636366] dark:text-[#98989D]">
                     {canEditMetadata
@@ -1355,7 +1355,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 showToast(t('report_submitted', 'Report submitted'), { type: 'success' });
                 onClose();
               }}
-              className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-left text-[15px] font-medium cursor-pointer"
+              className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-start text-[15px] font-medium cursor-pointer"
             >
               {r.label}
             </button>

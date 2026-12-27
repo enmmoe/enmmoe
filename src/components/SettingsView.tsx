@@ -59,10 +59,10 @@ import { EmojiText } from './AppleEmoji';
 import { INITIAL_CREATORS } from '../data/socialMockData';
 import {
   Avatar,
-  BottomSheet,
   Button,
   Dialog,
   EmptyState,
+  FullScreenScreen,
   IosSettingIcon,
   TextField,
   Toggle,
@@ -145,6 +145,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     | 'help'
     | 'about'
   >(null);
+  useBackLayer(Boolean(activeSubModal), () => setActiveSubModal(null), 'settings-submodal');
 
   // Help / Feedback State
   const [feedbackMessage, setFeedbackMessage] = useState('');
@@ -891,14 +892,15 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         </>
       )}
 
-      {/* Email Verification & Messaging Sheet (opened from Account Information) */}
-      <BottomSheet
+      {/* Email Verification & Messaging Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'email'}
         onClose={() => {
           setActiveSubModal(null);
           setEmailError(null);
           setEmailStatus(null);
         }}
+        leftAction="back"
         title={t('email_and_verification', 'Email & Verification')}
       >
         <div className="p-4 space-y-4">
@@ -976,12 +978,13 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             </div>
           )}
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
-      {/* Appearance & Accessibility Sheet */}
-      <BottomSheet
+      {/* Appearance & Accessibility Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'appearance'}
         onClose={() => setActiveSubModal(null)}
+        leftAction="back"
         title={t('appearance_title', 'Appearance')}
       >
         <div className="p-4 space-y-5">
@@ -1078,12 +1081,13 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             </div>
           </div>
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
-      {/* Media & Playback Sheet */}
-      <BottomSheet
+      {/* Media & Playback Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'media'}
         onClose={() => setActiveSubModal(null)}
+        leftAction="back"
         title={t('media_and_playback', 'Media & Playback')}
       >
         <div className="p-4 space-y-5">
@@ -1190,12 +1194,13 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             </div>
           </div>
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
-      {/* Password & Security Sheet */}
-      <BottomSheet
+      {/* Password & Security Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'security'}
         onClose={() => setActiveSubModal(null)}
+        leftAction="back"
         title={t('password_and_security', 'Password & Security')}
       >
         <form onSubmit={handleChangePassword} className="p-4 space-y-4">
@@ -1262,12 +1267,13 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             {t('manage_active_sessions', 'Manage Active Sessions')}
           </Button>
         </form>
-      </BottomSheet>
+      </FullScreenScreen>
 
-      {/* Active Sessions Sheet */}
-      <BottomSheet
+      {/* Active Sessions Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'sessions'}
         onClose={() => setActiveSubModal(null)}
+        leftAction="back"
         title={t('active_sessions', 'Active Sessions')}
       >
         <div className="p-4 space-y-4">
@@ -1336,13 +1342,14 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             </div>
           )}
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
-      {/* Mute Sheet (Messages & Push Alerts only — no calls) */}
-      <BottomSheet
+      {/* Mute & Notification Categories Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'mute'}
         onClose={() => setActiveSubModal(null)}
-        title={t('notifications_mute', 'Mute')}
+        leftAction="back"
+        title={t('notifications_mute', 'Notifications & Mute')}
       >
         <div className="p-4 space-y-4">
           <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -1519,12 +1526,13 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             </div>
           )}
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
-      {/* Favourites Sheet */}
-      <BottomSheet
+      {/* Saved Items Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'favourite'}
         onClose={() => setActiveSubModal(null)}
+        leftAction="back"
         title={t('saved_items', 'Saved Items')}
       >
         <div className="p-4">
@@ -1566,15 +1574,16 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             </div>
           )}
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
-      {/* Help & Feedback Sheet */}
-      <BottomSheet
+      {/* Help & Feedback Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'help'}
         onClose={() => {
           setActiveSubModal(null);
           setFeedbackStatus(null);
         }}
+        leftAction="back"
         title={t('help_feedback', 'Help')}
       >
         <div className="p-4 space-y-4">
@@ -1647,12 +1656,13 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             {t('submit_feedback', 'Submit Feedback')}
           </Button>
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
-      {/* About enmmoe Sheet */}
-      <BottomSheet
+      {/* About enmmoe Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'about'}
         onClose={() => setActiveSubModal(null)}
+        leftAction="back"
         title={t('about_enmmoe', 'About enmmoe')}
       >
         <div className="p-4 space-y-4 text-center">
@@ -1673,7 +1683,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             </div>
           </div>
         </div>
-      </BottomSheet>
+      </FullScreenScreen>
 
       {/* Profile Privacy Modal (reused existing component) */}
       <ProfilePrivacyModal
@@ -1704,10 +1714,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           }
         }}
       />
-      {/* Permanent Delete Account Sheet (distinct from Clear Local Data) */}
-      <BottomSheet
+      {/* Permanent Delete Account Full-Screen */}
+      <FullScreenScreen
         isOpen={activeSubModal === 'permanent_delete'}
         onClose={() => setActiveSubModal(null)}
+        leftAction="back"
         title={t('delete_account_permanently', 'Delete Account Permanently')}
       >
         <form onSubmit={handleConfirmPermanentDelete} className="p-4 space-y-4">
@@ -1754,7 +1765,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             {t('delete_account_permanently', 'Delete Account Permanently')}
           </Button>
         </form>
-      </BottomSheet>
+      </FullScreenScreen>
     </div>
   );
 });

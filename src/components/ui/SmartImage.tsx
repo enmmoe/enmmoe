@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ImageOff, RefreshCw } from 'lucide-react';
 import { useLanguage } from '../../utils/i18n';
+import { AppIcon } from './Icon';
 import {
   appendRetryCacheBuster,
   getActiveImageQualityTier,
@@ -123,7 +124,7 @@ export const SmartImage: React.FC<SmartImageProps> = React.memo(({
             preserveNaturalAspect ? 'min-h-[240px] w-full py-10' : 'absolute inset-0'
           } flex flex-col items-center justify-center gap-2 p-3 text-center bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#636366] dark:text-[#98989D]`}
         >
-          <ImageOff className="w-6 h-6 text-[#636366] dark:text-[#98989D]" />
+          <AppIcon icon={ImageOff} size="xl" className="text-[#636366] dark:text-[#98989D]" />
           {fallbackText && (
             <span className="text-[12px] font-medium line-clamp-2 max-w-[160px]">{fallbackText}</span>
           )}
@@ -136,7 +137,7 @@ export const SmartImage: React.FC<SmartImageProps> = React.memo(({
               }}
               className="mt-1 min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] text-[13px] font-medium text-[#0A84FF] active:scale-95 transition-transform cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <AppIcon icon={RefreshCw} size="xs" />
               <span>{t('retry', 'Retry')}</span>
             </button>
           )}

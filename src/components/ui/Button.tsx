@@ -1,5 +1,6 @@
 import React from 'react';
 import { Loader2, Check } from 'lucide-react';
+import { AppIcon } from './Icon';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
@@ -56,9 +57,9 @@ export const Button: React.FC<ButtonProps> = ({
       {...props}
     >
       {loading ? (
-        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+        <AppIcon icon={Loader2} size="sm" weight="medium" className="animate-spin" />
       ) : success ? (
-        <Check className="w-4 h-4 shrink-0" />
+        <AppIcon icon={Check} size="sm" weight="emphasis" />
       ) : (
         leftIcon
       )}

@@ -3,7 +3,7 @@ import { NavDestination } from '../types';
 import { useLanguage } from '../utils/i18n';
 import { triggerHaptic } from '../utils/telegram';
 import { User } from 'lucide-react';
-import { ENMMOE_ICON_WEIGHT } from './ui/Icon';
+import { AppIcon, ENMMOE_ICON_WEIGHT } from './ui/Icon';
 
 interface BottomNavProps {
   activeTab: NavDestination;
@@ -138,10 +138,12 @@ const SearchNavIcon: React.FC<{ active: boolean }> = ({ active }) => (
 );
 
 const ProfileFallbackIcon: React.FC<{ active: boolean }> = ({ active }) => (
-  <User
-    className={`w-[24px] h-[24px] transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-80'}`}
-    strokeWidth={active ? ENMMOE_ICON_WEIGHT.active : ENMMOE_ICON_WEIGHT.regular}
-    fill={active ? 'currentColor' : 'none'}
+  <AppIcon
+    icon={User}
+    size="xl"
+    active={active}
+    filledWhenActive
+    className={`transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-80'}`}
   />
 );
 
