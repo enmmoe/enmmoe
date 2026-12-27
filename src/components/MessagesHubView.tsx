@@ -83,6 +83,7 @@ import {
   Button,
   Dialog,
   AppIcon,
+  EdgeSwipeBack,
   EmptyState,
   ENMMOE_ICON_WEIGHT,
   FullScreenScreen,
@@ -519,6 +520,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
   );
 
   // Details, in-chat search, pinned messages & sub-modals
+  const [isInboxScrolled, setIsInboxScrolled] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isInChatSearchOpen, setIsInChatSearchOpen] = useState(false);
   const [inChatSearchQuery, setInChatSearchQuery] = useState('');
@@ -1363,13 +1365,25 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
     >
       {/* ==================== VIEW 1A: MESSAGE REQUESTS SCREEN (INSTAGRAM-STYLE) ==================== */}
       {!activeConversation && inboxTab === 'requests' && (
+        <EdgeSwipeBack
+          onBack={() => {
+            if (isSpamOpen) {
+              setIsSpamOpen(false);
+              setIsEditRequestsMode(false);
+              setSelectedRequestIds([]);
+            } else {
+              handleSwitchInboxTab('primary');
+            }
+          }}
+          className="flex-1 min-h-0 flex flex-col"
+        >
         <div
           id="message-requests-screen"
           data-testid="message-requests-screen"
           className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-black text-black dark:text-white"
         >
           {/* Header: Top-left Back control, Centered bold title, Top-right blue Edit */}
-          <header className="px-4 pt-safe h-[52px] shrink-0 relative flex items-center justify-between bg-white dark:bg-black">
+          <header className="px-4 pt-safe h-[52px] shrink-0 relative flex items-center justify-between bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.08] dark:border-white/[0.1]">
             <BackButton
               id="message-requests-back-btn"
               dataTestId="message-requests-back-btn"
@@ -1692,7 +1706,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         {spamConversations.length}
                       </span>
                     )}
-                    <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366] shrink-0" />
+                    <AppIcon icon={ChevronRight} size="md" rtlFlip className="text-[#C7C7CC] dark:text-[#636366]" />
                   </div>
                 </button>
               </div>
@@ -1712,7 +1726,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     setSelectedRequestIds([]);
                     setIsEditRequestsMode(false);
                   }}
-                  className="h-[46px] rounded-[12px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-black dark:text-white text-[15px] font-semibold flex items-center justify-center cursor-pointer active:opacity-75 transition-opacity"
+                  className="h-[46px] rounded-[14px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-black dark:text-white text-[15px] font-semibold flex items-center justify-center cursor-pointer active:scale-[0.98] transition-[transform,opacity]"
                 >
                   {isSpamOpen
                     ? `${t('restore', 'Restore')} (${selectedRequestIds.length})`
@@ -1727,7 +1741,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       ids: selectedRequestIds,
                     })
                   }
-                  className="h-[46px] rounded-[12px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-[#FF3B30] text-[15px] font-semibold flex items-center justify-center cursor-pointer active:opacity-75 transition-opacity"
+                  className="h-[46px] rounded-[14px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-[#FF3B30] text-[15px] font-semibold flex items-center justify-center cursor-pointer active:scale-[0.98] transition-[transform,opacity]"
                 >
                   {`${t('delete', 'Delete')} (${selectedRequestIds.length})`}
                 </button>
@@ -1745,13 +1759,14 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     scope: isSpamOpen ? 'spam' : 'requests',
                   })
                 }
-                className="w-full h-[46px] rounded-[12px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-[#FF3B30] text-[15px] font-semibold flex items-center justify-center cursor-pointer hover:opacity-90 active:opacity-75 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                className="w-full h-[46px] rounded-[14px] bg-[#EFEFF4] dark:bg-[#1C1C1E] text-[#FF3B30] text-[15px] font-semibold flex items-center justify-center cursor-pointer hover:opacity-90 active:scale-[0.98] transition-[transform,opacity] disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {t('delete_all', 'Delete All')}
               </button>
             )}
           </div>
         </div>
+        </EdgeSwipeBack>
       )}
 
       {/* ==================== VIEW 1B: MAIN INBOX CONVERSATION LIST ==================== */}
@@ -1760,7 +1775,11 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
           {/* Header: Official Left Logo + Right Compose Action */}
           <header
             id="messages-top-bar"
-            className="sticky top-0 z-30 bg-white/95 dark:bg-black/95 backdrop-blur-md pt-safe shrink-0"
+            className={`sticky top-0 z-30 pt-safe shrink-0 transition-colors duration-200 ${
+              isInboxScrolled
+                ? 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
+                : 'bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b-[0.5px] border-transparent'
+            }`}
           >
             <div className="h-[48px] px-4 flex items-center justify-between gap-3">
               <h1
@@ -1774,7 +1793,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 />
               </h1>
 
-              <div className="flex items-center justify-end gap-1 shrink-0 -mr-2.5">
+              <div className="flex items-center justify-end gap-1 shrink-0 -me-2.5">
                 <button
                   id="messages-compose-btn"
                   type="button"
@@ -1818,9 +1837,9 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
             />
           )}
 
-          {/* Clean Borderless Controls: Filters | Primary | Requests | General */}
-          <div className="px-4 pt-1 pb-1 shrink-0 relative">
-            <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
+          {/* Clean iOS Pill Controls: Filters | Primary | Requests | General */}
+          <div className="px-4 pt-1 pb-2 shrink-0 relative border-b-[0.5px] border-black/[0.06] dark:border-white/[0.08]">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {/* 1. Filters */}
               <button
                 id="messages-filters-btn"
@@ -1829,13 +1848,13 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 aria-haspopup="menu"
                 aria-expanded={isFilterMenuOpen}
                 onClick={() => setIsFilterMenuOpen((prev) => !prev)}
-                className={`relative py-2.5 text-[15px] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                className={`min-h-[34px] px-3 rounded-full text-[13.5px] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ios-press ${
                   isFilterMenuOpen || inboxFilter !== 'all'
-                    ? 'font-semibold text-black dark:text-white'
-                    : 'font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
+                    ? 'bg-[#0A84FF]/14 text-[#0A84FF] font-semibold'
+                    : 'bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] font-medium text-black dark:text-white'
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <AppIcon icon={SlidersHorizontal} size={14} />
                 <span>{t('filters', 'Filters')}</span>
                 {inboxFilter !== 'all' && (
                   <span
@@ -1848,62 +1867,56 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               <div
                 role="tablist"
                 aria-label={t('inbox_sections', 'Inbox sections')}
-                className="flex items-center gap-6 shrink-0"
+                className="flex items-center gap-2 shrink-0"
               >
                 {/* 2. Primary */}
                 <button
                   id="messages-primary-tab-btn"
-                type="button"
-                role="tab"
-                aria-selected={inboxTab === 'primary'}
-                onClick={() => handleSwitchInboxTab('primary')}
-                className={`relative py-2.5 text-[15px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  inboxTab === 'primary'
-                    ? 'font-semibold text-black dark:text-white'
-                    : 'font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
-                }`}
-              >
-                <span>{t('primary', 'Primary')}</span>
-                {inboxTab === 'primary' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-black dark:bg-white" />
-                )}
-              </button>
+                  type="button"
+                  role="tab"
+                  aria-selected={inboxTab === 'primary'}
+                  onClick={() => handleSwitchInboxTab('primary')}
+                  className={`min-h-[34px] px-3.5 rounded-full text-[13.5px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ios-press ${
+                    inboxTab === 'primary'
+                      ? 'bg-[#0A84FF] text-white font-semibold'
+                      : 'bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
+                  }`}
+                >
+                  <span>{t('primary', 'Primary')}</span>
+                </button>
 
-              {/* 3. Requests */}
-              <button
-                id="messages-requests-header-btn"
-                type="button"
-                role="tab"
-                aria-selected={false}
-                onClick={() => handleSwitchInboxTab('requests')}
-                className="relative py-2.5 text-[15px] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white"
-              >
-                <span>{t('requests', 'Requests')}</span>
-                {totalRequestCount > 0 && (
-                  <span className="min-w-[17px] h-[17px] px-1 rounded-full bg-[#0A84FF] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums leading-none">
-                    {totalRequestCount}
-                  </span>
-                )}
-              </button>
+                {/* 3. Requests */}
+                <button
+                  id="messages-requests-header-btn"
+                  type="button"
+                  role="tab"
+                  aria-selected={false}
+                  onClick={() => handleSwitchInboxTab('requests')}
+                  className="min-h-[34px] px-3.5 rounded-full text-[13.5px] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white ios-press"
+                >
+                  <span>{t('requests', 'Requests')}</span>
+                  {totalRequestCount > 0 && (
+                    <span className="min-w-[17px] h-[17px] px-1 rounded-full bg-[#0A84FF] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums leading-none">
+                      {totalRequestCount}
+                    </span>
+                  )}
+                </button>
 
-              {/* 4. General */}
-              <button
-                id="messages-general-tab-btn"
-                type="button"
-                role="tab"
-                aria-selected={inboxTab === 'general'}
-                onClick={() => handleSwitchInboxTab('general')}
-                className={`relative py-2.5 text-[15px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  inboxTab === 'general'
-                    ? 'font-semibold text-black dark:text-white'
-                    : 'font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
-                }`}
-              >
-                <span>{t('general', 'General')}</span>
-                {inboxTab === 'general' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-black dark:bg-white" />
-                )}
-              </button>
+                {/* 4. General */}
+                <button
+                  id="messages-general-tab-btn"
+                  type="button"
+                  role="tab"
+                  aria-selected={inboxTab === 'general'}
+                  onClick={() => handleSwitchInboxTab('general')}
+                  className={`min-h-[34px] px-3.5 rounded-full text-[13.5px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ios-press ${
+                    inboxTab === 'general'
+                      ? 'bg-[#0A84FF] text-white font-semibold'
+                      : 'bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
+                  }`}
+                >
+                  <span>{t('general', 'General')}</span>
+                </button>
               </div>
             </div>
 
@@ -1924,33 +1937,33 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.96, y: -4 }}
                     transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute left-4 top-full mt-1 z-40 w-[220px] rounded-[20px] bg-white dark:bg-[#262628] shadow-[0_12px_36px_rgba(0,0,0,0.16)] py-1.5 text-black dark:text-white origin-top-left"
+                    className="absolute start-4 top-full mt-1 z-40 w-[220px] rounded-[20px] bg-white/95 dark:bg-[#262628]/95 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.16)] py-1.5 text-black dark:text-white origin-top-start"
                   >
                     {[
                       {
                         id: 'all' as const,
                         label: t('filter_all_messages', 'All messages'),
-                        icon: <Inbox className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />,
+                        icon: <AppIcon icon={Inbox} size="sm" className="text-[#636366] dark:text-[#98989D]" />,
                       },
                       {
                         id: 'unread' as const,
                         label: t('filter_unread', 'Unread'),
-                        icon: <MessageCircle className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />,
+                        icon: <AppIcon icon={MessageCircle} size="sm" className="text-[#636366] dark:text-[#98989D]" />,
                       },
                       {
                         id: 'unanswered' as const,
                         label: t('filter_unanswered', 'Unanswered'),
-                        icon: <Reply className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />,
+                        icon: <AppIcon icon={Reply} size="sm" className="text-[#636366] dark:text-[#98989D]" />,
                       },
                       {
                         id: 'verified' as const,
                         label: t('filter_verified', 'Verified accounts'),
-                        icon: <BadgeCheck className="w-4 h-4 text-[#0A84FF] shrink-0" />,
+                        icon: <AppIcon icon={BadgeCheck} size="sm" className="text-[#0A84FF]" />,
                       },
                       {
                         id: 'groups' as const,
                         label: t('filter_groups', 'Groups'),
-                        icon: <Users className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />,
+                        icon: <AppIcon icon={Users} size="sm" className="text-[#636366] dark:text-[#98989D]" />,
                       },
                     ].map((opt) => {
                       const isSelected = inboxFilter === opt.id;
@@ -1992,8 +2005,10 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
           <div
             ref={inboxListScrollRef}
             onScroll={(e) => {
+              const st = e.currentTarget.scrollTop;
+              setIsInboxScrolled(st > 10);
               if (isTabActive && !activeConversationId) {
-                savedInboxScrollTopRef.current = e.currentTarget.scrollTop;
+                savedInboxScrollTopRef.current = st;
               }
             }}
             className="flex-1 overflow-y-auto pb-28"
@@ -2001,7 +2016,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
             {displayedConversations.length === 0 ? (
               <div className="pt-10">
                 <EmptyState
-                  icon={<MessageCircle className="w-7 h-7" />}
+                  icon={<AppIcon icon={MessageCircle} size="hero" />}
                   title={
                     listSearchQuery
                       ? t('no_conversations_found', 'No Conversations Found')
@@ -2164,15 +2179,19 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                               </button>
                             )}
                             {isPinned && (
-                              <Pin
-                                aria-label={t('pinned_label', 'Pinned')}
-                                className="w-3 h-3 text-[#636366] dark:text-[#98989D] shrink-0 rotate-45"
+                              <AppIcon
+                                icon={Pin}
+                                size={12}
+                                label={t('pinned_label', 'Pinned')}
+                                className="text-[#636366] dark:text-[#98989D] rotate-45"
                               />
                             )}
                             {isMuted && (
-                              <BellOff
-                                aria-label={t('muted', 'Muted')}
-                                className="w-3 h-3 text-[#636366] dark:text-[#98989D] shrink-0"
+                              <AppIcon
+                                icon={BellOff}
+                                size={12}
+                                label={t('muted', 'Muted')}
+                                className="text-[#636366] dark:text-[#98989D]"
                               />
                             )}
                           </div>
@@ -2267,8 +2286,12 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
         <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden bg-white dark:bg-black">
           {isDetailsOpen ? (
             /* -------------------- CONVERSATION DETAILS SUBSCREEN -------------------- */
-            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-white dark:bg-black pb-10">
-              <header className="sticky top-0 z-20 bg-white/95 dark:bg-black/95 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+            <EdgeSwipeBack
+              onBack={() => setIsDetailsOpen(false)}
+              className="flex-1 min-h-0 flex flex-col"
+            >
+            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-[#F2F2F7] dark:bg-black pb-10">
+              <header className="sticky top-0 z-20 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl pt-safe border-b-[0.5px] border-black/[0.1] dark:border-white/[0.12]">
                 <div className="h-12 px-4 flex items-center justify-between gap-2">
                   <div className="min-w-[76px] shrink-0 flex items-center justify-start">
                     <BackButton
@@ -2284,7 +2307,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               </header>
 
               {/* Compact Contact Summary */}
-              <div className="px-4 pt-5 pb-4 flex flex-col items-center text-center border-b border-black/[0.06] dark:border-white/[0.08]">
+              <div className="px-4 pt-5 pb-4 flex flex-col items-center text-center">
                 <button
                   type="button"
                   onClick={() => !isGroup && handleOpenUserProfile(partner)}
@@ -2321,7 +2344,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       }}
                       className="flex flex-col items-center gap-1 cursor-pointer ios-press"
                     >
-                      <span className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center"><Users className="w-5 h-5 text-black dark:text-white" /></span>
+                      <span className="w-11 h-11 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center"><AppIcon icon={Users} size="md" className="text-black dark:text-white" /></span>
                       <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D]">{t('create_group', 'Create Group')}</span>
                     </button>
 
@@ -2331,15 +2354,16 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       onClick={() => handleOpenUserProfile(partner)}
                       className="flex flex-col items-center gap-1 cursor-pointer ios-press"
                     >
-                      <span className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center"><UserIcon className="w-5 h-5 text-black dark:text-white" /></span>
+                      <span className="w-11 h-11 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center"><AppIcon icon={UserIcon} size="md" className="text-black dark:text-white" /></span>
                       <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D]">{t('nav_profile', 'Profile')}</span>
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* Compact continuous iPhone Settings list matching Profile → Settings */}
-              <div className="w-full max-w-2xl mx-auto bg-white dark:bg-black divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+              {/* Inset Grouped iOS Settings list matching Profile -> Settings */}
+              <div className="w-full max-w-2xl mx-auto px-4">
+              <div className="rounded-[14px] bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.08] dark:divide-white/[0.1] overflow-hidden">
                 {isGroup &&
                   activeConversation.participants.length > 0 &&
                   activeConversation.participants.map((member) => (
@@ -2359,7 +2383,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                           {member.isVerified && <VerifiedBadge size={14} />}
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                      <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                     </button>
                   ))}
 
@@ -2386,7 +2410,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                               {detailsCompanion.name}
                             </span>
                           </div>
-                          <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                          <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                         </button>
 
                         <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
@@ -2424,7 +2448,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     <span className="text-[15px] text-[#636366] dark:text-[#98989D] truncate max-w-[110px]">
                       {currentThemeName}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                   </div>
                 </button>
 
@@ -2438,7 +2462,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     <IosSettingIcon icon={Sparkles} bg="#5856D6" />
                     <span className="text-[17px] truncate">{t('bubble_style', 'Bubble Style')}</span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                 </button>
 
                 <button
@@ -2459,7 +2483,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         {customNickname}
                       </span>
                     )}
-                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                   </div>
                 </button>
 
@@ -2479,7 +2503,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       {t('search_in_conversation', 'Search in Conversation')}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                 </button>
 
                 <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
@@ -2548,7 +2572,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                           : t('move_to_general', 'Move to General')}
                       </span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                   </button>
                 )}
 
@@ -2571,7 +2595,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         ? t('days_7', '7 days')
                         : t('days_90', '90 days')}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                   </div>
                 </button>
 
@@ -2584,7 +2608,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     <IosSettingIcon icon={Lock} bg="#30B0C7" />
                     <span className="text-[17px] truncate">{t('privacy_safety', 'Privacy & Safety')}</span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                 </button>
 
                 <button
@@ -2606,7 +2630,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       {isCurrentBlocked ? `${t('unblock', 'Unblock')} ${displayName}` : `${t('block', 'Block')} ${displayName}`}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                 </button>
 
                 <button
@@ -2625,15 +2649,21 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       {t('report_conversation', 'Report Conversation')}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                 </button>
               </div>
+              </div>
             </div>
+            </EdgeSwipeBack>
           ) : (
             /* -------------------- CHAT THREAD SCREEN -------------------- */
-            <>
-              {/* Borderless Sticky Chat Header with Screen-Centered Recipient Identity */}
-              <header className="shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md pt-safe">
+            <EdgeSwipeBack
+              onBack={() => onBackToList?.()}
+              enabled={Boolean(onBackToList)}
+              className="flex-1 min-h-0 flex flex-col"
+            >
+              {/* Frosted Sticky Chat Header with Screen-Centered Recipient Identity */}
+              <header className="shrink-0 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl pt-safe border-b-[0.5px] border-black/[0.08] dark:border-white/[0.1]">
                 <div className="relative h-14 px-4 flex items-center justify-between">
                   {/* Far Left: iOS Left Arrow + Back */}
                   <BackButton
@@ -3350,7 +3380,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             {/* Minimal Failed Indicator + Retry Action or Neutral Grey Sending / Sent / Delivered / Seen Label */}
                             {isMine && msg.status === 'failed' ? (
                               <div className="flex items-center justify-end gap-1.5 mt-1 px-1 text-[11px] text-[#FF3B30]">
-                                <AlertCircle size={12} className="shrink-0" />
+                                <AppIcon icon={AlertCircle} size={12} />
                                 <span>{t('message_not_sent', 'Not sent')}</span>
                                 {onRetryMessage && (
                                   <button
@@ -3445,7 +3475,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     aria-label={t('scroll_to_latest', 'Scroll to latest message')}
                     className="absolute end-4 bottom-3 z-20 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer ios-press"
                   >
-                    <span className="w-9 h-9 rounded-full bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.12] shadow-md flex items-center justify-center text-black dark:text-white"><ArrowDown className="w-4 h-4" /></span>
+                    <span className="w-9 h-9 rounded-full bg-white/90 dark:bg-[#2C2C2E]/90 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.12] shadow-md flex items-center justify-center text-black dark:text-white"><AppIcon icon={ArrowDown} size="sm" /></span>
                   </motion.button>
                 )}
               </AnimatePresence>
@@ -3485,7 +3515,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 {isCurrentBlocked ? (
                   <div className="px-4 py-2 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Ban className="w-4 h-4 text-[#FF3B30] shrink-0" />
+                      <AppIcon icon={Ban} size="sm" className="text-[#FF3B30]" />
                       <span className="text-[14px] font-medium text-black dark:text-white truncate">
                         {t('you_blocked', 'You blocked')} {displayName}
                       </span>
@@ -3513,7 +3543,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       aria-label={t('insert_emoji', 'Insert emoji')}
                       className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF] cursor-pointer ios-press shrink-0"
                     >
-                      <Smile className="w-[21px] h-[21px]" strokeWidth={ENMMOE_ICON_WEIGHT.regular} />
+                      <AppIcon icon={Smile} size={21} />
                     </button>
 
                     <div
@@ -3547,7 +3577,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                   </form>
                 )}
               </div>
-            </>
+            </EdgeSwipeBack>
           )}
         </div>
       )}
@@ -3600,7 +3630,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
             </p>
             {composeCandidates.length === 0 ? (
               <EmptyState
-                icon={<UserPlus className="w-7 h-7" />}
+                icon={<AppIcon icon={UserPlus} size="hero" />}
                 title={t('no_matching_people', 'No Matching People')}
                 description=""
               />
@@ -3628,7 +3658,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">@{person.username}</p>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                   </button>
                 ))}
               </div>

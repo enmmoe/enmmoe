@@ -42,16 +42,16 @@ export const Button: React.FC<ButtonProps> = ({
   }[variant];
 
   const sizeClasses = {
-    sm: 'min-h-[44px] px-3.5 py-2 text-[15px] rounded-xl gap-1.5',
-    md: 'min-h-[44px] px-4 py-2.5 text-[17px] rounded-2xl gap-2',
-    lg: 'min-h-[50px] px-5 py-3 text-[17px] rounded-2xl gap-2',
+    sm: 'min-h-[44px] px-3.5 py-2 text-[15px] rounded-[12px] gap-1.5',
+    md: 'min-h-[44px] px-4 py-2.5 text-[17px] rounded-[14px] gap-2',
+    lg: 'min-h-[50px] px-5 py-3 text-[17px] rounded-[14px] gap-2',
   }[size];
 
   return (
     <button
       type={type}
       disabled={isDisabled}
-      className={`inline-flex items-center justify-center font-semibold whitespace-nowrap shrink-0 select-none ios-press cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${variantClasses} ${sizeClasses} ${
+      className={`inline-flex items-center justify-center font-semibold whitespace-nowrap shrink-0 select-none ios-press active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${variantClasses} ${sizeClasses} ${
         fullWidth ? 'w-full' : ''
       } ${className}`}
       {...props}

@@ -1196,5 +1196,8 @@ export const ENGLISH_TRANSLATIONS: Record<string, string> = {
   "session_expired_reauth": "Sign in again to continue as @{username}.",
   "account_removed_device": "Removed from this device",
   "new_to_enmmoe": "New to enmmoe?",
-  "already_have_account": "Already have an account?"
+  "already_have_account": "Already have an account?",
+  "settings_section_preferences": "Preferences",
+  "settings_section_support": "Support",
+  "settings_section_actions": "Account Actions"
 };

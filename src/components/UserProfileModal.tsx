@@ -3,6 +3,9 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ReactionType, SocialPost, User } from '../types';
 import { CURRENT_USER } from '../data/socialMockData';
 import { ProfileView } from './ProfileView';
+import { EdgeSwipeBack } from './ui';
+import { useLanguage } from '../utils/i18n';
+import { IOS_TRANSITION_ROUTE, getRoutePushExit, getRoutePushInitial } from '../utils/motion';
 
 export interface UserProfileModalProps {
   isOpen: boolean;
@@ -68,50 +71,53 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onOpenReportModal,
   onReportAccount,
 }) => {
-  if (!isOpen || !user) return null;
-
+  const { isRtl } = useLanguage();
   const effectiveCurrentUser: User = currentUser || CURRENT_USER;
 
   return (
     <AnimatePresence>
-      <motion.div
-        key="user-profile-screen"
-        initial={{ x: '100%', opacity: 0.9 }}
-        animate={{ x: 0, opacity: 1 }}
-        exit={{ x: '100%', opacity: 0.9 }}
-        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="fixed inset-0 z-50 overflow-y-auto overflow-x-hidden bg-white dark:bg-black text-black dark:text-white"
-      >
-        <div className="max-w-3xl mx-auto min-h-full">
-          <ProfileView
-            currentUser={effectiveCurrentUser}
-            creators={creators}
-            profileUser={user}
-            posts={posts}
-            isFollowing={isFollowing}
-            showBackButton={true}
-            onBack={onClose}
-            onToggleFollow={onToggleFollow}
-            onSendMessage={onSendMessage}
-            onReactPost={onReactPost}
-            onOpenComments={onOpenComments}
-            onToggleSave={onToggleSave}
-            onToggleRepost={onToggleRepost}
-            onVotePoll={onVotePoll}
-            onOpenEditProfile={onOpenEditProfile}
-            onOpenBook={onOpenStoryReader}
-            onOpenUserProfile={onOpenUserProfile}
-            subscribedWebtoons={subscribedWebtoons}
-            onToggleSubscribe={onToggleSubscribe}
-            likedWebtoons={likedWebtoons}
-            onToggleLikeWebtoon={onToggleLikeWebtoon}
-            onUpdateUser={onUpdateUser}
-            onToggleBlockUser={onToggleBlockUser}
-            onOpenReportModal={onOpenReportModal}
-            onReportAccount={onReportAccount}
-          />
-        </div>
-      </motion.div>
+      {isOpen && user && (
+        <motion.div
+          key="user-profile-screen"
+          initial={getRoutePushInitial(isRtl)}
+          animate={{ x: 0, opacity: 1 }}
+          exit={getRoutePushExit(isRtl)}
+          transition={IOS_TRANSITION_ROUTE}
+          className="fixed inset-0 z-50 overflow-y-auto overflow-x-hidden bg-white dark:bg-black text-black dark:text-white"
+        >
+          <EdgeSwipeBack onBack={onClose}>
+            <div className="max-w-3xl mx-auto min-h-full">
+              <ProfileView
+                currentUser={effectiveCurrentUser}
+                creators={creators}
+                profileUser={user}
+                posts={posts}
+                isFollowing={isFollowing}
+                showBackButton={true}
+                onBack={onClose}
+                onToggleFollow={onToggleFollow}
+                onSendMessage={onSendMessage}
+                onReactPost={onReactPost}
+                onOpenComments={onOpenComments}
+                onToggleSave={onToggleSave}
+                onToggleRepost={onToggleRepost}
+                onVotePoll={onVotePoll}
+                onOpenEditProfile={onOpenEditProfile}
+                onOpenBook={onOpenStoryReader}
+                onOpenUserProfile={onOpenUserProfile}
+                subscribedWebtoons={subscribedWebtoons}
+                onToggleSubscribe={onToggleSubscribe}
+                likedWebtoons={likedWebtoons}
+                onToggleLikeWebtoon={onToggleLikeWebtoon}
+                onUpdateUser={onUpdateUser}
+                onToggleBlockUser={onToggleBlockUser}
+                onOpenReportModal={onOpenReportModal}
+                onReportAccount={onReportAccount}
+              />
+            </div>
+          </EdgeSwipeBack>
+        </motion.div>
+      )}
     </AnimatePresence>
   );
 };

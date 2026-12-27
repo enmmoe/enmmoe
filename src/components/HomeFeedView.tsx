@@ -42,6 +42,7 @@ import {
   HomeFeedSkeleton,
   ProgressBar,
   SmartImage,
+  useNearestScrollScrolled,
   useToast,
 } from './ui';
 
@@ -153,9 +154,12 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
         <p className="text-[13px] text-[#636366] dark:text-[#98989D] flex items-center gap-1.5 truncate w-full mt-0.5 leading-tight tabular-nums">
           {userRating !== null && (
             <span className="inline-flex items-center gap-1 text-black dark:text-white font-medium shrink-0">
-              <Star
-                className="w-3.5 h-3.5 text-[#FFD60A] fill-[#FFD60A]"
-                aria-hidden="true"
+              <AppIcon
+                icon={Star}
+                size="xs"
+                active
+                filledWhenActive
+                className="text-[#FFD60A]"
               />
               <span>{formatLocalizedNumber(userRating, language)}</span>
             </span>
@@ -289,7 +293,7 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
             id={`hero-read-now-btn-${index}`}
             type="button"
             onClick={(e) => (isComingSoon ? onOpenSeries(item) : onReadNow(item, e))}
-            className="h-[44px] px-4 rounded-[13px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[15px] font-semibold inline-flex items-center justify-center ios-press cursor-pointer whitespace-nowrap touch-manipulation"
+            className="h-[44px] px-4 rounded-[14px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[15px] font-semibold inline-flex items-center justify-center active:scale-[0.98] transition-[transform,background-color] cursor-pointer whitespace-nowrap touch-manipulation"
           >
             {isComingSoon ? comingSoonLabel : readNowLabel}
           </button>
@@ -299,7 +303,7 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
             type="button"
             aria-pressed={isSubscribed}
             onClick={(e) => onToggleSubscribe(item, e)}
-            className={`h-[44px] px-4 rounded-[13px] text-[15px] font-semibold inline-flex items-center justify-center ios-press cursor-pointer whitespace-nowrap touch-manipulation transition-colors ${
+            className={`h-[44px] px-4 rounded-[14px] text-[15px] font-semibold inline-flex items-center justify-center active:scale-[0.98] transition-[transform,background-color] cursor-pointer whitespace-nowrap touch-manipulation ${
               isSubscribed
                 ? 'bg-white text-black'
                 : 'bg-white/20 hover:bg-white/28 text-white backdrop-blur-md'
@@ -336,6 +340,8 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
     retry: retryCatalog,
   } = useWebtoonCatalog({ limit: 100 });
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isScrolled = useNearestScrollScrolled(rootRef, 10);
   const [readerOpenState, setReaderOpenState] = useState<{
     webtoon: WebtoonItem;
     initialTab: 'episodes' | 'reader';
@@ -633,7 +639,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
     if (catalogSeries.length === 0) {
       return (
         <EmptyState
-          icon={<BookOpen className="w-7 h-7" />}
+          icon={<AppIcon icon={BookOpen} size="hero" />}
           title={t('catalog_empty_title', 'No webtoons published yet')}
           description={t(
             'catalog_empty_desc',
@@ -930,7 +936,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
               className="inline-flex items-center gap-0.5 text-[15px] font-medium text-[#0A84FF] cursor-pointer"
             >
               <span>{t('all_notifs', 'All')}</span>
-              <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+              <AppIcon icon={ChevronRight} size="sm" rtlFlip />
             </button>
           </div>
 
@@ -962,7 +968,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
           <div className="px-4">
             {filteredGridItems.length === 0 ? (
               <EmptyState
-                icon={<BookOpen className="w-7 h-7" />}
+                icon={<AppIcon icon={BookOpen} size="hero" />}
                 title={t('no_series_found', 'No series found')}
                 description={t(
                   'no_series_scheduled_day',
@@ -1020,7 +1026,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
                       liveContinueReading[0].episodeNumber
                     )
                   }
-                  className="h-9 px-4 rounded-xl bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold shrink-0 cursor-pointer ios-press whitespace-nowrap"
+                  className="min-h-[44px] px-4 rounded-[14px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold shrink-0 cursor-pointer active:scale-[0.98] transition-[transform,background-color] whitespace-nowrap"
                 >
                   {t('continue', 'Resume')}
                 </button>
@@ -1034,13 +1040,18 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
 
   return (
     <div
+      ref={rootRef}
       id="enmmoe-home-view"
       className="w-full bg-white dark:bg-black text-black dark:text-white pb-10 select-none"
     >
-      {/* Minimal Borderless Header (Left enmmoe Logo — Right Activity Heart) */}
+      {/* Translucent iOS Header with dynamic 0.5px scroll hairline */}
       <header
         id="home-top-bar"
-        className="sticky top-0 z-30 bg-white dark:bg-black pt-safe"
+        className={`sticky top-0 z-30 pt-safe transition-colors duration-200 ${
+          isScrolled
+            ? 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
+            : 'bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b-[0.5px] border-transparent'
+        }`}
       >
         <div className="max-w-5xl mx-auto h-[48px] px-4 flex items-center justify-between gap-3">
           <h1

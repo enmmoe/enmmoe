@@ -55,6 +55,7 @@ import { BookOpen } from 'lucide-react';
 import { BackButton } from './components/BackButton';
 import {
   ConversationRowSkeleton,
+  EdgeSwipeBack,
   EmptyState,
   ErrorState,
   HomeFeedSkeleton,
@@ -4903,24 +4904,26 @@ function AppContent() {
                 transition={IOS_TRANSITION_ROUTE}
                 className="absolute inset-0 z-30 overflow-y-auto bg-white dark:bg-black"
               >
-                <ChunkErrorBoundary
-                  fallbackTitle={t('studio_title', 'Publishing Studio')}
-                  onRetry={() => {
-                    prefetchedRouteKeys.delete('studio');
-                    AdminPublishingStudio.reset();
-                  }}
-                  onDismiss={goBack}
-                  className="min-h-full bg-white dark:bg-black"
-                >
-                  <Suspense fallback={<SettingsRouteSkeleton />}>
-                    <AdminPublishingStudio
-                      onBack={goBack}
-                      initialSeriesId={currentRoute.seriesId}
-                      initialChapterId={currentRoute.chapterId}
-                      theme={effectiveTheme}
-                    />
-                  </Suspense>
-                </ChunkErrorBoundary>
+                <EdgeSwipeBack onBack={goBack}>
+                  <ChunkErrorBoundary
+                    fallbackTitle={t('studio_title', 'Publishing Studio')}
+                    onRetry={() => {
+                      prefetchedRouteKeys.delete('studio');
+                      AdminPublishingStudio.reset();
+                    }}
+                    onDismiss={goBack}
+                    className="min-h-full bg-white dark:bg-black"
+                  >
+                    <Suspense fallback={<SettingsRouteSkeleton />}>
+                      <AdminPublishingStudio
+                        onBack={goBack}
+                        initialSeriesId={currentRoute.seriesId}
+                        initialChapterId={currentRoute.chapterId}
+                        theme={effectiveTheme}
+                      />
+                    </Suspense>
+                  </ChunkErrorBoundary>
+                </EdgeSwipeBack>
               </motion.div>
             )}
 
@@ -4958,54 +4961,56 @@ function AppContent() {
                   transition={IOS_TRANSITION_ROUTE}
                   className="absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-white dark:bg-black"
                 >
-                  <ChunkErrorBoundary
-                    fallbackTitle={t('nav_profile', 'Profile')}
-                    resetKey={currentRoute.userId}
-                    onRetry={() => {
-                      prefetchedRouteKeys.delete('profile');
-                      ProfileView.reset();
-                    }}
-                    onDismiss={goBack}
-                    className="min-h-full bg-white dark:bg-black"
-                  >
-                    <Suspense fallback={<ProfileSkeleton />}>
-                      <ProfileView
-                        currentUser={user}
-                        creators={creators}
-                        profileUser={profileTargetUser}
-                        posts={posts}
-                        reels={reels}
-                        subscribedWebtoons={subscribedWebtoons}
-                        onToggleSubscribe={handleToggleSubscribeWebtoon}
-                        likedWebtoons={likedWebtoons}
-                        onToggleLikeWebtoon={handleToggleLikeWebtoon}
-                        highlights={highlights}
-                        onOpenHighlight={handleOpenProfileHighlight}
-                        showBackButton={true}
-                        onBack={goBack}
-                        onOpenSettings={openSettings}
-                        onOpenGame={() => setGameOpen(true)}
-                        onOpenEditProfile={handleOpenEditProfileModal}
-                        onReactPost={handleReactPost}
-                        onOpenComments={handleOpenCommentsModal}
-                        onToggleSave={handleToggleSavePost}
-                        onToggleRepost={handleToggleRepost}
-                        onToggleFollow={handleToggleFollow}
-                        onSendMessage={(targetUserId) => {
-                          handleStartConversationWithUser(targetUserId, profileTargetUser);
-                        }}
-                        onVotePoll={handleVotePoll}
-                        onOpenReportModal={handleOpenReportModal}
-                        onReportAccount={(targetUserId, reason) =>
-                          handleReportTarget('account', targetUserId, reason)
-                        }
-                        onToggleBlockUser={handleToggleBlockUser}
-                        onUpdateUser={handleUpdateUserAndSync}
-                        onOpenBook={handleOpenBookCanonical}
-                        onOpenUserProfile={handleOpenUserProfileRoute}
-                      />
-                    </Suspense>
-                  </ChunkErrorBoundary>
+                  <EdgeSwipeBack onBack={goBack}>
+                    <ChunkErrorBoundary
+                      fallbackTitle={t('nav_profile', 'Profile')}
+                      resetKey={currentRoute.userId}
+                      onRetry={() => {
+                        prefetchedRouteKeys.delete('profile');
+                        ProfileView.reset();
+                      }}
+                      onDismiss={goBack}
+                      className="min-h-full bg-white dark:bg-black"
+                    >
+                      <Suspense fallback={<ProfileSkeleton />}>
+                        <ProfileView
+                          currentUser={user}
+                          creators={creators}
+                          profileUser={profileTargetUser}
+                          posts={posts}
+                          reels={reels}
+                          subscribedWebtoons={subscribedWebtoons}
+                          onToggleSubscribe={handleToggleSubscribeWebtoon}
+                          likedWebtoons={likedWebtoons}
+                          onToggleLikeWebtoon={handleToggleLikeWebtoon}
+                          highlights={highlights}
+                          onOpenHighlight={handleOpenProfileHighlight}
+                          showBackButton={true}
+                          onBack={goBack}
+                          onOpenSettings={openSettings}
+                          onOpenGame={() => setGameOpen(true)}
+                          onOpenEditProfile={handleOpenEditProfileModal}
+                          onReactPost={handleReactPost}
+                          onOpenComments={handleOpenCommentsModal}
+                          onToggleSave={handleToggleSavePost}
+                          onToggleRepost={handleToggleRepost}
+                          onToggleFollow={handleToggleFollow}
+                          onSendMessage={(targetUserId) => {
+                            handleStartConversationWithUser(targetUserId, profileTargetUser);
+                          }}
+                          onVotePoll={handleVotePoll}
+                          onOpenReportModal={handleOpenReportModal}
+                          onReportAccount={(targetUserId, reason) =>
+                            handleReportTarget('account', targetUserId, reason)
+                          }
+                          onToggleBlockUser={handleToggleBlockUser}
+                          onUpdateUser={handleUpdateUserAndSync}
+                          onOpenBook={handleOpenBookCanonical}
+                          onOpenUserProfile={handleOpenUserProfileRoute}
+                        />
+                      </Suspense>
+                    </ChunkErrorBoundary>
+                  </EdgeSwipeBack>
                 </motion.div>
               );
             })()}

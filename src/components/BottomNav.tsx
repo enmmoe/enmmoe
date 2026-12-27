@@ -193,12 +193,12 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
     <nav
       id="ios-tab-bar"
       aria-label={t('main_navigation', 'Main Navigation')}
-      className="shrink-0 w-full z-40 bg-white/90 dark:bg-[#1C1C1E]/90 backdrop-blur-xl border-t border-black/[0.06] dark:border-white/[0.08] select-none"
+      className="shrink-0 w-full z-40 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-t-[0.5px] border-black/[0.1] dark:border-white/[0.12] select-none"
       style={{
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
     >
-      <div className="grid grid-cols-5 h-[56px] max-w-2xl mx-auto px-1.5">
+      <div className="grid grid-cols-5 h-[52px] max-w-2xl mx-auto px-1.5">
         {navItems.map(({ id, label }) => {
           const isActive = activeTab === id;
           const isProfile = id === 'profile';

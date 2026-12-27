@@ -1,5 +1,4 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { motion } from 'motion/react';
 import {
   Search,
   X,
@@ -29,15 +28,20 @@ import { safeStorage } from '../utils/storage';
 import { isWebtoonLiked, isWebtoonSubscribed } from '../utils/webtoonInteractions';
 import { ApiError, socialApi } from '../utils/socialSync';
 import {
+  AppIcon,
   Avatar,
   BookCover,
   Button,
   EmptyState,
   ErrorState,
+  IosLargeTitle,
+  IosNavHeader,
   SearchBar,
   SearchSkeleton,
+  SegmentedControl,
   SmartImage,
   VerifiedBadge,
+  useNearestScrollScrolled,
 } from './ui';
 
 interface DiscoverViewProps {
@@ -197,6 +201,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
   const isInSearchSubpage = Boolean(
     searchQuery.trim() || selectedGenre !== null || isCreatorsSubpage
   );
+  const isScrolled = useNearestScrollScrolled(rootRef, 12, isInSearchSubpage);
 
   const handleDiscoverBack = () => {
     if (cameFromExternalTag && onBackFromExternalTag) {
@@ -408,118 +413,124 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
     return series.authorName ? `${series.authorName} · ${epPart}` : epPart;
   };
 
+  const subpageTitle = selectedGenre
+    ? selectedGenre
+    : isCreatorsSubpage && !searchQuery.trim()
+    ? t('people', 'Creators')
+    : t('search_results', 'Search Results');
+
   return (
     <div
       ref={rootRef}
       id="ios-search-screen"
       className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-8 select-none"
     >
-      {/* Brand Header Bar */}
-      {!isInSearchSubpage && (
-        <div
-          id="search-top-bar"
-          className="px-4 pt-safe pt-2.5 pb-0.5 flex items-center justify-between gap-3 bg-white dark:bg-black"
-        >
-          <h1
-            aria-label="enmmoe"
-            className="shrink-0 min-h-[44px] flex items-center select-none pointer-events-none"
-          >
-            <EnmmoeLogo
-              height={29}
-              className="h-[27px] sm:h-[30px] w-auto"
-              ariaLabel="enmmoe"
+      {/* Unified iOS Translucent Sticky Navigation Bar */}
+      <IosNavHeader
+        id="search-top-bar"
+        title={isInSearchSubpage ? subpageTitle : t('nav_discover', 'Discover')}
+        largeTitle={isInSearchSubpage ? undefined : t('nav_discover', 'Discover')}
+        alwaysShowTitle={isInSearchSubpage}
+        scrolled={isScrolled}
+        maxWidthClass="max-w-5xl"
+        unscrolledBgClassName="bg-white/80 dark:bg-black/80 backdrop-blur-xl"
+        scrolledBgClassName="bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl"
+        left={
+          isInSearchSubpage ? (
+            <BackButton id="discover-back-btn" onClick={handleDiscoverBack} />
+          ) : (
+            <span className="shrink-0 flex items-center select-none pointer-events-none">
+              <EnmmoeLogo
+                height={26}
+                className="h-[24px] sm:h-[26px] w-auto"
+                ariaLabel="enmmoe"
+              />
+            </span>
+          )
+        }
+        subContent={
+          isInSearchSubpage ? (
+            <SearchBar
+              ref={searchInputRef}
+              value={searchQuery}
+              onChange={(val) => {
+                if (!searchQuery.trim() && val.trim()) {
+                  captureScrollBeforeSubpage();
+                }
+                if (!val.trim()) {
+                  setCameFromExternalTag(false);
+                }
+                setSeriesSearchRetryNonce(0);
+                setSearchQuery(val);
+              }}
+              onFocusChange={setIsSearchFocused}
+              onCancel={() => {
+                setCameFromExternalTag(false);
+                setSearchQuery('');
+                setIsSearchFocused(false);
+                searchInputRef.current?.blur();
+              }}
+              showCancelOnFocus
+              cancelLabel={t('cancel', 'Cancel')}
+              placeholder={t('search_series_placeholder', 'Series, creators, genres...')}
             />
-          </h1>
+          ) : undefined
+        }
+      />
+
+      {/* Collapsible 34px Large Title + UISearchBar at root */}
+      {!isInSearchSubpage && (
+        <div className="max-w-5xl mx-auto">
+          {!isSearchFocused && !searchQuery && (
+            <IosLargeTitle
+              title={t('nav_discover', 'Discover')}
+              collapsed={isScrolled}
+              maxWidthClass="max-w-5xl"
+            />
+          )}
+          <div className="px-4 pb-2 pt-0.5">
+            <SearchBar
+              ref={searchInputRef}
+              value={searchQuery}
+              onChange={(val) => {
+                if (!searchQuery.trim() && val.trim()) {
+                  captureScrollBeforeSubpage();
+                }
+                if (!val.trim()) {
+                  setCameFromExternalTag(false);
+                }
+                setSeriesSearchRetryNonce(0);
+                setSearchQuery(val);
+              }}
+              onFocusChange={setIsSearchFocused}
+              onCancel={() => {
+                setCameFromExternalTag(false);
+                setSearchQuery('');
+                setIsSearchFocused(false);
+                searchInputRef.current?.blur();
+              }}
+              showCancelOnFocus
+              cancelLabel={t('cancel', 'Cancel')}
+              placeholder={t('search_series_placeholder', 'Series, creators, genres...')}
+            />
+          </div>
         </div>
       )}
 
-      {/* Compact Sticky Top Navigation */}
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-md pt-safe">
-        {isInSearchSubpage && (
-          <div className="h-11 px-4 flex items-center justify-between gap-2">
-            <div className="min-w-[76px] shrink-0 flex items-center justify-start">
-              <BackButton id="discover-back-btn" onClick={handleDiscoverBack} />
-            </div>
-
-            <h1 className="text-[17px] font-semibold tracking-tight truncate text-center">
-              {selectedGenre
-                ? selectedGenre
-                : isCreatorsSubpage && !searchQuery.trim()
-                ? t('people', 'Creators')
-                : t('search_results', 'Search Results')}
-            </h1>
-
-            <div className="min-w-[76px] shrink-0" />
-          </div>
-        )}
-
-        <div className={`px-4 ${isInSearchSubpage ? 'pt-0.5' : 'pt-0'} pb-2`}>
-          <SearchBar
-            ref={searchInputRef}
-            value={searchQuery}
-            onChange={(val) => {
-              if (!searchQuery.trim() && val.trim()) {
-                captureScrollBeforeSubpage();
-              }
-              if (!val.trim()) {
-                setCameFromExternalTag(false);
-              }
-              setSeriesSearchRetryNonce(0);
-              setSearchQuery(val);
-            }}
-            onFocusChange={setIsSearchFocused}
-            onCancel={() => {
-              setCameFromExternalTag(false);
-              setSearchQuery('');
-              setIsSearchFocused(false);
-              searchInputRef.current?.blur();
-            }}
-            showCancelOnFocus
-            cancelLabel={t('cancel', 'Cancel')}
-            placeholder={t('search_series_placeholder', 'Series, creators, genres...')}
-          />
-        </div>
-      </header>
-
       <div className="px-4 pt-2 space-y-5 max-w-5xl mx-auto">
         <div className="space-y-3">
-          {!isInSearchSubpage && !isSearchFocused && !searchQuery && (
-            <h2 className="text-[34px] font-bold tracking-tight leading-none text-black dark:text-white pt-1">
-              {t('search', 'Search')}
-            </h2>
-          )}
-
-          {/* iOS Segmented Category Control */}
-          <div className="grid grid-cols-4 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E]">
-            {categories.map((cat) => {
-              const isTabActive = activeCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveCategory(cat.id);
-                    if (cat.id !== 'creators') setIsCreatorsSubpage(false);
-                    if (cat.id !== 'genres') setSelectedGenre(null);
-                  }}
-                  className={`relative min-h-[44px] py-1.5 text-[13px] font-semibold rounded-lg transition-colors cursor-pointer z-10 whitespace-nowrap ${
-                    isTabActive
-                      ? 'text-black dark:text-white'
-                      : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
-                  }`}
-                >
-                  {isTabActive && (
-                    <motion.span
-                      layoutId="discover-category-pill"
-                      transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                      className="absolute inset-0 bg-white dark:bg-[#2C2C2E] rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.08)] -z-10"
-                    />
-                  )}
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
+          {/* Native iOS Segmented Category Control */}
+          <SegmentedControl
+            layoutId="discover-category-pill"
+            value={activeCategory}
+            onChange={(catId) => {
+              setActiveCategory(catId);
+              if (catId !== 'creators') setIsCreatorsSubpage(false);
+              if (catId !== 'genres') setSelectedGenre(null);
+            }}
+            ariaLabel={t('nav_discover', 'Discover')}
+            options={categories}
+          />
 
           {/* Genre Filter Row */}
           {activeCategory === 'genres' && availableGenres.length > 0 && (
@@ -591,7 +602,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                         }}
                         className="flex-1 min-h-[44px] flex items-center gap-2.5 text-start text-[16px] text-black dark:text-white cursor-pointer"
                       >
-                        <Clock className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+                        <AppIcon icon={Clock} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
                         <span className="truncate">{term}</span>
                       </button>
                       <button
@@ -602,7 +613,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                         }
                         className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer"
                       >
-                        <X className="w-4 h-4" />
+                        <AppIcon icon={X} size="sm" />
                       </button>
                     </div>
                   ))}
@@ -613,7 +624,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
             {dynamicSuggestions.length > 0 && (
               <section aria-label={t('suggestions_label', 'Suggestions')}>
                 <div className="flex items-center gap-1.5 mb-2">
-                  <TrendingUp className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+                  <AppIcon icon={TrendingUp} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
                   <h2 className="text-[15px] font-semibold text-[#636366] dark:text-[#98989D]">
                     {t('suggested_label', 'Suggested')}
                   </h2>
@@ -676,7 +687,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                   aria-live="polite"
                   className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-5 flex items-center justify-center gap-2.5 text-[15px] text-[#636366] dark:text-[#98989D]"
                 >
-                  <Loader2 className="w-4 h-4 animate-spin text-[#0A84FF] shrink-0" />
+                  <AppIcon icon={Loader2} size="sm" className="animate-spin text-[#0A84FF] shrink-0" />
                   <span>{t('searching_users', 'Searching users...')}</span>
                 </div>
               ) : hasTrimmedSearch && userSearchError ? (
@@ -685,7 +696,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                   className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <AlertCircle className="w-5 h-5 text-[#FF3B30] shrink-0" />
+                    <AppIcon icon={AlertCircle} size="md" className="text-[#FF3B30] shrink-0" />
                     <p className="text-[14px] text-black dark:text-white leading-snug">
                       {userSearchError}
                     </p>
@@ -702,7 +713,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
               ) : hasTrimmedSearch && filteredCreators.length === 0 ? (
                 activeCategory === 'creators' ? (
                   <EmptyState
-                    icon={<Search className="w-7 h-7" />}
+                    icon={<AppIcon icon={Search} size="lg" />}
                     title={t('no_users_found', 'No users found for "{query}"', {
                       query: searchQuery.trim(),
                     })}
@@ -850,7 +861,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                         </p>
                       </div>
 
-                      <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180" />
+                      <AppIcon
+                        icon={ChevronRight}
+                        size="md"
+                        className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                      />
                     </button>
                   ))}
                 </div>
@@ -912,7 +927,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                 hasTrimmedSearch ? (
                   filteredCreators.length === 0 && !isSearchingUsers && !userSearchError ? (
                     <EmptyState
-                      icon={<Search className="w-7 h-7" />}
+                      icon={<AppIcon icon={Search} size="lg" />}
                       title={t('no_results_for_query', 'No results for "{query}"', {
                         query: searchQuery.trim(),
                       })}
@@ -935,7 +950,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                   )
                 ) : (
                   <EmptyState
-                    icon={<BookOpen className="w-7 h-7" />}
+                    icon={<AppIcon icon={BookOpen} size="lg" />}
                     title={t('catalog_empty_title', 'No webtoons published yet')}
                     description={t(
                       'catalog_empty_desc',

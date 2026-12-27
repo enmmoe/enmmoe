@@ -10,7 +10,14 @@ import {
 import { SocialNotification } from '../types';
 import { formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { EmojiText } from './AppleEmoji';
-import { Avatar, EmptyState, FullScreenScreen } from './ui';
+import {
+  AppIcon,
+  Avatar,
+  EmptyState,
+  FullScreenScreen,
+  InsetGroupedSection,
+  SegmentedControl,
+} from './ui';
 
 interface NotificationsModalProps {
   isOpen: boolean;
@@ -54,26 +61,36 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
       case 'like':
       case 'reaction':
         return (
-          <span className="w-5 h-5 rounded-full bg-[#FF2D55] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><Heart className="w-3 h-3 fill-current" /></span>
+          <span className="w-5 h-5 rounded-full bg-[#FF2D55] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center">
+            <AppIcon icon={Heart} size="xs" weight="emphasis" className="fill-current" />
+          </span>
         );
       case 'comment':
       case 'reply':
         return (
-          <span className="w-5 h-5 rounded-full bg-[#0A84FF] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><MessageCircle className="w-3 h-3" /></span>
+          <span className="w-5 h-5 rounded-full bg-[#0A84FF] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center">
+            <AppIcon icon={MessageCircle} size="xs" weight="emphasis" />
+          </span>
         );
       case 'follow':
       case 'follow_request':
         return (
-          <span className="w-5 h-5 rounded-full bg-[#5856D6] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><UserPlus className="w-3 h-3" /></span>
+          <span className="w-5 h-5 rounded-full bg-[#5856D6] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center">
+            <AppIcon icon={UserPlus} size="xs" weight="emphasis" />
+          </span>
         );
       case 'achievement':
       case 'streak':
         return (
-          <span className="w-5 h-5 rounded-full bg-[#FF9500] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><Sparkles className="w-3 h-3" /></span>
+          <span className="w-5 h-5 rounded-full bg-[#FF9500] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center">
+            <AppIcon icon={Sparkles} size="xs" weight="emphasis" />
+          </span>
         );
       default:
         return (
-          <span className="w-5 h-5 rounded-full bg-[#0A84FF] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><Bell className="w-3 h-3" /></span>
+          <span className="w-5 h-5 rounded-full bg-[#0A84FF] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center">
+            <AppIcon icon={Bell} size="xs" weight="emphasis" />
+          </span>
         );
     }
   };
@@ -86,6 +103,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
       onClose={onClose}
       leftAction="close"
       title={t('activity', 'Activity')}
+      largeTitle={t('activity', 'Activity')}
+      bgClassName="bg-[#F2F2F7] dark:bg-black"
       headerRight={
         <button
           type="button"
@@ -93,40 +112,38 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           disabled={unreadCount === 0}
           className="min-h-[44px] text-[14px] font-medium text-[#0A84FF] disabled:text-[#636366] dark:text-[#98989D] disabled:opacity-55 inline-flex items-center gap-1 px-2.5 rounded-lg cursor-pointer disabled:cursor-default ios-press"
         >
-          <CheckCheck className="w-4 h-4" />
+          <AppIcon icon={CheckCheck} size="sm" />
           <span>{t('read_all', 'Read all')}</span>
         </button>
       }
     >
-      <div className="px-4 py-3 space-y-3">
-        <div className="grid grid-cols-2 p-1 rounded-[12px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-          {(['all', 'mentions'] as const).map((filter) => (
-            <button
-              key={filter}
-              type="button"
-              onClick={() => setActiveFilter(filter)}
-              className={`min-h-[40px] py-1.5 rounded-[9px] text-[14px] font-medium transition-all cursor-pointer ${
-                activeFilter === filter
-                  ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                  : 'text-[#636366] dark:text-[#98989D]'
-              }`}
-            >
-              {filter === 'all' ? t('all_notifs', 'All') : t('mentions_notifs', 'Mentions')}
-            </button>
-          ))}
+      <div className="py-3 space-y-4">
+        <div className="px-4">
+          <SegmentedControl<'all' | 'mentions'>
+            layoutId="notifications-filter-pill"
+            value={activeFilter}
+            onChange={setActiveFilter}
+            ariaLabel={t('activity', 'Activity')}
+            options={[
+              { id: 'all', label: t('all_notifs', 'All') },
+              { id: 'mentions', label: t('mentions_notifs', 'Mentions') },
+            ]}
+          />
         </div>
 
         {filteredNotifs.length === 0 ? (
-          <EmptyState
-            icon={<Bell className="w-7 h-7" />}
-            title={t('no_notifications', 'No Notifications')}
-            description={t(
-              'no_notifications_desc',
-              'Likes, comments, and new subscribers will appear here.'
-            )}
-          />
+          <div className="px-4">
+            <EmptyState
+              icon={<AppIcon icon={Bell} size="lg" />}
+              title={t('no_notifications', 'No Notifications')}
+              description={t(
+                'no_notifications_desc',
+                'Likes, comments, and new subscribers will appear here.'
+              )}
+            />
+          </div>
         ) : (
-          <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+          <InsetGroupedSection insetDivider="icon">
             {filteredNotifs.map((notif) => (
               <div
                 key={notif.id}
@@ -139,7 +156,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                     onNotificationClick(notif);
                   }
                 }}
-                className="w-full min-h-[56px] py-3 flex items-center justify-between gap-3 text-start cursor-pointer ios-press"
+                className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors ios-press"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <button
@@ -218,7 +235,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                 )}
               </div>
             ))}
-          </div>
+          </InsetGroupedSection>
         )}
       </div>
     </FullScreenScreen>

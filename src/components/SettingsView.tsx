@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   AlertCircle,
   Bell,
@@ -58,14 +58,21 @@ import { fetchStudioStatus } from '../utils/adminCatalogApi';
 import { EmojiText } from './AppleEmoji';
 import { INITIAL_CREATORS } from '../data/socialMockData';
 import {
+  AppIcon,
   Avatar,
   Button,
   Dialog,
+  EdgeSwipeBack,
   EmptyState,
   FullScreenScreen,
+  InsetGroupedSection,
+  IosLargeTitle,
+  IosNavHeader,
   IosSettingIcon,
+  SegmentedControl,
   TextField,
   Toggle,
+  useNearestScrollScrolled,
 } from './ui';
 
 interface SettingsViewProps {
@@ -102,6 +109,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 }) => {
   const { language, t, isRtl } = useLanguage();
   const [studioAuthorized, setStudioAuthorized] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setStudioAuthorized(false);
@@ -532,6 +540,8 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     socialApi.toggleBlockUser(currentUser.id, targetUserId, false).catch(() => {});
   };
 
+  const isScrolled = useNearestScrollScrolled(rootRef, 12, activeSubScreen);
+
   if (activeSubScreen === 'language') {
     return (
       <LanguageScreen
@@ -543,6 +553,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
   return (
     <div
+      ref={rootRef}
       id="settings-view-container"
       dir={isRtl ? 'rtl' : 'ltr'}
       className="w-full min-h-full overflow-x-hidden bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
@@ -570,25 +581,27 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           onUpdateCloseFriends={(closeFriendIds) => onUpdateUser({ closeFriendIds })}
         />
       ) : (
-        <>
-          {/* Navigation Bar */}
-          <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
-            <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-              <div className="min-w-[76px] shrink-0 flex items-center justify-start">
-                <BackButton id="settings-back-btn" onClick={onBack} />
-              </div>
+        <EdgeSwipeBack onBack={onBack}>
+          <IosNavHeader
+            title={t('settings_title', 'Settings')}
+            largeTitle={t('settings_title', 'Settings')}
+            scrolled={isScrolled}
+            left={<BackButton id="settings-back-btn" onClick={onBack} />}
+            unscrolledBgClassName="bg-[#F2F2F7]/80 dark:bg-black/80 backdrop-blur-xl"
+            scrolledBgClassName="bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl"
+          />
 
-              <h1 className="text-[17px] font-semibold tracking-tight truncate text-center">
-                {t('settings_title', 'Settings')}
-              </h1>
+          <main className="w-full max-w-2xl mx-auto pb-12 space-y-6 pt-1">
+            <IosLargeTitle
+              title={t('settings_title', 'Settings')}
+              collapsed={isScrolled}
+            />
 
-              <div className="min-w-[76px] shrink-0" />
-            </div>
-          </header>
-
-          {/* Full-width compact continuous Settings list */}
-          <main className="w-full max-w-2xl mx-auto pb-12">
-            <div className="w-full bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+            {/* 1. Account */}
+            <InsetGroupedSection
+              title={t('settings_account', 'Account')}
+              insetDivider="icon"
+            >
               <button
                 id="settings-item-account"
                 type="button"
@@ -599,7 +612,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <IosSettingIcon icon={UserCircle2} bg="#0A84FF" />
                   <span className="text-[17px] truncate">{t('settings_account', 'Account')}</span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
 
               <button
@@ -614,7 +631,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('password_and_security', 'Password & Security')}
                   </span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
 
               <button
@@ -629,7 +650,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('active_sessions', 'Active Sessions')}
                   </span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
 
               {onOpenStudio && studioAuthorized && (
@@ -645,10 +670,20 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {t('studio_title', 'Publishing Studio')}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                  />
                 </button>
               )}
+            </InsetGroupedSection>
 
+            {/* 2. Privacy & Safety */}
+            <InsetGroupedSection
+              title={t('privacy_safety', 'Privacy & Safety')}
+              insetDivider="icon"
+            >
               <button
                 id="settings-item-privacy"
                 type="button"
@@ -659,7 +694,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <IosSettingIcon icon={Lock} bg="#30B0C7" />
                   <span className="text-[17px] truncate">{t('profile_privacy', 'Profile Privacy')}</span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
 
               <button
@@ -678,7 +717,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {closeFriendsCount}
                     </span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
+                  />
                 </div>
               </button>
 
@@ -698,10 +741,20 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {blockedCount}
                     </span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
+                  />
                 </div>
               </button>
+            </InsetGroupedSection>
 
+            {/* 3. Preferences */}
+            <InsetGroupedSection
+              title={t('settings_section_preferences', 'Preferences')}
+              insetDivider="icon"
+            >
               <button
                 id="settings-item-appearance"
                 type="button"
@@ -714,7 +767,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-[15px] text-[#636366] dark:text-[#98989D]">{themeLabel}</span>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
+                  />
                 </div>
               </button>
 
@@ -730,7 +787,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('media_and_playback', 'Media & Playback')}
                   </span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
 
               <button
@@ -745,7 +806,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-[15px] text-[#636366] dark:text-[#98989D] truncate max-w-[110px]">{currentLangLabel}</span>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
+                  />
                 </div>
               </button>
 
@@ -771,7 +836,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <IosSettingIcon icon={Bell} bg="#FF3B30" />
                   <span className="text-[17px] truncate">{t('notifications_mute', 'Notifications & Mute')}</span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
 
               <button
@@ -788,10 +857,20 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <span className="text-[15px] text-[#636366] dark:text-[#98989D] tabular-nums">
                     {favouritePosts.length}
                   </span>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
+                  />
                 </div>
               </button>
+            </InsetGroupedSection>
 
+            {/* 4. Support */}
+            <InsetGroupedSection
+              title={t('settings_section_support', 'Support')}
+              insetDivider="icon"
+            >
               <button
                 id="settings-item-help"
                 type="button"
@@ -802,7 +881,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <IosSettingIcon icon={HelpCircle} bg="#0A84FF" />
                   <span className="text-[17px] truncate">{t('help_feedback', 'Help')}</span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
 
               <button
@@ -817,10 +900,20 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-[15px] text-[#636366] dark:text-[#98989D]">v2.0</span>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
+                  />
                 </div>
               </button>
+            </InsetGroupedSection>
 
+            {/* 5. Account Actions */}
+            <InsetGroupedSection
+              title={t('settings_section_actions', 'Account Actions')}
+              insetDivider="icon"
+            >
               {(onOpenAccountSwitcher || onOpenAuthModal) && (
                 <button
                   id="settings-item-switch-account"
@@ -837,7 +930,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {t('logout_switch', 'Switch Account')}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                  />
                 </button>
               )}
 
@@ -854,7 +951,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {t('log_out', 'Log Out')}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                  />
                 </button>
               )}
 
@@ -870,7 +971,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('clear_local_data', 'Clear Local Data & Log Out')}
                   </span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
 
               <button
@@ -885,11 +990,15 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('delete_account_permanently', 'Delete Account Permanently')}
                   </span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </button>
-            </div>
+            </InsetGroupedSection>
           </main>
-        </>
+        </EdgeSwipeBack>
       )}
 
       {/* Email Verification & Messaging Full-Screen */}
@@ -902,80 +1011,81 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         }}
         leftAction="back"
         title={t('email_and_verification', 'Email & Verification')}
+        largeTitle={t('email_and_verification', 'Email & Verification')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
-        <div className="p-4 space-y-4">
+        <div className="py-4 space-y-5">
           {emailError && (
-            <div className="p-3 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/25 dark:border-white/25 text-black dark:text-white text-[14px] font-medium flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
+            <div className="mx-4 p-3 rounded-[14px] bg-white dark:bg-[#1C1C1E] border border-[#FF3B30]/30 text-black dark:text-white text-[14px] font-medium flex items-center gap-2">
+              <AppIcon icon={AlertCircle} size="sm" className="text-[#FF3B30] shrink-0" />
               <span>{emailError}</span>
             </div>
           )}
           {emailStatus && (
-            <p className="px-1 text-[13px] font-medium text-[#0A84FF] flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-[#0A84FF] shrink-0" />
+            <p className="px-5 text-[13px] font-medium text-[#0A84FF] flex items-center gap-1.5">
+              <AppIcon icon={CheckCircle2} size="sm" className="text-[#0A84FF] shrink-0" />
               <span>{emailStatus}</span>
             </p>
           )}
 
-          <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase text-start">
-                {t('linked_email', 'Linked Email')}
-              </span>
-              <span
-                className={`text-[13px] font-semibold ${
-                  isEmailVerified
-                    ? 'text-[#0A84FF]'
-                    : 'text-[#636366] dark:text-[#98989D]'
-                }`}
-              >
-                {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
-              </span>
-            </div>
+          <InsetGroupedSection
+            title={t('linked_email', 'Linked Email')}
+            insetDivider="text"
+          >
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase text-start">
+                  {t('email_status', 'Email Status')}
+                </span>
+                <span
+                  className={`text-[13px] font-semibold ${
+                    isEmailVerified
+                      ? 'text-[#0A84FF]'
+                      : 'text-[#636366] dark:text-[#98989D]'
+                  }`}
+                >
+                  {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
+                </span>
+              </div>
 
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[16px] font-medium truncate text-start">
-                {email || t('no_email_linked', 'No email linked')}
-              </p>
-              <Button
-                id="email-change-btn"
-                variant="secondary"
-                size="sm"
-                disabled
-                aria-disabled="true"
-                className="bg-white dark:bg-[#1C1C1E] opacity-60 shrink-0"
-              >
-                {email ? t('change', 'Change') : t('unavailable', 'Unavailable')}
-              </Button>
-            </div>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[16px] font-medium truncate text-start">
+                  {email || t('no_email_linked', 'No email linked')}
+                </p>
+                <Button
+                  id="email-change-btn"
+                  variant="secondary"
+                  size="sm"
+                  disabled
+                  aria-disabled="true"
+                  className="opacity-60 shrink-0"
+                >
+                  {email ? t('change', 'Change') : t('unavailable', 'Unavailable')}
+                </Button>
+              </div>
 
-            <div
-              id="email-change-unavailable-notice"
-              role="note"
-              className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-[13px] text-[#636366] dark:text-[#98989D] leading-relaxed flex items-start gap-2.5 text-start"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#0A84FF] shrink-0 mt-0.5" />
-              <span>{emailChangeUnavailableMsg}</span>
+              <div
+                id="email-change-unavailable-notice"
+                role="note"
+                className="p-3 rounded-[12px] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[13px] text-[#636366] dark:text-[#98989D] leading-relaxed flex items-start gap-2.5 text-start"
+              >
+                <AppIcon icon={ShieldCheck} size="sm" className="text-[#0A84FF] shrink-0 mt-0.5" />
+                <span>{emailChangeUnavailableMsg}</span>
+              </div>
             </div>
-          </div>
+          </InsetGroupedSection>
 
           {emailLogs.length > 0 && (
-            <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2">
-              <p className="text-[12px] font-semibold text-[#636366] dark:text-[#98989D] uppercase text-start">
-                {t('recent_logs', 'Recent Logs')}
-              </p>
+            <InsetGroupedSection title={t('recent_logs', 'Recent Logs')} insetDivider="text">
               {emailLogs.slice(0, 3).map((log) => (
-                <div
-                  key={log.id}
-                  className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[13px] text-start"
-                >
+                <div key={log.id} className="px-4 py-3 text-[13px] text-start">
                   <p className="font-semibold truncate">{log.subject}</p>
-                  <p className="text-[#636366] dark:text-[#98989D] text-[12px]">
+                  <p className="text-[#636366] dark:text-[#98989D] text-[12px] mt-0.5">
                     {formatLocalizedTime(log.timestamp, language)} · {log.status}
                   </p>
                 </div>
               ))}
-            </div>
+            </InsetGroupedSection>
           )}
         </div>
       </FullScreenScreen>
@@ -986,44 +1096,28 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         onClose={() => setActiveSubModal(null)}
         leftAction="back"
         title={t('appearance_title', 'Appearance')}
+        largeTitle={t('appearance_title', 'Appearance')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
-        <div className="p-4 space-y-5">
-          <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
-              {t('theme_mode', 'Theme')}
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
+        <div className="py-4 space-y-6">
+          <InsetGroupedSection title={t('theme_mode', 'Theme')} insetDivider="none">
+            <div className="p-3">
+              <SegmentedControl
+                layoutId="settings-theme-mode"
+                value={(currentUser.theme || 'dark') as 'system' | 'light' | 'dark'}
+                onChange={(val) => onUpdateUser({ theme: val })}
+                ariaLabel={t('theme_mode', 'Theme')}
+                options={[
                   { id: 'system', label: t('theme_system', 'System') },
                   { id: 'light', label: t('theme_light', 'Light') },
                   { id: 'dark', label: t('theme_dark', 'Dark') },
-                ] as const
-              ).map((opt) => {
-                const active = (currentUser.theme || 'dark') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onUpdateUser({ theme: opt.id })}
-                    className={`min-h-[44px] px-3 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
-                      active
-                        ? 'bg-[#0A84FF] text-white'
-                        : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+                ]}
+              />
             </div>
-          </div>
+          </InsetGroupedSection>
 
-          <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
-              {t('text_size', 'Text Size')}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
+          <InsetGroupedSection title={t('text_size', 'Text Size')} insetDivider="none">
+            <div className="p-3 grid grid-cols-2 gap-2">
               {TEXT_SIZE_OPTIONS.map((opt) => {
                 const active = (quietPrefs.textSize || 'default') === opt.id;
                 const labelMap: Record<TextSizeOption, string> = {
@@ -1037,7 +1131,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     key={opt.id}
                     type="button"
                     onClick={() => updateQuietAndSensory({ textSize: opt.id })}
-                    className={`min-h-[44px] px-3 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
+                    className={`min-h-[44px] px-3 rounded-[12px] text-[14px] font-semibold cursor-pointer ios-press active:scale-[0.98] transition-all ${
                       active
                         ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
@@ -1048,10 +1142,10 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 );
               })}
             </div>
-          </div>
+          </InsetGroupedSection>
 
-          <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-            <div className="p-3.5 flex items-center justify-between gap-3">
+          <InsetGroupedSection insetDivider="text">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <div className="text-start">
                 <p className="text-[16px] font-medium">{t('reduce_motion', 'Reduce Motion')}</p>
                 <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
@@ -1064,7 +1158,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 ariaLabel={t('reduce_motion', 'Reduce Motion')}
               />
             </div>
-            <div className="p-3.5 flex items-center justify-between gap-3">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <div className="text-start">
                 <p className="text-[16px] font-medium">
                   {t('reduce_transparency', 'Reduce Transparency')}
@@ -1079,7 +1173,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 ariaLabel={t('reduce_transparency', 'Reduce Transparency')}
               />
             </div>
-          </div>
+          </InsetGroupedSection>
         </div>
       </FullScreenScreen>
 
@@ -1089,94 +1183,60 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         onClose={() => setActiveSubModal(null)}
         leftAction="back"
         title={t('media_and_playback', 'Media & Playback')}
+        largeTitle={t('media_and_playback', 'Media & Playback')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
-        <div className="p-4 space-y-5">
-          <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
-              {t('image_quality', 'Image Quality')}
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
+        <div className="py-4 space-y-6">
+          <InsetGroupedSection title={t('image_quality', 'Image Quality')} insetDivider="none">
+            <div className="p-3">
+              <SegmentedControl
+                layoutId="settings-image-quality"
+                value={mediaPrefs.imageQuality}
+                onChange={(val) => updateMediaPref('imageQuality', val)}
+                ariaLabel={t('image_quality', 'Image Quality')}
+                options={[
                   { id: 'auto', label: t('quality_auto', 'Auto') },
                   { id: 'high', label: t('quality_high', 'High') },
                   { id: 'data_saver', label: t('quality_data_saver', 'Data Saver') },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => updateMediaPref('imageQuality', opt.id)}
-                  className={`min-h-[44px] px-2 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
-                    mediaPrefs.imageQuality === opt.id
-                      ? 'bg-[#0A84FF] text-white'
-                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+                ]}
+              />
             </div>
-          </div>
+          </InsetGroupedSection>
 
-          <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
-              {t('story_audio_default', 'Story Audio Default')}
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
+          <InsetGroupedSection title={t('story_audio_default', 'Story Audio Default')} insetDivider="none">
+            <div className="p-3">
+              <SegmentedControl
+                layoutId="settings-story-audio"
+                value={mediaPrefs.storyAudioDefault}
+                onChange={(val) => updateMediaPref('storyAudioDefault', val)}
+                ariaLabel={t('story_audio_default', 'Story Audio Default')}
+                options={[
                   { id: 'muted', label: t('audio_muted', 'Muted') },
                   { id: 'unmuted', label: t('audio_unmuted', 'Unmuted') },
                   { id: 'remember', label: t('audio_remember', 'Remember') },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => updateMediaPref('storyAudioDefault', opt.id)}
-                  className={`min-h-[44px] px-2 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
-                    mediaPrefs.storyAudioDefault === opt.id
-                      ? 'bg-[#0A84FF] text-white'
-                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+                ]}
+              />
             </div>
-          </div>
+          </InsetGroupedSection>
 
-          <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
-              {t('video_autoplay', 'Video Autoplay')}
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
+          <InsetGroupedSection title={t('video_autoplay', 'Video Autoplay')} insetDivider="none">
+            <div className="p-3">
+              <SegmentedControl
+                layoutId="settings-video-autoplay"
+                value={mediaPrefs.videoAutoplay}
+                onChange={(val) => updateMediaPref('videoAutoplay', val)}
+                ariaLabel={t('video_autoplay', 'Video Autoplay')}
+                options={[
                   { id: 'always', label: t('autoplay_always', 'Always') },
                   { id: 'wifi', label: t('autoplay_wifi', 'Wi-Fi') },
                   { id: 'never', label: t('autoplay_never', 'Never') },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => updateMediaPref('videoAutoplay', opt.id)}
-                  className={`min-h-[44px] px-2 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
-                    mediaPrefs.videoAutoplay === opt.id
-                      ? 'bg-[#0A84FF] text-white'
-                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+                ]}
+              />
             </div>
-          </div>
+          </InsetGroupedSection>
 
-          <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-            <div className="p-3.5 flex items-center justify-between gap-3">
+          <InsetGroupedSection insetDivider="text">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <span className="text-[16px]">{t('haptics_enabled', 'Haptic Feedback')}</span>
               <Toggle
                 checked={quietPrefs.hapticsEnabled}
@@ -1184,7 +1244,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 ariaLabel={t('haptics_enabled', 'Haptic Feedback')}
               />
             </div>
-            <div className="p-3.5 flex items-center justify-between gap-3">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <span className="text-[16px]">{t('sound_effects', 'Sound Effects')}</span>
               <Toggle
                 checked={quietPrefs.soundEffectsEnabled}
@@ -1192,7 +1252,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 ariaLabel={t('sound_effects', 'Sound Effects')}
               />
             </div>
-          </div>
+          </InsetGroupedSection>
         </div>
       </FullScreenScreen>
 
@@ -1202,21 +1262,23 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         onClose={() => setActiveSubModal(null)}
         leftAction="back"
         title={t('password_and_security', 'Password & Security')}
+        largeTitle={t('password_and_security', 'Password & Security')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
         <form onSubmit={handleChangePassword} className="p-4 space-y-4">
           {passwordStatus && (
             <div
-              className={`p-3 rounded-xl text-[14px] font-medium flex items-center gap-2 ${
+              className={`p-3 rounded-[14px] text-[14px] font-medium flex items-center gap-2 ${
                 passwordStatus.kind === 'success'
                   ? 'bg-[#0A84FF]/10 text-[#0A84FF]'
                   : 'bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A]'
               }`}
             >
-              {passwordStatus.kind === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              )}
+              <AppIcon
+                icon={passwordStatus.kind === 'success' ? CheckCircle2 : AlertCircle}
+                size="sm"
+                className="shrink-0"
+              />
               <span>{passwordStatus.text}</span>
             </div>
           )}
@@ -1275,11 +1337,13 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         onClose={() => setActiveSubModal(null)}
         leftAction="back"
         title={t('active_sessions', 'Active Sessions')}
+        largeTitle={t('active_sessions', 'Active Sessions')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
-        <div className="p-4 space-y-4">
+        <div className="py-4 space-y-4">
           {sessionsError && (
-            <div className="p-3 rounded-xl bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div className="mx-4 p-3 rounded-[14px] bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] flex items-center gap-2">
+              <AppIcon icon={AlertCircle} size="sm" className="shrink-0" />
               <span>{sessionsError}</span>
             </div>
           )}
@@ -1289,55 +1353,61 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
               {t('loading', 'Loading...')}
             </p>
           ) : sessionsList.length === 0 ? (
-            <EmptyState
-              icon={<MonitorSmartphone className="w-7 h-7" />}
-              title={t('no_sessions_found', 'No active sessions')}
-              description={t('sessions_empty_desc', 'Your signed-in devices will appear here.')}
-            />
+            <div className="px-4">
+              <EmptyState
+                icon={<AppIcon icon={MonitorSmartphone} size="lg" />}
+                title={t('no_sessions_found', 'No active sessions')}
+                description={t('sessions_empty_desc', 'Your signed-in devices will appear here.')}
+              />
+            </div>
           ) : (
-            <div className="space-y-2.5">
-              {sessionsList.map((s) => (
-                <div
-                  key={s.sessionId}
-                  className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 text-start">
-                    <div className="flex items-center gap-2">
-                      <p className="text-[15px] font-semibold truncate">
-                        {s.deviceLabel || t('unknown_device', 'Web Browser')}
+            <div className="space-y-4">
+              <InsetGroupedSection insetDivider="text">
+                {sessionsList.map((s) => (
+                  <div
+                    key={s.sessionId}
+                    className="px-4 py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 text-start">
+                      <div className="flex items-center gap-2">
+                        <p className="text-[15px] font-semibold truncate">
+                          {s.deviceLabel || t('unknown_device', 'Web Browser')}
+                        </p>
+                        {s.isCurrent && (
+                          <span className="text-[11px] font-semibold text-[#0A84FF] shrink-0">
+                            {t('this_device', 'This device')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
+                        {formatLocalizedTime(s.lastSeenAt || s.issuedAt, language)}
                       </p>
-                      {s.isCurrent && (
-                        <span className="text-[11px] font-semibold text-[#0A84FF] shrink-0">
-                          {t('this_device', 'This device')}
-                        </span>
-                      )}
                     </div>
-                    <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
-                      {formatLocalizedTime(s.lastSeenAt || s.issuedAt, language)}
-                    </p>
+                    {!s.isCurrent && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={revokingSessionId === s.sessionId}
+                        onClick={() => handleRevokeSession(s.sessionId)}
+                      >
+                        {t('sign_out_action', 'Sign Out')}
+                      </Button>
+                    )}
                   </div>
-                  {!s.isCurrent && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={revokingSessionId === s.sessionId}
-                      onClick={() => handleRevokeSession(s.sessionId)}
-                    >
-                      {t('sign_out_action', 'Sign Out')}
-                    </Button>
-                  )}
-                </div>
-              ))}
+                ))}
+              </InsetGroupedSection>
               {sessionsList.length > 1 && (
-                <Button
-                  variant="secondary"
-                  size="md"
-                  fullWidth
-                  className="text-[#FF3B30] dark:text-[#FF453A]"
-                  onClick={handleRevokeOthers}
-                >
-                  {t('sign_out_other_devices', 'Sign Out All Other Devices')}
-                </Button>
+                <div className="px-4">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    fullWidth
+                    className="bg-white dark:bg-[#1C1C1E] text-[#FF3B30] dark:text-[#FF453A]"
+                    onClick={handleRevokeOthers}
+                  >
+                    {t('sign_out_other_devices', 'Sign Out All Other Devices')}
+                  </Button>
+                </div>
               )}
             </div>
           )}
@@ -1350,10 +1420,12 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         onClose={() => setActiveSubModal(null)}
         leftAction="back"
         title={t('notifications_mute', 'Notifications & Mute')}
+        largeTitle={t('notifications_mute', 'Notifications & Mute')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
-        <div className="p-4 space-y-4">
-          <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-            <div className="p-3.5 flex items-center justify-between">
+        <div className="py-4 space-y-6">
+          <InsetGroupedSection insetDivider="text">
+            <div className="px-4 py-3 flex items-center justify-between">
               <span className="text-[16px]">{t('mute_messages', 'Mute Direct Messages')}</span>
               <Toggle
                 checked={muteMessages}
@@ -1366,7 +1438,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 }}
               />
             </div>
-            <div className="p-3.5 flex items-center justify-between">
+            <div className="px-4 py-3 flex items-center justify-between">
               <span className="text-[16px]">{t('pause_push_alerts', 'Pause Push Alerts')}</span>
               <Toggle
                 checked={muteNotifications}
@@ -1379,136 +1451,117 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 }}
               />
             </div>
-          </div>
+          </InsetGroupedSection>
 
           {/* Quiet Hours Schedule */}
-          <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1">
-              {t('quiet_hours', 'Quiet Hours')}
-            </p>
-            <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-              <div className="p-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[16px] font-medium">{t('enable_quiet_hours', 'Enable Quiet Hours')}</p>
-                  <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
-                    {quietPrefs.quietHoursEnabled && isWithinQuietHours(quietPrefs)
-                      ? t('quiet_hours_active_desc', 'Active now — alerts and chimes silenced')
-                      : t('quiet_hours_inactive_desc', 'Silence alert chimes & streak popups during rest hours')}
-                  </p>
-                </div>
-                <Toggle
-                  checked={quietPrefs.quietHoursEnabled}
-                  onChange={(v) => updateQuietAndSensory({ quietHoursEnabled: v })}
-                  ariaLabel={t('enable_quiet_hours', 'Enable Quiet Hours')}
-                />
+          <InsetGroupedSection title={t('quiet_hours', 'Quiet Hours')} insetDivider="text">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[16px] font-medium">{t('enable_quiet_hours', 'Enable Quiet Hours')}</p>
+                <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
+                  {quietPrefs.quietHoursEnabled && isWithinQuietHours(quietPrefs)
+                    ? t('quiet_hours_active_desc', 'Active now — alerts and chimes silenced')
+                    : t('quiet_hours_inactive_desc', 'Silence alert chimes & streak popups during rest hours')}
+                </p>
               </div>
-              {quietPrefs.quietHoursEnabled && (
-                <div className="p-3.5 grid grid-cols-2 gap-3">
-                  <label className="space-y-1">
-                    <span className="text-[12px] text-[#636366] dark:text-[#98989D] block">{t('start_label', 'Start')}</span>
-                    <input
-                      type="time"
-                      aria-label={t('quiet_hours_start_time', 'Quiet Hours start time')}
-                      value={quietPrefs.quietHoursStart}
-                      onChange={(e) =>
-                        updateQuietAndSensory({ quietHoursStart: e.target.value || '22:00' })
-                      }
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] text-[15px] text-black dark:text-white outline-none"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[12px] text-[#636366] dark:text-[#98989D] block">{t('end_label', 'End')}</span>
-                    <input
-                      type="time"
-                      aria-label={t('quiet_hours_end_time', 'Quiet Hours end time')}
-                      value={quietPrefs.quietHoursEnd}
-                      onChange={(e) =>
-                        updateQuietAndSensory({ quietHoursEnd: e.target.value || '07:00' })
-                      }
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] text-[15px] text-black dark:text-white outline-none"
-                    />
-                  </label>
-                </div>
-              )}
+              <Toggle
+                checked={quietPrefs.quietHoursEnabled}
+                onChange={(v) => updateQuietAndSensory({ quietHoursEnabled: v })}
+                ariaLabel={t('enable_quiet_hours', 'Enable Quiet Hours')}
+              />
             </div>
-          </div>
+            {quietPrefs.quietHoursEnabled && (
+              <div className="px-4 py-3 grid grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="text-[12px] text-[#636366] dark:text-[#98989D] block">{t('start_label', 'Start')}</span>
+                  <input
+                    type="time"
+                    aria-label={t('quiet_hours_start_time', 'Quiet Hours start time')}
+                    value={quietPrefs.quietHoursStart}
+                    onChange={(e) =>
+                      updateQuietAndSensory({ quietHoursStart: e.target.value || '22:00' })
+                    }
+                    className="w-full px-3 py-2 rounded-[12px] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white outline-none"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[12px] text-[#636366] dark:text-[#98989D] block">{t('end_label', 'End')}</span>
+                  <input
+                    type="time"
+                    aria-label={t('quiet_hours_end_time', 'Quiet Hours end time')}
+                    value={quietPrefs.quietHoursEnd}
+                    onChange={(e) =>
+                      updateQuietAndSensory({ quietHoursEnd: e.target.value || '07:00' })
+                    }
+                    className="w-full px-3 py-2 rounded-[12px] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white outline-none"
+                  />
+                </label>
+              </div>
+            )}
+          </InsetGroupedSection>
 
           {/* Notification Categories */}
-          <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
-              {t('notification_categories', 'Alert Categories')}
-            </p>
-            <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-              {(
-                [
-                  { key: 'likes', label: t('notif_likes', 'Likes') },
-                  { key: 'comments', label: t('notif_comments', 'Comments') },
-                  { key: 'follows', label: t('notif_follows', 'New Followers') },
-                  { key: 'messages', label: t('notif_messages', 'Messages') },
-                  { key: 'streaks', label: t('notif_streaks', 'Streaks') },
-                  { key: 'achievements', label: t('notif_achievements', 'Achievements') },
-                  { key: 'newEpisodes', label: t('notif_new_episodes', 'New Episodes') },
-                ] as const
-              ).map((item) => (
-                <div key={item.key} className="p-3.5 flex items-center justify-between gap-3">
-                  <span className="text-[16px]">{item.label}</span>
-                  <Toggle
-                    checked={notifPrefs[item.key]}
-                    onChange={(v) => updateNotifCategory(item.key, v)}
-                    ariaLabel={item.label}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
+          <InsetGroupedSection title={t('notification_categories', 'Alert Categories')} insetDivider="text">
+            {(
+              [
+                { key: 'likes', label: t('notif_likes', 'Likes') },
+                { key: 'comments', label: t('notif_comments', 'Comments') },
+                { key: 'follows', label: t('notif_follows', 'New Followers') },
+                { key: 'messages', label: t('notif_messages', 'Messages') },
+                { key: 'streaks', label: t('notif_streaks', 'Streaks') },
+                { key: 'achievements', label: t('notif_achievements', 'Achievements') },
+                { key: 'newEpisodes', label: t('notif_new_episodes', 'New Episodes') },
+              ] as const
+            ).map((item) => (
+              <div key={item.key} className="px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-[16px]">{item.label}</span>
+                <Toggle
+                  checked={notifPrefs[item.key]}
+                  onChange={(v) => updateNotifCategory(item.key, v)}
+                  ariaLabel={item.label}
+                />
+              </div>
+            ))}
+          </InsetGroupedSection>
 
           {/* Streak Notifications */}
-          <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 flex items-center gap-1.5">
-              <EnmmoeFlame status="active" size="xs" />
-              <span>{t('streak_notifications', 'Streak Notifications')}</span>
-            </p>
-            <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-              <div className="p-3.5 flex items-center justify-between">
+          <InsetGroupedSection title={t('streak_notifications', 'Streak Notifications')} insetDivider="text">
+            <div className="px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <EnmmoeFlame status="active" size="xs" />
                 <span className="text-[16px]">{t('show_streak_badges', 'Show Streak Badges')}</span>
-                <Toggle
-                  checked={quietPrefs.showStreakBadges}
-                  onChange={(v) => updateQuietAndSensory({ showStreakBadges: v })}
-                  ariaLabel={t('show_streak_badges', 'Show Streak Badges')}
-                />
               </div>
-              <div className="p-3.5 flex items-center justify-between">
-                <span className="text-[16px]">{t('reading_streak_alerts', 'Reading Streak Alerts')}</span>
-                <Toggle
-                  checked={quietPrefs.readingStreakNotifs}
-                  onChange={(v) => updateQuietAndSensory({ readingStreakNotifs: v })}
-                  ariaLabel={t('reading_streak_alerts', 'Reading Streak Alerts')}
-                />
-              </div>
-              <div className="p-3.5 flex items-center justify-between">
-                <span className="text-[16px]">{t('chat_streak_alerts', 'Chat Streak Alerts')}</span>
-                <Toggle
-                  checked={quietPrefs.chatStreakNotifs}
-                  onChange={(v) => updateQuietAndSensory({ chatStreakNotifs: v })}
-                  ariaLabel={t('chat_streak_alerts', 'Chat Streak Alerts')}
-                />
-              </div>
+              <Toggle
+                checked={quietPrefs.showStreakBadges}
+                onChange={(v) => updateQuietAndSensory({ showStreakBadges: v })}
+                ariaLabel={t('show_streak_badges', 'Show Streak Badges')}
+              />
             </div>
-          </div>
+            <div className="px-4 py-3 flex items-center justify-between">
+              <span className="text-[16px]">{t('reading_streak_alerts', 'Reading Streak Alerts')}</span>
+              <Toggle
+                checked={quietPrefs.readingStreakNotifs}
+                onChange={(v) => updateQuietAndSensory({ readingStreakNotifs: v })}
+                ariaLabel={t('reading_streak_alerts', 'Reading Streak Alerts')}
+              />
+            </div>
+            <div className="px-4 py-3 flex items-center justify-between">
+              <span className="text-[16px]">{t('chat_streak_alerts', 'Chat Streak Alerts')}</span>
+              <Toggle
+                checked={quietPrefs.chatStreakNotifs}
+                onChange={(v) => updateQuietAndSensory({ chatStreakNotifs: v })}
+                ariaLabel={t('chat_streak_alerts', 'Chat Streak Alerts')}
+              />
+            </div>
+          </InsetGroupedSection>
 
           {mutedUsers.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
-                {t('muted_accounts', 'Muted Accounts')}
-              </p>
+            <InsetGroupedSection title={t('muted_accounts', 'Muted Accounts')} insetDivider="icon">
               {mutedUsers.map((u) => (
-                <div
-                  key={u.id}
-                  className="p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-2.5">
+                <div key={u.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <Avatar src={u.avatar} name={u.name} size="sm" />
-                    <span className="text-[15px] font-medium">{u.name}</span>
+                    <span className="text-[15px] font-medium truncate">{u.name}</span>
                   </div>
                   <Button
                     variant="secondary"
@@ -1523,7 +1576,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   </Button>
                 </div>
               ))}
-            </div>
+            </InsetGroupedSection>
           )}
         </div>
       </FullScreenScreen>
@@ -1534,20 +1587,24 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         onClose={() => setActiveSubModal(null)}
         leftAction="back"
         title={t('saved_items', 'Saved Items')}
+        largeTitle={t('saved_items', 'Saved Items')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
-        <div className="p-4">
+        <div className="py-4">
           {favouritePosts.length === 0 ? (
-            <EmptyState
-              icon={<Bookmark className="w-7 h-7" />}
-              title={t('no_saved_yet', 'No saved items')}
-              description={t('saved_items_empty_desc', 'Posts and series you bookmark appear here.')}
-            />
+            <div className="px-4">
+              <EmptyState
+                icon={<AppIcon icon={Bookmark} size="lg" />}
+                title={t('no_saved_yet', 'No saved items')}
+                description={t('saved_items_empty_desc', 'Posts and series you bookmark appear here.')}
+              />
+            </div>
           ) : (
-            <div className="space-y-2.5">
+            <InsetGroupedSection insetDivider="text">
               {favouritePosts.map((post) => (
                 <div
                   key={post.id}
-                  className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between gap-3"
+                  className="px-4 py-3 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 text-start">
                     <p className="text-[15px] font-semibold truncate">{post.authorName}</p>
@@ -1571,7 +1628,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   </Button>
                 </div>
               ))}
-            </div>
+            </InsetGroupedSection>
           )}
         </div>
       </FullScreenScreen>
@@ -1585,76 +1642,83 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         }}
         leftAction="back"
         title={t('help_feedback', 'Help')}
+        largeTitle={t('help_feedback', 'Help')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
-        <div className="p-4 space-y-4">
-          <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2 text-[14px] text-[#636366] dark:text-[#98989D] text-start">
-            <p className="font-semibold text-black dark:text-white text-[15px]">
-              {t('reading_community_guide', 'Reading & Community Guide')}
-            </p>
-            <p>
-              {t(
-                'reading_community_guide_desc',
-                'Tap any series card on Home or Search to browse episodes, adjust reader preferences, and leave episode comments.'
-              )}
-            </p>
-          </div>
-          <textarea
-            rows={4}
-            value={feedbackMessage}
-            onChange={(e) => {
-              setFeedbackMessage(e.target.value);
-              if (feedbackStatus) setFeedbackStatus(null);
-            }}
-            placeholder={t('feedback_placeholder', 'Share a suggestion or report an issue with enmmoe...')}
-            className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
-          />
-          {feedbackStatus && (
-            <p
-              className={`px-1 text-[13px] font-medium ${
-                feedbackStatus.kind === 'success'
-                  ? 'text-[#0A84FF]'
-                  : 'text-[#FF3B30] dark:text-[#FF453A]'
-              }`}
+        <div className="py-4 space-y-5">
+          <InsetGroupedSection insetDivider="none">
+            <div className="p-4 space-y-2 text-[14px] text-[#636366] dark:text-[#98989D] text-start">
+              <p className="font-semibold text-black dark:text-white text-[15px]">
+                {t('reading_community_guide', 'Reading & Community Guide')}
+              </p>
+              <p>
+                {t(
+                  'reading_community_guide_desc',
+                  'Tap any series card on Home or Search to browse episodes, adjust reader preferences, and leave episode comments.'
+                )}
+              </p>
+            </div>
+          </InsetGroupedSection>
+
+          <div className="px-4 space-y-3">
+            <textarea
+              rows={4}
+              value={feedbackMessage}
+              onChange={(e) => {
+                setFeedbackMessage(e.target.value);
+                if (feedbackStatus) setFeedbackStatus(null);
+              }}
+              placeholder={t('feedback_placeholder', 'Share a suggestion or report an issue with enmmoe...')}
+              className="w-full p-3.5 rounded-[14px] bg-white dark:bg-[#1C1C1E] text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
+            />
+            {feedbackStatus && (
+              <p
+                className={`px-1 text-[13px] font-medium ${
+                  feedbackStatus.kind === 'success'
+                    ? 'text-[#0A84FF]'
+                    : 'text-[#FF3B30] dark:text-[#FF453A]'
+                }`}
+              >
+                {feedbackStatus.text}
+              </p>
+            )}
+            <Button
+              variant="primary"
+              size="md"
+              fullWidth
+              loading={isSubmittingFeedback}
+              disabled={!feedbackMessage.trim() || isSubmittingFeedback}
+              onClick={async () => {
+                const notes = feedbackMessage.trim();
+                if (!notes) return;
+                setIsSubmittingFeedback(true);
+                setFeedbackStatus(null);
+                try {
+                  await socialApi.submitReport({
+                    reporterId: currentUser.id,
+                    targetType: 'app',
+                    targetId: 'settings-feedback',
+                    reason: 'other',
+                    notes,
+                  });
+                  setFeedbackMessage('');
+                  setFeedbackStatus({
+                    kind: 'success',
+                    text: t('feedback_thanks', 'Thank you for your feedback.'),
+                  });
+                } catch {
+                  setFeedbackStatus({
+                    kind: 'error',
+                    text: t('feedback_failed', 'Could not submit feedback right now.'),
+                  });
+                } finally {
+                  setIsSubmittingFeedback(false);
+                }
+              }}
             >
-              {feedbackStatus.text}
-            </p>
-          )}
-          <Button
-            variant="primary"
-            size="md"
-            fullWidth
-            loading={isSubmittingFeedback}
-            disabled={!feedbackMessage.trim() || isSubmittingFeedback}
-            onClick={async () => {
-              const notes = feedbackMessage.trim();
-              if (!notes) return;
-              setIsSubmittingFeedback(true);
-              setFeedbackStatus(null);
-              try {
-                await socialApi.submitReport({
-                  reporterId: currentUser.id,
-                  targetType: 'app',
-                  targetId: 'settings-feedback',
-                  reason: 'other',
-                  notes,
-                });
-                setFeedbackMessage('');
-                setFeedbackStatus({
-                  kind: 'success',
-                  text: t('feedback_thanks', 'Thank you for your feedback.'),
-                });
-              } catch {
-                setFeedbackStatus({
-                  kind: 'error',
-                  text: t('feedback_failed', 'Could not submit feedback right now.'),
-                });
-              } finally {
-                setIsSubmittingFeedback(false);
-              }
-            }}
-          >
-            {t('submit_feedback', 'Submit Feedback')}
-          </Button>
+              {t('submit_feedback', 'Submit Feedback')}
+            </Button>
+          </div>
         </div>
       </FullScreenScreen>
 
@@ -1664,24 +1728,25 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         onClose={() => setActiveSubModal(null)}
         leftAction="back"
         title={t('about_enmmoe', 'About enmmoe')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
-        <div className="p-4 space-y-4 text-center">
+        <div className="py-6 space-y-5 text-center">
           <div className="pt-1 flex justify-center">
             <EnmmoeLogo height={36} ariaLabel="enmmoe" />
           </div>
-          <p className="text-[14px] text-[#636366] dark:text-[#98989D]">
+          <p className="text-[14px] text-[#636366] dark:text-[#98989D] px-4">
             {t('about_platform_tagline', 'Version 2.0 · Webtoon, Novel & Community Platform')}
           </p>
-          <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] text-start text-[15px]">
-            <div className="py-2.5 flex justify-between">
+          <InsetGroupedSection insetDivider="text">
+            <div className="px-4 py-3 flex justify-between text-start text-[15px]">
               <span className="text-[#636366] dark:text-[#98989D]">{t('interface_label', 'Interface')}</span>
               <span className="font-medium">{t('design_system_label', 'iOS Design System')}</span>
             </div>
-            <div className="py-2.5 flex justify-between">
+            <div className="px-4 py-3 flex justify-between text-start text-[15px]">
               <span className="text-[#636366] dark:text-[#98989D]">{t('settings_account', 'Account')}</span>
               <span className="font-medium">@{currentUser.username}</span>
             </div>
-          </div>
+          </InsetGroupedSection>
         </div>
       </FullScreenScreen>
 
@@ -1720,9 +1785,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         onClose={() => setActiveSubModal(null)}
         leftAction="back"
         title={t('delete_account_permanently', 'Delete Account Permanently')}
+        largeTitle={t('delete_account_permanently', 'Delete Account Permanently')}
+        bgClassName="bg-[#F2F2F7] dark:bg-black"
       >
         <form onSubmit={handleConfirmPermanentDelete} className="p-4 space-y-4">
-          <div className="p-3.5 rounded-2xl bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] leading-relaxed text-start">
+          <div className="p-3.5 rounded-[14px] bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] leading-relaxed text-start">
             {t(
               'delete_account_permanent_warning',
               'This permanently deletes your account, sessions, messages, posts, and preferences on the server. This action cannot be undone.'
@@ -1730,8 +1797,8 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           </div>
 
           {deleteError && (
-            <div className="p-3 rounded-xl bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] flex items-start gap-2 text-start">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-[14px] bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] flex items-start gap-2 text-start">
+              <AppIcon icon={AlertCircle} size="sm" className="shrink-0 mt-0.5" />
               <span>{deleteError}</span>
             </div>
           )}

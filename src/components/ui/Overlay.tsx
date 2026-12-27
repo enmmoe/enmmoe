@@ -260,9 +260,11 @@ export interface FullScreenScreenProps {
   isOpen: boolean;
   onClose: () => void;
   title?: string;
+  largeTitle?: string;
   children: React.ReactNode;
   dismissible?: boolean;
   showCloseButton?: boolean;
+  enableSwipeBack?: boolean;
   leftAction?: 'back' | 'close' | React.ReactNode;
   headerCenter?: React.ReactNode;
   headerRight?: React.ReactNode;
@@ -282,9 +284,11 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
   isOpen,
   onClose,
   title,
+  largeTitle,
   children,
   dismissible = true,
   showCloseButton = true,
+  enableSwipeBack,
   leftAction = 'close',
   headerCenter,
   headerRight,
@@ -292,19 +296,26 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
   id,
   zIndexClass = 'z-50',
   bgClassName = 'bg-white dark:bg-black',
-  headerBgClassName = 'bg-white/95 dark:bg-black/95 backdrop-blur-xl',
+  headerBgClassName = 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl',
   contentMaxWidthClass = 'max-w-2xl',
   bodyClassName = '',
   hideHeader = false,
   hideHeaderBorder = false,
-  footerClassName = 'border-t border-black/[0.06] dark:border-white/[0.08] bg-white/95 dark:bg-black/95 backdrop-blur-xl',
+  footerClassName = 'border-t-[0.5px] border-black/[0.1] dark:border-white/[0.12] bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl',
 }) => {
   const { t, isRtl } = useLanguage();
   const screenRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const [isBodyScrolled, setIsBodyScrolled] = React.useState(false);
+  const swipeControls = useDragControls();
+  const canSwipeBack =
+    dismissible && (enableSwipeBack ?? leftAction === 'back');
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setIsBodyScrolled(false);
+      return;
+    }
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const raf = requestAnimationFrame(() => {
       screenRef.current?.focus({ preventScroll: true });
@@ -325,6 +336,9 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
   }, [isOpen, dismissible, onClose]);
 
   const effectiveCloseButton = dismissible && showCloseButton;
+  const resolvedCompactTitle = title ?? largeTitle;
+  const showCompactTitle = !largeTitle || isBodyScrolled;
+  const showHairline = !hideHeaderBorder && (!largeTitle || isBodyScrolled);
 
   return (
     <AnimatePresence>
@@ -335,22 +349,47 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
           tabIndex={-1}
           role="dialog"
           aria-modal="true"
-          aria-label={title || t('sheet_label', 'Screen')}
+          aria-label={resolvedCompactTitle || t('sheet_label', 'Screen')}
           dir={isRtl ? 'rtl' : 'ltr'}
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 14 }}
           transition={IOS_TRANSITION_ROUTE}
+          drag={canSwipeBack ? 'x' : false}
+          dragControls={swipeControls}
+          dragListener={false}
+          dragConstraints={isRtl ? { left: -320, right: 0 } : { left: 0, right: 320 }}
+          dragElastic={isRtl ? { left: 0.15, right: 0 } : { left: 0, right: 0.15 }}
+          onPointerDown={(e) => {
+            if (!canSwipeBack || e.button > 0) return;
+            const target = e.target as HTMLElement | null;
+            if (target?.closest('input, textarea, select')) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const distFromEdge = isRtl ? rect.right - e.clientX : e.clientX - rect.left;
+            if (distFromEdge >= 0 && distFromEdge <= 36) {
+              swipeControls.start(e);
+            }
+          }}
+          onDragEnd={(_, info) => {
+            if (!canSwipeBack) return;
+            const directionalOffset = isRtl ? -info.offset.x : info.offset.x;
+            const directionalVelocity = isRtl ? -info.velocity.x : info.velocity.x;
+            if (directionalOffset > 82 || directionalVelocity > 440) {
+              onClose();
+            }
+          }}
           className={`fixed inset-0 ${zIndexClass} h-app-screen w-full flex flex-col overflow-hidden outline-none text-black dark:text-white ${bgClassName}`}
         >
           {!hideHeader && (
             <header
-              className={`shrink-0 pt-safe ${
-                hideHeaderBorder ? '' : 'border-b border-black/[0.06] dark:border-white/[0.08]'
+              className={`shrink-0 pt-safe transition-colors duration-200 ${
+                showHairline
+                  ? 'border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
+                  : 'border-b-[0.5px] border-transparent'
               } ${headerBgClassName}`}
             >
               <div
-                className={`w-full ${contentMaxWidthClass} mx-auto min-h-[48px] px-3 sm:px-4 flex items-center justify-between gap-2`}
+                className={`w-full ${contentMaxWidthClass} mx-auto min-h-[46px] px-3 sm:px-4 flex items-center justify-between gap-2`}
               >
                 <div className="min-w-[44px] flex items-center justify-start">
                   {React.isValidElement(leftAction) ? (
@@ -379,9 +418,15 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
                 <div className="flex-1 min-w-0 flex items-center justify-center">
                   {headerCenter ? (
                     headerCenter
-                  ) : title ? (
-                    <h2 className="text-[17px] font-semibold tracking-tight truncate text-center">
-                      {title}
+                  ) : resolvedCompactTitle ? (
+                    <h2
+                      className={`text-[17px] font-semibold tracking-tight truncate text-center transition-all duration-200 ${
+                        showCompactTitle
+                          ? 'opacity-100 translate-y-0'
+                          : 'opacity-0 translate-y-1 pointer-events-none'
+                      }`}
+                    >
+                      {resolvedCompactTitle}
                     </h2>
                   ) : null}
                 </div>
@@ -393,8 +438,25 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
             </header>
           )}
 
-          <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${footer ? '' : 'pb-safe'}`}>
+          <div
+            onScroll={(e) => {
+              const nextScrolled = e.currentTarget.scrollTop > 10;
+              setIsBodyScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+            }}
+            className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${footer ? '' : 'pb-safe'}`}
+          >
             <div className={`w-full min-h-full ${contentMaxWidthClass} mx-auto ${bodyClassName}`}>
+              {largeTitle && (
+                <div
+                  className={`px-4 pt-1 pb-2 transition-opacity duration-150 ${
+                    isBodyScrolled ? 'opacity-25' : 'opacity-100'
+                  }`}
+                >
+                  <h1 className="text-[34px] font-bold tracking-tight leading-[1.12] text-black dark:text-white truncate">
+                    {largeTitle}
+                  </h1>
+                </div>
+              )}
               {children}
             </div>
           </div>

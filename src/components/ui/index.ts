@@ -12,3 +12,6 @@ export * from './Overlay';
 export * from './BookCover';
 export * from './IosSettingIcon';
 export * from './Icon';
+export * from './NavigationHeader';
+export * from './InsetGroupedSection';
+export * from './SegmentedControl';

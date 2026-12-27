@@ -102,9 +102,11 @@ import {
   Dialog,
   EmptyState,
   ProgressBar,
+  SegmentedControl,
   SkeletonBox,
   SmartImage,
   VerifiedBadge,
+  useNearestScrollScrolled,
   useToast,
 } from './ui';
 
@@ -250,6 +252,8 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
     [isOtherUser, profileUser, currentUser, creators, safePosts, liveWebtoonItems]
   );
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isScrolled = useNearestScrollScrolled(rootRef, 12, displayUser.id);
   const isFollowed = isOtherUser
     ? (currentUser.followingIds || []).includes(displayUser.id) || Boolean(isFollowing)
     : false;
@@ -912,13 +916,18 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
 
   return (
     <div
+      ref={rootRef}
       id="webtoon-profile-root"
       className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-12 select-none overflow-x-clip"
     >
-      {/* Unified Instagram-Style Borderless Top Bar */}
+      {/* Unified Translucent iOS Top Bar */}
       <header
         id="profile-top-bar"
-        className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-md pt-safe"
+        className={`sticky top-0 z-30 pt-safe transition-colors duration-200 ${
+          isScrolled
+            ? 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
+            : 'bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b-[0.5px] border-transparent'
+        }`}
       >
         {isOtherUser || showBackButton ? (
           <div className="max-w-3xl mx-auto h-[48px] px-4 flex items-center justify-between gap-2">
@@ -1052,7 +1061,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     className="min-h-[44px] -my-2 inline-flex items-center gap-1 text-[14px] sm:text-[15px] text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white truncate leading-snug bg-transparent border-0 p-0 cursor-pointer ios-press max-w-full"
                   >
                     <span className="truncate">@{cleanUsername}</span>
-                    <ChevronDown className="w-4 h-4 shrink-0 opacity-80" />
+                    <AppIcon icon={ChevronDown} size="sm" className="opacity-80" />
                   </button>
                 ) : (
                   <p className="text-[14px] sm:text-[15px] text-[#636366] dark:text-[#98989D] truncate leading-snug">
@@ -1239,7 +1248,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
         {isOtherUser && isBlocked ? (
           <div id="profile-blocked-notice" className="px-4 pt-6">
             <EmptyState
-              icon={<ShieldBan className="w-7 h-7" />}
+              icon={<AppIcon icon={ShieldBan} size="hero" />}
               title={`@${displayUser.username} is blocked`}
               description="You won't see posts or messages from this account while it's blocked."
             />
@@ -1247,59 +1256,50 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
         ) : isOtherUser && isPrivateLocked ? (
           <div id="profile-private-notice" className="px-4 pt-6">
             <EmptyState
-              icon={<Lock className="w-7 h-7" />}
+              icon={<AppIcon icon={Lock} size="hero" />}
               title={t('private_account_title', 'This Account is Private')}
               description={`Subscribe to @${displayUser.username} to see their posts and public activity.`}
             />
           </div>
         ) : (
           <>
-            <div className="px-4 pt-1 pb-2 sticky top-[48px] z-20 bg-white/95 dark:bg-black/95 backdrop-blur-md">
-              <div
-                role="tablist"
-                aria-label={t('profile_sections', 'Profile sections')}
-                className="flex items-center justify-between gap-2 sm:gap-6"
-              >
-                {(
-                  [
-                    { id: 'posts' as const, label: t('posts', 'Posts') },
-                    { id: 'library' as const, label: t('library', 'Library') },
-                    { id: 'reposts' as const, label: t('reposts_tab', 'Reposts') },
-                    { id: 'achievements' as const, label: t('achievements', 'Achievements') },
-                  ] as const
-                ).map((tab) => {
-                  const tabActive = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      id={isOtherUser ? `other-profile-tab-${tab.id}` : `profile-tab-${tab.id}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={tabActive}
-                      onClick={() => {
-                        if (tab.id === 'library' && activeTab === 'library' && !isOtherUser) {
-                          setLibraryTab(null);
-                        } else {
-                          setActiveTab(tab.id);
-                        }
-                      }}
-                      className={`relative min-h-[44px] inline-flex items-center px-0 pt-1 pb-2 text-[14px] min-[390px]:text-[15px] sm:text-[16px] font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer bg-transparent border-0 ${
-                        tabActive
-                          ? 'text-black dark:text-white'
-                          : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      {tabActive && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-black dark:bg-white"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="px-4 py-2 sticky top-[48px] z-20 bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.08] dark:border-white/[0.12]">
+              <SegmentedControl
+                layoutId={isOtherUser ? 'other-profile-section-tabs' : 'profile-section-tabs'}
+                ariaLabel={t('profile_sections', 'Profile sections')}
+                value={activeTab}
+                onChange={(tabId) => {
+                  if (tabId === 'library' && activeTab === 'library' && !isOtherUser) {
+                    setLibraryTab(null);
+                  } else {
+                    setActiveTab(tabId);
+                  }
+                }}
+                options={[
+                  {
+                    id: 'posts',
+                    label: t('posts', 'Posts'),
+                    buttonId: isOtherUser ? 'other-profile-tab-posts' : 'profile-tab-posts',
+                  },
+                  {
+                    id: 'library',
+                    label: t('library', 'Library'),
+                    buttonId: isOtherUser ? 'other-profile-tab-library' : 'profile-tab-library',
+                  },
+                  {
+                    id: 'reposts',
+                    label: t('reposts_tab', 'Reposts'),
+                    buttonId: isOtherUser ? 'other-profile-tab-reposts' : 'profile-tab-reposts',
+                  },
+                  {
+                    id: 'achievements',
+                    label: t('achievements', 'Achievements'),
+                    buttonId: isOtherUser
+                      ? 'other-profile-tab-achievements'
+                      : 'profile-tab-achievements',
+                  },
+                ]}
+              />
             </div>
 
             {activeTab === 'posts' ? (
@@ -1319,13 +1319,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   </div>
                 ) : postsError ? (
                   <EmptyState
-                    icon={<AlertCircle className="w-7 h-7" />}
+                    icon={<AppIcon icon={AlertCircle} size="hero" />}
                     title={t('unable_to_load_posts', 'Unable to load posts')}
                     description={postsError}
                   />
                 ) : userPosts.length === 0 ? (
                   <EmptyState
-                    icon={<BookOpen className="w-7 h-7" />}
+                    icon={<AppIcon icon={BookOpen} size="hero" />}
                     title={t('no_posts_yet', 'No posts yet')}
                     description={
                       isOtherUser
@@ -1347,7 +1347,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         >
                           {heartPopPostId === post.id && (
                             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-                              <Heart className="w-12 h-12 text-[#FF3B30] fill-[#FF3B30] drop-shadow-sm animate-ios-heart-pop" />
+                              <AppIcon
+                                icon={Heart}
+                                size={48}
+                                active
+                                filledWhenActive
+                                className="text-[#FF3B30] drop-shadow-sm animate-ios-heart-pop"
+                              />
                             </div>
                           )}
                           <div className="flex items-center gap-2.5">
@@ -1421,7 +1427,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               <div className="p-3 space-y-0.5">
                                 <p className="text-[12px] text-[#636366] dark:text-[#98989D] flex items-center gap-1">
                                   <span>{post.linkPreview.siteName || 'enmmoe'}</span>
-                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                  <AppIcon icon={ExternalLink} size={12} />
                                 </p>
                                 <p className="text-[15px] font-semibold text-black dark:text-white line-clamp-1">
                                   {post.linkPreview.title}
@@ -1477,7 +1483,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   isLiked ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
-                                <Heart className={`w-[18px] h-[18px] ${isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
+                                <AppIcon
+                                  icon={Heart}
+                                  size={18}
+                                  active={isLiked}
+                                  filledWhenActive={isLiked}
+                                  className={isLiked ? 'text-[#FF3B30]' : ''}
+                                />
                                 <span className="tabular-nums">{post.likesCount}</span>
                               </button>
 
@@ -1490,7 +1502,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 aria-label={t('comments', 'Comments')}
                                 className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                               >
-                                <MessageCircle className="w-[18px] h-[18px]" />
+                                <AppIcon icon={MessageCircle} size={18} />
                                 <span className="tabular-nums">{post.commentsCount}</span>
                               </button>
 
@@ -1505,7 +1517,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   post.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
-                                <Repeat2 className="w-[18px] h-[18px]" />
+                                <AppIcon icon={Repeat2} size={18} active={post.isReposted} />
                                 <span className="tabular-nums">{post.sharesCount}</span>
                               </button>
                             </div>
@@ -1521,7 +1533,12 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 post.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                               }`}
                             >
-                              <Bookmark className={`w-[18px] h-[18px] ${post.isSaved ? 'fill-current' : ''}`} />
+                              <AppIcon
+                                icon={Bookmark}
+                                size={18}
+                                active={Boolean(post.isSaved)}
+                                filledWhenActive={Boolean(post.isSaved)}
+                              />
                             </button>
                           </div>
                         </article>
@@ -1535,13 +1552,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 <div id="profile-library-section" className="px-4 pt-2 space-y-4">
                   {displayUser.isReadingActivityPublic === false ? (
                     <EmptyState
-                      icon={<Lock className="w-7 h-7" />}
+                      icon={<AppIcon icon={Lock} size="hero" />}
                       title={t('library_is_private', 'Library is Private')}
                       description={`@${displayUser.username}'s library activity is private.`}
                     />
                   ) : otherAuthoredSeries.length === 0 ? (
                     <EmptyState
-                      icon={<BookOpen className="w-7 h-7" />}
+                      icon={<AppIcon icon={BookOpen} size="hero" />}
                       title={t('no_public_library', 'No public library items yet')}
                       description={`Public library items shared by ${displayUser.name} will appear here.`}
                     />
@@ -1587,8 +1604,8 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               ? '1 series'
                               : `${continueReadingItems.length} series`,
                           thumbnail: continueReadingItems[0]?.coverImage || '',
-                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Clock className="w-3.5 h-3.5" /></span>,
-                          emptyIcon: <Clock className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />,
+                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><AppIcon icon={Clock} size={14} /></span>,
+                          emptyIcon: <AppIcon icon={Clock} size="hero" className="text-[#636366] dark:text-[#98989D]" />,
                         },
                         {
                           id: 'saved' as const,
@@ -1600,8 +1617,8 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             savedStories[0]?.coverImage ||
                             savedPostsList.find((p) => p.mediaUrls?.length)?.mediaUrls?.[0] ||
                             '',
-                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Bookmark className="w-3.5 h-3.5" /></span>,
-                          emptyIcon: <Bookmark className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />,
+                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><AppIcon icon={Bookmark} size={14} /></span>,
+                          emptyIcon: <AppIcon icon={Bookmark} size="hero" className="text-[#636366] dark:text-[#98989D]" />,
                         },
                         {
                           id: 'completed' as const,
@@ -1612,8 +1629,8 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               ? '1 series'
                               : `${completedList.length} series`,
                           thumbnail: completedList[0]?.coverImage || '',
-                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><CheckCircle2 className="w-3.5 h-3.5" /></span>,
-                          emptyIcon: <CheckCircle2 className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />,
+                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><AppIcon icon={CheckCircle2} size={14} /></span>,
+                          emptyIcon: <AppIcon icon={CheckCircle2} size="hero" className="text-[#636366] dark:text-[#98989D]" />,
                         },
                         {
                           id: 'likes' as const,
@@ -1625,8 +1642,8 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             likedSeriesItems[0]?.coverImage ||
                             likedPostsList.find((p) => p.mediaUrls?.length)?.mediaUrls?.[0] ||
                             '',
-                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Heart className="w-3.5 h-3.5 fill-current" /></span>,
-                          emptyIcon: <Heart className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />,
+                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><AppIcon icon={Heart} size={14} active filledWhenActive /></span>,
+                          emptyIcon: <AppIcon icon={Heart} size="hero" className="text-[#636366] dark:text-[#98989D]" />,
                         },
                       ] as const
                     ).map((collection) => (
@@ -1673,9 +1690,11 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                           </p>
                         </div>
 
-                        <ChevronRight
-                          className="w-[18px] h-[18px] text-[#C7C7CC] dark:text-[#48484A] shrink-0 rtl:rotate-180"
-                          aria-hidden="true"
+                        <AppIcon
+                          icon={ChevronRight}
+                          size={18}
+                          rtlFlip
+                          className="text-[#C7C7CC] dark:text-[#48484A]"
                         />
                       </button>
                     ))}
@@ -1721,7 +1740,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     {libraryTab === 'continue' ? (
                       continueReadingItems.length === 0 ? (
                         <EmptyState
-                          icon={<Clock className="w-7 h-7" />}
+                          icon={<AppIcon icon={Clock} size="hero" />}
                           title={t('no_series_in_progress', 'No series in progress')}
                           description={t('series_start_reading_hint', 'Series you start reading will appear here.')}
                         />
@@ -1755,7 +1774,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     ) : libraryTab === 'saved' ? (
                       savedStories.length === 0 && savedPostsList.length === 0 ? (
                         <EmptyState
-                          icon={<Bookmark className="w-7 h-7" />}
+                          icon={<AppIcon icon={Bookmark} size="hero" />}
                           title={t('nothing_saved_yet', 'Nothing saved yet')}
                           description="Series and posts you save will appear here."
                         />
@@ -1799,7 +1818,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                       aria-label={t('remove_bookmark', 'Remove bookmark')}
                                       className="min-w-[44px] min-h-[44px] inline-flex items-center justify-end gap-1 text-[13px] text-[#0A84FF] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
                                     >
-                                      <Bookmark className="w-4 h-4 fill-current text-[#0A84FF]" />
+                                      <AppIcon icon={Bookmark} size="sm" active filledWhenActive className="text-[#0A84FF]" />
                                     </button>
                                   </div>
                                   {post.content && (
@@ -1816,7 +1835,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     ) : libraryTab === 'completed' ? (
                       completedList.length === 0 ? (
                         <EmptyState
-                          icon={<CheckCircle2 className="w-7 h-7" />}
+                          icon={<AppIcon icon={CheckCircle2} size="hero" />}
                           title={t('no_completed_series', 'No completed series yet')}
                           description={t('completed_series_appear_here', 'Series you finish reading will appear here.')}
                         />
@@ -1836,7 +1855,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       )
                     ) : likedSeriesItems.length === 0 && likedPostsList.length === 0 ? (
                       <EmptyState
-                        icon={<Heart className="w-7 h-7" />}
+                        icon={<AppIcon icon={Heart} size="hero" />}
                         title={t('no_likes_yet', 'No likes yet')}
                         description={t('likes_appear_here', 'Series and posts you like will appear here.')}
                       />
@@ -1884,7 +1903,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                     aria-label={t('remove_like', 'Remove like')}
                                     className="min-h-[44px] inline-flex items-center gap-1 text-[13px] text-[#FF3B30] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
                                   >
-                                    <Heart className="w-3.5 h-3.5 fill-current text-[#FF3B30]" />
+                                    <AppIcon icon={Heart} size={14} active filledWhenActive className="text-[#FF3B30]" />
                                     <span className="tabular-nums">{post.likesCount}</span>
                                   </button>
                                 </div>
@@ -1919,13 +1938,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   </div>
                 ) : postsError ? (
                   <EmptyState
-                    icon={<AlertCircle className="w-7 h-7" />}
+                    icon={<AppIcon icon={AlertCircle} size="hero" />}
                     title={t('unable_to_load_reposts', 'Unable to load reposts')}
                     description={postsError}
                   />
                 ) : repostedPosts.length === 0 ? (
                   <EmptyState
-                    icon={<Repeat2 className="w-7 h-7" />}
+                    icon={<AppIcon icon={Repeat2} size="hero" />}
                     title={t('no_reposts_yet', 'No reposts yet')}
                     description={
                       isOtherUser
@@ -1947,11 +1966,17 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         >
                           {heartPopPostId === post.id && (
                             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-                              <Heart className="w-12 h-12 text-[#FF3B30] fill-[#FF3B30] drop-shadow-sm animate-ios-heart-pop" />
+                              <AppIcon
+                                icon={Heart}
+                                size={48}
+                                active
+                                filledWhenActive
+                                className="text-[#FF3B30] drop-shadow-sm animate-ios-heart-pop"
+                              />
                             </div>
                           )}
                           <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#636366] dark:text-[#98989D]">
-                            <Repeat2 className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D]" />
+                            <AppIcon icon={Repeat2} size="xs" className="text-[#636366] dark:text-[#98989D]" />
                             <span>
                               {isOtherUser
                                 ? t('user_reposted', '{name} reposted', { name: displayUser.name })
@@ -2054,7 +2079,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               <div className="p-3 space-y-0.5">
                                 <p className="text-[12px] text-[#636366] dark:text-[#98989D] flex items-center gap-1">
                                   <span>{post.linkPreview.siteName || 'enmmoe'}</span>
-                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                  <AppIcon icon={ExternalLink} size={12} />
                                 </p>
                                 <p className="text-[15px] font-semibold text-black dark:text-white line-clamp-1">
                                   {post.linkPreview.title}
@@ -2110,72 +2135,83 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   isLiked ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
-                                <Heart className={`w-[18px] h-[18px] ${isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
-                                <span className="tabular-nums">{post.likesCount}</span>
-                              </button>
+                                  <AppIcon
+                                    icon={Heart}
+                                    size={18}
+                                    active={isLiked}
+                                    filledWhenActive={isLiked}
+                                    className={isLiked ? 'text-[#FF3B30]' : ''}
+                                  />
+                                  <span className="tabular-nums">{post.likesCount}</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onOpenComments?.(post.id);
+                                  }}
+                                  aria-label={t('comments', 'Comments')}
+                                  className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
+                                >
+                                  <AppIcon icon={MessageCircle} size={18} />
+                                  <span className="tabular-nums">{post.commentsCount}</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleRepost?.(post.id);
+                                  }}
+                                  aria-label={t('remove_repost', 'Remove repost')}
+                                  className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[#0A84FF] font-semibold cursor-pointer ios-press"
+                                >
+                                  <AppIcon icon={Repeat2} size={18} active />
+                                  <span className="tabular-nums">{post.sharesCount}</span>
+                                </button>
+                              </div>
 
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  onOpenComments?.(post.id);
+                                  onToggleSave?.(post.id);
                                 }}
-                                aria-label={t('comments', 'Comments')}
-                                className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
+                                aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
+                                className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
+                                  post.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
+                                }`}
                               >
-                                <MessageCircle className="w-[18px] h-[18px]" />
-                                <span className="tabular-nums">{post.commentsCount}</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onToggleRepost?.(post.id);
-                                }}
-                                aria-label={t('remove_repost', 'Remove repost')}
-                                className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[#0A84FF] font-semibold cursor-pointer ios-press"
-                              >
-                                <Repeat2 className="w-[18px] h-[18px]" />
-                                <span className="tabular-nums">{post.sharesCount}</span>
+                                <AppIcon
+                                  icon={Bookmark}
+                                  size={18}
+                                  active={Boolean(post.isSaved)}
+                                  filledWhenActive={Boolean(post.isSaved)}
+                                />
                               </button>
                             </div>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onToggleSave?.(post.id);
-                              }}
-                              aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
-                              className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
-                                post.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
-                              }`}
-                            >
-                              <Bookmark className={`w-[18px] h-[18px] ${post.isSaved ? 'fill-current' : ''}`} />
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : isOtherUser ? (
-              /* Public Achievements Tab (Scoped Strictly to Target User) */
-              <div id="profile-achievements-section" className="px-4 pt-3 space-y-5">
-                {displayUser.isAchievementsPublic === false ? (
-                  <EmptyState
-                    icon={<Lock className="w-7 h-7" />}
-                    title={t('achievements_private', 'Achievements are Private')}
-                    description={`@${displayUser.username}'s achievements are private.`}
-                  />
-                ) : publicShowcasedBadges.length === 0 && !displayUser.achievementsCount ? (
-                  <EmptyState
-                    icon={<BookOpen className="w-7 h-7" />}
-                    title={t('no_public_achievements', 'No public achievements yet')}
-                    description={`Badges showcased by ${displayUser.name} will appear here.`}
-                  />
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : isOtherUser ? (
+                /* Public Achievements Tab (Scoped Strictly to Target User) */
+                <div id="profile-achievements-section" className="px-4 pt-3 space-y-5">
+                  {displayUser.isAchievementsPublic === false ? (
+                    <EmptyState
+                      icon={<AppIcon icon={Lock} size="hero" />}
+                      title={t('achievements_private', 'Achievements are Private')}
+                      description={`@${displayUser.username}'s achievements are private.`}
+                    />
+                  ) : publicShowcasedBadges.length === 0 && !displayUser.achievementsCount ? (
+                    <EmptyState
+                      icon={<AppIcon icon={BookOpen} size="hero" />}
+                      title={t('no_public_achievements', 'No public achievements yet')}
+                      description={`Badges showcased by ${displayUser.name} will appear here.`}
+                    />
                 ) : (
                   <>
                     {typeof displayUser.achievementsCount === 'number' &&
@@ -2332,7 +2368,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               isPinned ? t('pinned', 'Pinned') : t('unlocked_cap', 'Unlocked')
                             ) : (
                               <>
-                                <Lock className="w-3 h-3 text-[#636366] dark:text-[#98989D]" />
+                                <AppIcon icon={Lock} size={12} className="text-[#636366] dark:text-[#98989D]" />
                                 <span>{t('locked', 'Locked')}</span>
                               </>
                             )}
@@ -2462,7 +2498,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
         <div className="px-4 py-2 divide-y divide-black/[0.06] dark:divide-white/[0.08]">
           {followListUsers.length === 0 ? (
             <EmptyState
-              icon={<Users className="w-7 h-7" />}
+              icon={<AppIcon icon={Users} size="hero" />}
               title={
                 followSheetMode === 'following' ? 'No subscriptions yet' : 'No subscribers yet'
               }
@@ -2628,29 +2664,17 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
             <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
               {t('profile_badge', 'Profile Badge')}
             </p>
-            <div className="grid grid-cols-3 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
-              {[
-                { icon: 'star', label: t('badge_star', 'Star') },
-                { icon: 'premium', label: t('account_type_premium', 'Premium') },
-                { icon: 'none', label: t('none', 'None') },
-              ].map((opt) => {
-                const selected = selectedStatusIcon === opt.icon;
-                return (
-                  <button
-                    key={opt.icon}
-                    type="button"
-                    onClick={() => setSelectedStatusIcon(opt.icon)}
-                    className={`min-h-[44px] rounded-lg text-[13px] font-semibold transition-all cursor-pointer ${
-                      selected
-                        ? 'bg-white dark:bg-[#1C1C1E] text-[#0A84FF] shadow-xs'
-                        : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              layoutId="profile-premium-badge-pill"
+              ariaLabel={t('profile_badge', 'Profile Badge')}
+              value={selectedStatusIcon as 'star' | 'premium' | 'none'}
+              onChange={(val) => setSelectedStatusIcon(val)}
+              options={[
+                { id: 'star', label: t('badge_star', 'Star') },
+                { id: 'premium', label: t('account_type_premium', 'Premium') },
+                { id: 'none', label: t('none', 'None') },
+              ]}
+            />
             {currentUser.isVerified && (
               <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
                 {t('verified_badge_server_managed', 'Verified status is granted and managed automatically by enmmoe.')}
@@ -2757,7 +2781,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 <div className="p-3 space-y-0.5">
                   <p className="text-[12px] text-[#636366] dark:text-[#98989D] flex items-center gap-1">
                     <span>{selectedPost.linkPreview.siteName || 'enmmoe'}</span>
-                    <ExternalLink className="w-3 h-3 shrink-0" />
+                    <AppIcon icon={ExternalLink} size={12} />
                   </p>
                   <p className="text-[15px] font-semibold text-black dark:text-white">
                     {selectedPost.linkPreview.title}
@@ -2792,7 +2816,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         }`}
                       >
                         <span className="truncate">{opt.text}</span>
-                        <span className="tabular-nums text-[#636366] dark:text-[#98989D] ml-2">{pct}%</span>
+                        <span className="tabular-nums text-[#636366] dark:text-[#98989D] ms-2">{pct}%</span>
                       </button>
                     );
                   })}
@@ -2809,7 +2833,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     selectedPost.userReaction ? 'text-[#0A84FF] font-semibold' : ''
                   }`}
                 >
-                  <Heart className={`w-[18px] h-[18px] ${selectedPost.userReaction ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
+                  <AppIcon
+                    icon={Heart}
+                    size={18}
+                    active={Boolean(selectedPost.userReaction)}
+                    filledWhenActive={Boolean(selectedPost.userReaction)}
+                    className={selectedPost.userReaction ? 'text-[#FF3B30]' : ''}
+                  />
                   <span className="tabular-nums">{selectedPost.likesCount}</span>
                 </button>
 
@@ -2823,7 +2853,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   aria-label={t('comments', 'Comments')}
                   className="inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                 >
-                  <MessageCircle className="w-[18px] h-[18px]" />
+                  <AppIcon icon={MessageCircle} size={18} />
                   <span className="tabular-nums">{selectedPost.commentsCount}</span>
                 </button>
 
@@ -2835,7 +2865,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     selectedPost.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                   }`}
                 >
-                  <Repeat2 className="w-[18px] h-[18px]" />
+                  <AppIcon icon={Repeat2} size={18} active={selectedPost.isReposted} />
                   <span className="tabular-nums">{selectedPost.sharesCount}</span>
                 </button>
               </div>
@@ -2848,7 +2878,12 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   selectedPost.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                 }`}
               >
-                <Bookmark className={`w-[18px] h-[18px] ${selectedPost.isSaved ? 'fill-current' : ''}`} />
+                <AppIcon
+                  icon={Bookmark}
+                  size={18}
+                  active={Boolean(selectedPost.isSaved)}
+                  filledWhenActive={Boolean(selectedPost.isSaved)}
+                />
               </button>
             </div>
           </div>
@@ -2939,7 +2974,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
-                      <MessageCircle className="w-5 h-5 text-[#0A84FF] shrink-0" />
+                      <AppIcon icon={MessageCircle} size="md" className="text-[#0A84FF]" />
                       <span className="font-medium">{t('send_message', 'Send Message')}</span>
                     </button>
                   )}
@@ -2956,9 +2991,9 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       {isFollowed ? (
-                        <UserMinus className="w-5 h-5 text-[#FF3B30] shrink-0" />
+                        <AppIcon icon={UserMinus} size="md" className="text-[#FF3B30]" />
                       ) : (
-                        <UserPlus className="w-5 h-5 text-[#0A84FF] shrink-0" />
+                        <AppIcon icon={UserPlus} size="md" className="text-[#0A84FF]" />
                       )}
                       <span className="font-medium">
                         {isFollowed
@@ -2990,7 +3025,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <Star className={`w-5 h-5 shrink-0 ${isInCloseFriends ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'}`} />
+                        <AppIcon
+                          icon={Star}
+                          size="md"
+                          active={isInCloseFriends}
+                          filledWhenActive={isInCloseFriends}
+                          className={isInCloseFriends ? 'text-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'}
+                        />
                         <span className="font-medium truncate">
                           {isInCloseFriends
                             ? t('remove_close_friends', 'Remove from Close Friends')
@@ -3021,11 +3062,11 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
-                      {isStoryMuted ? (
-                        <Volume2 className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
-                      ) : (
-                        <VolumeX className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
-                      )}
+                      <AppIcon
+                        icon={isStoryMuted ? Volume2 : VolumeX}
+                        size="md"
+                        className="text-[#636366] dark:text-[#98989D]"
+                      />
                       <span className="font-medium">
                         {isStoryMuted
                           ? t('unmute_stories', 'Unmute Stories')
@@ -3041,7 +3082,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     onClick={handleCopyProfileLink}
                     className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
-                    <Link2 className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
+                    <AppIcon icon={Link2} size="md" className="text-[#636366] dark:text-[#98989D]" />
                     <span className="font-medium">{t('copy_profile_url', 'Copy Profile URL')}</span>
                   </button>
 
@@ -3053,12 +3094,12 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Info className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
+                      <AppIcon icon={Info} size="md" className="text-[#636366] dark:text-[#98989D]" />
                       <span className="font-medium">
                         {t('about_this_account', 'About This Account')}
                       </span>
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
                   </button>
                 </div>
 
@@ -3080,7 +3121,11 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       isBlocked ? 'text-[#0A84FF]' : 'text-[#FF3B30]'
                     }`}
                   >
-                    <Ban className={`w-5 h-5 shrink-0 ${isBlocked ? 'text-[#0A84FF]' : 'text-[#FF3B30]'}`} />
+                    <AppIcon
+                      icon={Ban}
+                      size="md"
+                      className={isBlocked ? 'text-[#0A84FF]' : 'text-[#FF3B30]'}
+                    />
                     <span className="font-semibold">
                       {isBlocked
                         ? `${t('unblock', 'Unblock')} @${cleanUsername}`
@@ -3102,7 +3147,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     }}
                     className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-[#FF3B30] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
-                    <Flag className="w-5 h-5 text-[#FF3B30] shrink-0" />
+                    <AppIcon icon={Flag} size="md" className="text-[#FF3B30]" />
                     <span className="font-semibold">
                       {t('report_account', 'Report')} @{cleanUsername}
                     </span>

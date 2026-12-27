@@ -1,8 +1,16 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { CheckCircle2, ChevronRight } from 'lucide-react';
 import { BackButton } from './BackButton';
 import { User } from '../types';
 import { useLanguage } from '../utils/i18n';
+import {
+  AppIcon,
+  EdgeSwipeBack,
+  InsetGroupedSection,
+  IosLargeTitle,
+  IosNavHeader,
+  useNearestScrollScrolled,
+} from './ui';
 
 interface AccountInformationScreenProps {
   currentUser: User;
@@ -20,6 +28,8 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
   onOpenEmailSheet,
 }) => {
   const { t, isRtl } = useLanguage();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isScrolled = useNearestScrollScrolled(rootRef, 12);
 
   const fullName = [currentUser.name, currentUser.surname]
     .filter((part): part is string => Boolean(part && part.trim()))
@@ -123,102 +133,118 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
   }
 
   return (
-    <div
-      id="account-information-screen"
-      dir={isRtl ? 'rtl' : 'ltr'}
-      className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
-    >
-      {/* Native iOS Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
-        <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
-            <BackButton id="account-info-back-btn" onClick={onBack} />
-          </div>
+    <EdgeSwipeBack onBack={onBack}>
+      <div
+        ref={rootRef}
+        id="account-information-screen"
+        dir={isRtl ? 'rtl' : 'ltr'}
+        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
+      >
+        <IosNavHeader
+          title={t('account_information', 'Account Information')}
+          largeTitle={t('account_information', 'Account Information')}
+          scrolled={isScrolled}
+          left={<BackButton id="account-info-back-btn" onClick={onBack} />}
+          unscrolledBgClassName="bg-[#F2F2F7]/80 dark:bg-black/80 backdrop-blur-xl"
+          scrolledBgClassName="bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl"
+        />
 
-          <h1 className="text-[17px] font-semibold tracking-tight truncate text-center">
-            {t('account_information', 'Account Information')}
-          </h1>
+        <main className="flex-1 w-full max-w-2xl mx-auto pb-12 space-y-6 pt-1">
+          <IosLargeTitle
+            title={t('account_information', 'Account Information')}
+            collapsed={isScrolled}
+          />
 
-          <div className="min-w-[76px] shrink-0" />
-        </div>
-      </header>
-
-      {/* Full-width compact TikTok-inspired info list */}
-      <main className="flex-1 w-full max-w-2xl mx-auto pb-12">
-        <div className="w-full bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-          {/* Email Row — opens existing Email & Verification sheet */}
-          <button
-            id="account-info-email-row"
-            type="button"
-            onClick={onOpenEmailSheet}
-            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+          <InsetGroupedSection
+            title={t('email_and_verification', 'Email & Verification')}
+            insetDivider="text"
           >
-            <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
-              {t('email', 'Email')}
-            </span>
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span
-                id="account-info-email-value"
-                className={`text-[15px] truncate max-w-[200px] sm:max-w-[280px] ${
-                  displayEmail ? 'text-[#636366] dark:text-[#98989D]' : 'text-[#0A84FF]'
-                }`}
-              >
-                {displayEmail || t('add_email', 'Add email')}
-              </span>
-              {displayEmail && isEmailVerified && (
-                <span
-                  role="img"
-                  aria-label={t('verified', 'Verified')}
-                  className="inline-flex shrink-0"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-[#0A84FF]" />
-                </span>
-              )}
-              <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
-            </div>
-          </button>
-
-          {/* Email Verification Status Row (when email exists) */}
-          {displayEmail && (
             <button
-              id="account-info-email-status-row"
+              id="account-info-email-row"
               type="button"
               onClick={onOpenEmailSheet}
-              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
             >
               <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
-                {t('email_status', 'Email Status')}
+                {t('email', 'Email')}
               </span>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <span
-                  className={`text-[15px] ${
-                    isEmailVerified ? 'text-[#0A84FF] font-medium' : 'text-[#636366] dark:text-[#98989D]'
+                  id="account-info-email-value"
+                  className={`text-[15px] truncate max-w-[200px] sm:max-w-[280px] ${
+                    displayEmail ? 'text-[#636366] dark:text-[#98989D]' : 'text-[#0A84FF]'
                   }`}
                 >
-                  {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
+                  {displayEmail || t('add_email', 'Add email')}
                 </span>
-                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                {displayEmail && isEmailVerified && (
+                  <span
+                    role="img"
+                    aria-label={t('verified', 'Verified')}
+                    className="inline-flex shrink-0"
+                  >
+                    <AppIcon icon={CheckCircle2} size="sm" className="text-[#0A84FF]" />
+                  </span>
+                )}
+                <AppIcon
+                  icon={ChevronRight}
+                  size="sm"
+                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                />
               </div>
             </button>
-          )}
 
-          {/* Real existing account detail rows */}
-          {infoRows.map((row) => (
-            <div
-              key={row.id}
-              id={row.id}
-              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-4"
+            {displayEmail && (
+              <button
+                id="account-info-email-status-row"
+                type="button"
+                onClick={onOpenEmailSheet}
+                className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              >
+                <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
+                  {t('email_status', 'Email Status')}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`text-[15px] ${
+                      isEmailVerified ? 'text-[#0A84FF] font-medium' : 'text-[#636366] dark:text-[#98989D]'
+                    }`}
+                  >
+                    {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
+                  </span>
+                  <AppIcon
+                    icon={ChevronRight}
+                    size="sm"
+                    className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                  />
+                </div>
+              </button>
+            )}
+          </InsetGroupedSection>
+
+          {infoRows.length > 0 && (
+            <InsetGroupedSection
+              title={t('settings_account', 'Account')}
+              insetDivider="text"
             >
-              <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
-                {row.label}
-              </span>
-              <span className="text-[15px] text-[#636366] dark:text-[#98989D] text-end truncate min-w-0">
-                {row.value}
-              </span>
-            </div>
-          ))}
-        </div>
-      </main>
-    </div>
+              {infoRows.map((row) => (
+                <div
+                  key={row.id}
+                  id={row.id}
+                  className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-4"
+                >
+                  <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
+                    {row.label}
+                  </span>
+                  <span className="text-[15px] text-[#636366] dark:text-[#98989D] text-end truncate min-w-0">
+                    {row.value}
+                  </span>
+                </div>
+              ))}
+            </InsetGroupedSection>
+          )}
+        </main>
+      </div>
+    </EdgeSwipeBack>
   );
 };

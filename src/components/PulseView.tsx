@@ -17,7 +17,15 @@ import { formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { triggerHaptic } from '../utils/telegram';
 import { EmojiText } from './AppleEmoji';
 import { EnmmoeLogo } from './EnmmoeLogo';
-import { AppIcon, Avatar, SmartImage, VerifiedBadge, useToast } from './ui';
+import {
+  AppIcon,
+  Avatar,
+  SegmentedControl,
+  SmartImage,
+  VerifiedBadge,
+  useNearestScrollScrolled,
+  useToast,
+} from './ui';
 import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
 
@@ -73,6 +81,9 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
   const { language, t } = useLanguage();
   const { showToast } = useToast();
   const cachedCatalog = useCachedCatalogSnapshot();
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isScrolled = useNearestScrollScrolled(rootRef, 10);
 
   // X/TikTok-style feed control
   const [feedScope, setFeedScope] = useState<'for_you' | 'following'>('for_you');
@@ -140,13 +151,18 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
 
   return (
     <div
+      ref={rootRef}
       id="enmmoe-pulse-view"
       className="w-full bg-white dark:bg-black text-black dark:text-white pb-12 select-none"
     >
-      {/* Shared Borderless App Header (Left enmmoe Logo — Right Search & Notifications) */}
+      {/* Shared Frosted App Header (Left enmmoe Logo — Right Search & Notifications) */}
       <header
         id="enmmoe-plus-top-bar"
-        className="sticky top-0 z-30 bg-white dark:bg-black pt-safe"
+        className={`sticky top-0 z-30 pt-safe transition-colors duration-200 ${
+          isScrolled
+            ? 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
+            : 'bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b-[0.5px] border-transparent'
+        }`}
       >
         <div className="h-[48px] px-4 flex items-center justify-between gap-3">
           {/* Far Left: Official Logo (Identical to Home / enmmoe+) */}
@@ -229,7 +245,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
         <form
           id="enmmoe-plus-composer"
           onSubmit={handlePublishInlinePost}
-          className="px-4 py-3.5 border-t border-b border-black/[0.06] dark:border-white/[0.08]"
+          className="px-4 py-3.5 border-t-[0.5px] border-b-[0.5px] border-black/[0.08] dark:border-white/[0.12]"
         >
           <div className="flex items-start gap-3">
             <button
@@ -267,7 +283,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                     className="absolute top-1.5 end-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
                   >
                     <span className="w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center">
-                      <X className="w-4 h-4" />
+                      <AppIcon icon={X} size="sm" />
                     </span>
                   </button>
                 </div>
@@ -309,7 +325,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                           : 'text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF]'
                       }`}
                     >
-                      <ImageIcon className="w-5 h-5" />
+                      <AppIcon icon={ImageIcon} size="md" />
                     </button>
                   )}
 
@@ -322,7 +338,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                       title={t('poll_link_or_story', 'Poll, Link or Story')}
                       className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF] cursor-pointer"
                     >
-                      <Plus className="w-5 h-5" />
+                      <AppIcon icon={Plus} size="md" />
                     </button>
                   )}
                 </div>
@@ -331,7 +347,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                   id="enmmoe-plus-post-submit"
                   type="submit"
                   disabled={!composerText.trim() && !composerMediaUrl}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#0A84FF] text-white text-[14px] font-semibold cursor-pointer ios-press disabled:opacity-40"
+                  className="min-h-[44px] px-5 rounded-[14px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold cursor-pointer active:scale-[0.98] transition-[transform,background-color] disabled:opacity-40"
                 >
                   {t('post', 'Post')}
                 </button>
@@ -340,43 +356,26 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
           </div>
         </form>
 
-        {/* 3. Unified Clean Vertical Feed with X/TikTok-style For You / Following Switcher */}
-        <div
-          role="tablist"
-          aria-label={t('feed_view', 'Feed view')}
-          className="grid grid-cols-2 border-b border-black/[0.06] dark:border-white/[0.08]"
-        >
-          {(
-            [
-              { id: 'for_you' as const, label: t('feed_for_you', 'For You') },
-              { id: 'following' as const, label: t('following', 'Following') },
-            ] as const
-          ).map((tab) => {
-            const isActive = feedScope === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`pulse-feed-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setFeedScope(tab.id)}
-                className={`relative min-h-[44px] text-[15px] font-semibold transition-colors cursor-pointer bg-transparent border-0 ${
-                  isActive
-                    ? 'text-black dark:text-white'
-                    : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-[2.5px] rounded-full bg-[#0A84FF]"
-                  />
-                )}
-              </button>
-            );
-          })}
+        {/* 3. Native iOS SegmentedControl For You / Following Switcher */}
+        <div className="px-4 py-2 border-b-[0.5px] border-black/[0.08] dark:border-white/[0.12]">
+          <SegmentedControl<'for_you' | 'following'>
+            layoutId="pulse-feed-scope"
+            ariaLabel={t('feed_view', 'Feed view')}
+            value={feedScope}
+            onChange={setFeedScope}
+            options={[
+              {
+                id: 'for_you',
+                label: t('feed_for_you', 'For You'),
+                buttonId: 'pulse-feed-tab-for_you',
+              },
+              {
+                id: 'following',
+                label: t('following', 'Following'),
+                buttonId: 'pulse-feed-tab-following',
+              },
+            ]}
+          />
         </div>
 
         <section aria-label={t('enmmoe_plus_feed', 'enmmoe+ Feed')} className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -416,7 +415,13 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 >
                 {heartPopPostId === post.id && (
                   <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-                    <Heart className="w-12 h-12 text-[#FF3B30] fill-[#FF3B30] drop-shadow-sm animate-ios-heart-pop" />
+                    <AppIcon
+                      icon={Heart}
+                      size={48}
+                      active
+                      filledWhenActive
+                      className="text-[#FF3B30] drop-shadow-sm animate-ios-heart-pop"
+                    />
                   </div>
                 )}
                 <button
@@ -517,7 +522,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                       <div className="p-3 space-y-0.5">
                         <p className="text-[12px] text-[#636366] dark:text-[#98989D] flex items-center gap-1">
                           <span>{post.linkPreview.siteName || 'enmmoe'}</span>
-                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <AppIcon icon={ExternalLink} size={12} />
                         </p>
                         <p className="text-[15px] font-semibold text-black dark:text-white line-clamp-1">
                           {post.linkPreview.title}
@@ -553,7 +558,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                               }`}
                             >
                               <span className="truncate">{opt.text}</span>
-                              <span className="tabular-nums text-[#636366] dark:text-[#98989D] ml-2">{pct}%</span>
+                              <span className="tabular-nums text-[#636366] dark:text-[#98989D] ms-2">{pct}%</span>
                             </button>
                           );
                         })}
@@ -562,7 +567,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                   )}
 
                   {/* Post Action Row */}
-                  <div className="flex items-center justify-between pt-1 -ml-1.5">
+                  <div className="flex items-center justify-between pt-1 -ms-1.5">
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
@@ -572,8 +577,12 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                           isLiked ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                         }`}
                       >
-                        <Heart
-                          className={`w-[18px] h-[18px] ${isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`}
+                        <AppIcon
+                          icon={Heart}
+                          size={18}
+                          active={isLiked}
+                          filledWhenActive={isLiked}
+                          className={isLiked ? 'text-[#FF3B30]' : ''}
                         />
                         <span className="tabular-nums">{post.likesCount}</span>
                       </button>
@@ -584,7 +593,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                         aria-label={t('comments', 'Comments')}
                         className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer ios-press"
                       >
-                        <MessageCircle className="w-[18px] h-[18px]" />
+                        <AppIcon icon={MessageCircle} size={18} />
                         <span className="tabular-nums">{post.commentsCount}</span>
                       </button>
 
@@ -596,7 +605,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                           post.isReposted ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                         }`}
                       >
-                        <Repeat2 className="w-[18px] h-[18px]" />
+                        <AppIcon icon={Repeat2} size={18} active={post.isReposted} />
                         <span className="tabular-nums">{post.sharesCount}</span>
                       </button>
                     </div>
@@ -609,8 +618,11 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                         post.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                       }`}
                     >
-                      <Bookmark
-                        className={`w-[18px] h-[18px] ${post.isSaved ? 'fill-current' : ''}`}
+                      <AppIcon
+                        icon={Bookmark}
+                        size={18}
+                        active={Boolean(post.isSaved)}
+                        filledWhenActive={Boolean(post.isSaved)}
                       />
                     </button>
                   </div>
