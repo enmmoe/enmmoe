@@ -15,6 +15,7 @@ import {
   NotificationItem,
   ReactionType,
   ReadingStreakState,
+  NavDestination,
 } from './types';
 import {
   CURRENT_USER,
@@ -34,21 +35,39 @@ import { PulseView } from './components/PulseView';
 
 // Overlays kept eager for instant first paint
 import { EnmmoeIntro } from './components/EnmmoeIntro';
-import { EnmmoeInlineLoader, EnmmoeLogo } from './components/EnmmoeLogo';
+import { EnmmoeLogo } from './components/EnmmoeLogo';
+import { ChunkErrorBoundary, lazyWithRetry } from './components/ChunkErrorBoundary';
 import type { ForwardMessagePayload } from './components/ForwardModal';
-import { OfflineBanner, ToastProvider, useToast } from './components/ui';
+import { BookOpen } from 'lucide-react';
+import { BackButton } from './components/BackButton';
 import {
+  ConversationRowSkeleton,
+  EmptyState,
+  ErrorState,
+  HomeFeedSkeleton,
+  OfflineBanner,
+  ProfileSkeleton,
+  SearchSkeleton,
+  SkeletonBox,
+  ToastProvider,
+  useToast,
+} from './components/ui';
+import {
+  ApiError,
   IS_PRODUCTION_BUILD,
   SESSION_EXPIRED_EVENT,
   TelegramOnboardingProfile,
   authApi,
   clearAuthSession,
+  clearSocialCaches,
   ensureAuthSession,
   getWebSocketUrl,
   hasAuthenticatedSession,
+  isRetryableNetworkError,
   socialApi,
 } from './utils/socialSync';
 import { getTelegramInitData, initTelegramWebApp } from './utils/telegram';
+import { hydrateImageKitEndpoint, setActiveImageQualityTier } from './utils/imagekit';
 import { resolvePublicUser } from './utils/profileResolver';
 import {
   StoryAuthorGroup,
@@ -57,13 +76,11 @@ import {
 } from './utils/storyMedia';
 
 import { ENMMOE_AVATARS } from './data/enmmoeAvatars';
-import {
-  ALL_WEBTOONS,
-  getCanonicalWebtoonId,
-  resolveWebtoonById,
-} from './data/webtoonData';
+import { getCanonicalWebtoonId } from './data/webtoonData';
+import { toLegacyWebtoonItem } from './utils/webtoonCatalogApi';
+import { useCachedCatalogSnapshot, useCatalogSeries } from './utils/useWebtoonCatalog';
 import { NavigationProvider, useNavigation, useBackLayer } from './navigation/NavigationContext';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { safeStorage } from './utils/storage';
 import {
   addReadingSeconds,
@@ -72,78 +89,182 @@ import {
   getLocalDateKey,
   getReadingStreakStorageKey,
   isWithinQuietHours,
+  loadMediaPrefs,
+  loadNotificationPrefs,
   loadQuietPrefs,
   loadReadingStreakState,
   recordChapterCompletion,
+  saveMediaPrefs,
+  saveNotificationPrefs,
   saveQuietPrefs,
   saveReadingStreakState,
   setActiveReadingStreakUserId,
 } from './utils/streaks';
 import { playSubtleChime } from './utils/audio';
 import {
+  getAccountScopedCleanupKeys,
+  getDefaultSubscribedWebtoons,
   isWebtoonLiked,
   isWebtoonSubscribed,
-  loadLikedEpisodes,
-  loadLikedWebtoons,
-  loadSubscribedWebtoons,
+  loadPinnedAchievementIds,
+  loadSavedPostIds,
+  loadUserWebtoonPreferences,
   saveLikedEpisodes,
   saveLikedWebtoons,
+  savePinnedAchievementIds,
+  saveSavedPostIds,
   saveSubscribedWebtoons,
+  setActiveWebtoonInteractionsUserId,
   toggleEpisodeLike,
   toggleWebtoonLike,
   toggleWebtoonSubscription,
 } from './utils/webtoonInteractions';
 
-const HomeFeedView = React.lazy(() =>
-  import('./components/HomeFeedView').then((m) => ({ default: m.HomeFeedView }))
-);
-const MessagesHubView = React.lazy(() =>
-  import('./components/MessagesHubView').then((m) => ({ default: m.MessagesHubView }))
-);
-const DiscoverView = React.lazy(() =>
-  import('./components/DiscoverView').then((m) => ({ default: m.DiscoverView }))
-);
-const ProfileView = React.lazy(() =>
-  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
-);
-const SettingsView = React.lazy(() =>
-  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
-);
-const StoryViewerModal = React.lazy(() =>
-  import('./components/StoryViewerModal').then((m) => ({ default: m.StoryViewerModal }))
-);
-const StoryCreatorModal = React.lazy(() =>
-  import('./components/StoryCreatorModal').then((m) => ({ default: m.StoryCreatorModal }))
-);
-const CreateModal = React.lazy(() =>
-  import('./components/CreateModal').then((m) => ({ default: m.CreateModal }))
-);
-const CommentDrawer = React.lazy(() =>
-  import('./components/CommentDrawer').then((m) => ({ default: m.CommentDrawer }))
-);
-const NotificationsModal = React.lazy(() =>
-  import('./components/NotificationsModal').then((m) => ({ default: m.NotificationsModal }))
-);
-const EditProfileModal = React.lazy(() =>
-  import('./components/EditProfileModal').then((m) => ({ default: m.EditProfileModal }))
-);
-const ReportModal = React.lazy(() =>
-  import('./components/ReportModal').then((m) => ({ default: m.ReportModal }))
-);
-const AuthModal = React.lazy(() =>
-  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
-);
-const ForwardModal = React.lazy(() =>
-  import('./components/ForwardModal').then((m) => ({ default: m.ForwardModal }))
-);
-const WebtoonReaderModal = React.lazy(() =>
-  import('./components/WebtoonReaderModal').then((m) => ({ default: m.WebtoonReaderModal }))
-);
-const GamePlaceholderModal = React.lazy(() =>
+const loadHomeFeedView = () =>
+  import('./components/HomeFeedView').then((m) => ({ default: m.HomeFeedView }));
+const loadMessagesHubView = () =>
+  import('./components/MessagesHubView').then((m) => ({ default: m.MessagesHubView }));
+const loadDiscoverView = () =>
+  import('./components/DiscoverView').then((m) => ({ default: m.DiscoverView }));
+const loadProfileView = () =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }));
+const loadSettingsView = () =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }));
+const loadAdminPublishingStudio = () =>
+  import('./components/studio/AdminPublishingStudio').then((m) => ({
+    default: m.AdminPublishingStudio,
+  }));
+const loadStoryViewerModal = () =>
+  import('./components/StoryViewerModal').then((m) => ({ default: m.StoryViewerModal }));
+const loadStoryCreatorModal = () =>
+  import('./components/StoryCreatorModal').then((m) => ({ default: m.StoryCreatorModal }));
+const loadCreateModal = () =>
+  import('./components/CreateModal').then((m) => ({ default: m.CreateModal }));
+const loadCommentDrawer = () =>
+  import('./components/CommentDrawer').then((m) => ({ default: m.CommentDrawer }));
+const loadNotificationsModal = () =>
+  import('./components/NotificationsModal').then((m) => ({ default: m.NotificationsModal }));
+const loadEditProfileModal = () =>
+  import('./components/EditProfileModal').then((m) => ({ default: m.EditProfileModal }));
+const loadReportModal = () =>
+  import('./components/ReportModal').then((m) => ({ default: m.ReportModal }));
+const loadAuthModal = () =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }));
+const loadForwardModal = () =>
+  import('./components/ForwardModal').then((m) => ({ default: m.ForwardModal }));
+const loadWebtoonReaderModal = () =>
+  import('./components/WebtoonReaderModal').then((m) => ({ default: m.WebtoonReaderModal }));
+const loadGamePlaceholderModal = () =>
   import('./components/GamePlaceholderModal').then((m) => ({
     default: m.GamePlaceholderModal,
-  }))
+  }));
+
+const prefetchedRouteKeys = new Set<string>();
+function prefetchRouteModule(key: string, loader: () => Promise<unknown>): void {
+  if (prefetchedRouteKeys.has(key)) return;
+  prefetchedRouteKeys.add(key);
+  loader().catch(() => {
+    prefetchedRouteKeys.delete(key);
+  });
+}
+
+function shouldAllowIdlePrefetch(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  if (!navigator.onLine) return false;
+  const conn = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  if (!conn) return true;
+  if (conn.saveData) return false;
+  if (conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g') {
+    return false;
+  }
+  return true;
+}
+
+const MessagesRouteSkeleton: React.FC = () => (
+  <div className="flex-1 min-h-0 w-full flex flex-col bg-white dark:bg-black pt-safe overflow-hidden" aria-busy="true">
+    <div className="h-[48px] px-4 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
+      <SkeletonBox className="h-6 w-28 rounded-lg" />
+      <SkeletonBox className="h-8 w-8 rounded-full" />
+    </div>
+    <div className="px-4 py-2.5 shrink-0">
+      <SkeletonBox className="h-9 w-full rounded-xl" />
+    </div>
+    <div className="flex-1 overflow-hidden">
+      {Array.from({ length: 7 }).map((_, i) => (
+        <ConversationRowSkeleton key={i} />
+      ))}
+    </div>
+  </div>
 );
+
+const SettingsRouteSkeleton: React.FC = () => (
+  <div className="min-h-full w-full bg-[#F2F2F7] dark:bg-black pt-safe" aria-busy="true">
+    <div className="h-[48px] px-4 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E]">
+      <SkeletonBox className="h-5 w-14 rounded-md" />
+      <SkeletonBox className="h-5 w-24 rounded-md" />
+      <div className="w-14" />
+    </div>
+    <div className="max-w-2xl mx-auto px-4 py-5 space-y-5">
+      <div className="rounded-2xl bg-white dark:bg-[#1C1C1E] p-3.5 space-y-3.5">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-3">
+            <SkeletonBox className="w-7 h-7 rounded-[7px] shrink-0" />
+            <SkeletonBox className="h-4 flex-1 max-w-[180px] rounded-md" />
+          </div>
+        ))}
+      </div>
+      <div className="rounded-2xl bg-white dark:bg-[#1C1C1E] p-3.5 space-y-3.5">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-3">
+            <SkeletonBox className="w-7 h-7 rounded-[7px] shrink-0" />
+            <SkeletonBox className="h-4 flex-1 max-w-[160px] rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+);
+
+const ReaderRouteSkeleton: React.FC<{ isDark?: boolean }> = ({ isDark = false }) => (
+  <div
+    className={`fixed inset-0 z-50 flex flex-col pt-safe ${isDark ? 'bg-black' : 'bg-white'}`}
+    aria-busy="true"
+  >
+    <div className="h-[48px] px-4 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
+      <SkeletonBox className="h-5 w-14 rounded-md" />
+      <SkeletonBox className="h-5 w-32 rounded-md" />
+      <SkeletonBox className="h-7 w-7 rounded-full" />
+    </div>
+    <div className="flex-1 px-4 py-5 space-y-4 overflow-hidden max-w-2xl w-full mx-auto">
+      <SkeletonBox className="aspect-[16/10] w-full rounded-2xl" />
+      <SkeletonBox className="h-6 w-2/3 rounded-lg" />
+      <SkeletonBox className="h-4 w-full rounded-md" />
+      <SkeletonBox className="h-4 w-5/6 rounded-md" />
+    </div>
+  </div>
+);
+
+const HomeFeedView = lazyWithRetry(loadHomeFeedView);
+const MessagesHubView = lazyWithRetry(loadMessagesHubView);
+const DiscoverView = lazyWithRetry(loadDiscoverView);
+const ProfileView = lazyWithRetry(loadProfileView);
+const SettingsView = lazyWithRetry(loadSettingsView);
+const AdminPublishingStudio = lazyWithRetry(loadAdminPublishingStudio);
+const StoryViewerModal = lazyWithRetry(loadStoryViewerModal);
+const StoryCreatorModal = lazyWithRetry(loadStoryCreatorModal);
+const CreateModal = lazyWithRetry(loadCreateModal);
+const CommentDrawer = lazyWithRetry(loadCommentDrawer);
+const NotificationsModal = lazyWithRetry(loadNotificationsModal);
+const EditProfileModal = lazyWithRetry(loadEditProfileModal);
+const ReportModal = lazyWithRetry(loadReportModal);
+const AuthModal = lazyWithRetry(loadAuthModal);
+const ForwardModal = lazyWithRetry(loadForwardModal);
+const WebtoonReaderModal = lazyWithRetry(loadWebtoonReaderModal);
+const GamePlaceholderModal = lazyWithRetry(loadGamePlaceholderModal);
 
 const USER_STORAGE_KEY = 'enmmoe_social_user_v1';
 const LEGACY_USER_STORAGE_KEY = 'flirthubx_social_user_v3';
@@ -260,6 +381,8 @@ function loadPreviewInitialUser(): User {
       ? archiveLegacyReadingStreakSnapshot() || loadReadingStreakState('user-me')
       : loadReadingStreakState(loaded.id);
   const quietPrefs = loadQuietPrefs();
+  const notifPrefs = loadNotificationPrefs();
+  const mediaPrefs = loadMediaPrefs();
   return {
     ...loaded,
     readingStreak: loaded.readingStreak || storedStreak,
@@ -276,12 +399,292 @@ function loadPreviewInitialUser(): User {
     reduceTransparency: loaded.reduceTransparency ?? quietPrefs.reduceTransparency,
     showStreakBadges: loaded.showStreakBadges ?? quietPrefs.showStreakBadges,
     textSize: loaded.textSize ?? quietPrefs.textSize ?? 'default',
+    notificationPrefs: loaded.notificationPrefs ?? notifPrefs,
+    mediaPrefs: loaded.mediaPrefs ?? mediaPrefs,
   };
 }
+
+interface LiveRouteSharedProps {
+  subscribedWebtoons: Record<string, boolean>;
+  likedWebtoons: Record<string, boolean>;
+  likedEpisodes: Record<string, boolean>;
+  creators: User[];
+  currentUser: User;
+  theme: 'light' | 'dark';
+  onClose: () => void;
+  onBack: () => void;
+  onOpenBook: (bookId: string, ep?: number) => void;
+  onSelectChapter: (chapterId: string, bookId: string, epNum?: number) => void;
+  onOpenDiscover: () => void;
+  onToggleSubscribe: (webtoonId: string) => void;
+  onToggleLike: (webtoonId: string) => void;
+  onToggleEpisodeLike: (episodeId: string) => void;
+  onSelectTag: (tag: string) => void;
+  onEpisodeCompleted: (webtoonId: string, episodeId: string) => void;
+  onReadingTimeTick: (deltaSeconds: number) => void;
+  onOpenUserProfile: (user: {
+    id: string;
+    name: string;
+    username: string;
+    avatar: string;
+    isVerified?: boolean;
+  }) => void;
+}
+
+const LiveBookRouteView: React.FC<
+  LiveRouteSharedProps & {
+    bookId: string;
+    initialEpisodeNumber?: number;
+  }
+> = ({
+  bookId,
+  initialEpisodeNumber,
+  subscribedWebtoons,
+  likedWebtoons,
+  likedEpisodes,
+  creators,
+  currentUser,
+  theme,
+  onClose,
+  onBack,
+  onSelectChapter,
+  onOpenDiscover,
+  onToggleSubscribe,
+  onToggleLike,
+  onToggleEpisodeLike,
+  onSelectTag,
+  onEpisodeCompleted,
+  onReadingTimeTick,
+  onOpenUserProfile,
+}) => {
+  const { t } = useLanguage();
+  const { data: series, isLoading, error, retry } = useCatalogSeries(bookId, Boolean(bookId));
+  const book = useMemo(() => (series ? toLegacyWebtoonItem(series) : null), [series]);
+
+  if (isLoading && !book) {
+    return <ReaderRouteSkeleton isDark={theme === 'dark'} />;
+  }
+
+  if ((error && !book) || !book) {
+    const isNotFound = !error || error.status === 404;
+    return (
+      <div className="fixed inset-0 z-50 bg-white dark:bg-black text-black dark:text-white flex flex-col pt-safe">
+        <header className="h-12 px-4 flex items-center border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
+          <BackButton onClick={onBack} />
+        </header>
+        <div className="flex-1 flex items-center justify-center p-6">
+          {isNotFound ? (
+            <EmptyState
+              icon={<BookOpen className="w-7 h-7" />}
+              title={t('series_not_found_title', 'Series not found')}
+              description={t(
+                'series_not_found_desc',
+                'This series is not available right now.'
+              )}
+              actionLabel={t('explore_catalog', 'Explore catalog')}
+              onAction={onOpenDiscover}
+            />
+          ) : (
+            <ErrorState
+              title={t('series_load_error_title', 'Unable to load series')}
+              description={t(
+                'series_load_error_desc',
+                'Check your connection and try again.'
+              )}
+              onRetry={retry}
+              retryLabel={t('retry', 'Retry')}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ChunkErrorBoundary
+      fallbackTitle={book.title}
+      resetKey={book.id}
+      onRetry={() => {
+        prefetchedRouteKeys.delete('reader');
+        WebtoonReaderModal.reset();
+      }}
+      onDismiss={onClose}
+      className="fixed inset-0 z-50 bg-white dark:bg-black"
+    >
+      <Suspense fallback={<ReaderRouteSkeleton isDark={theme === 'dark'} />}>
+        <WebtoonReaderModal
+          key={`book-${book.id}`}
+          webtoon={book}
+          isOpen={true}
+          initialTab="episodes"
+          onClose={onClose}
+          onBack={onBack}
+          initialEpisodeNumber={initialEpisodeNumber}
+          onSelectChapter={(chId, epNum) => onSelectChapter(chId, book.id, epNum)}
+          isSubscribed={isWebtoonSubscribed(subscribedWebtoons, book.id, false)}
+          isLiked={isWebtoonLiked(likedWebtoons, book.id)}
+          likedEpisodes={likedEpisodes}
+          onToggleSubscribe={onToggleSubscribe}
+          onToggleLike={onToggleLike}
+          onToggleEpisodeLike={onToggleEpisodeLike}
+          onSelectTag={onSelectTag}
+          onEpisodeCompleted={onEpisodeCompleted}
+          onReadingTimeTick={onReadingTimeTick}
+          creators={creators}
+          currentUser={currentUser}
+          onOpenUserProfile={onOpenUserProfile}
+          theme={theme}
+        />
+      </Suspense>
+    </ChunkErrorBoundary>
+  );
+};
+
+const LiveChapterRouteView: React.FC<
+  LiveRouteSharedProps & {
+    chapterId: string;
+    bookId?: string;
+    episodeNumber?: number;
+  }
+> = ({
+  chapterId,
+  bookId,
+  episodeNumber,
+  subscribedWebtoons,
+  likedWebtoons,
+  likedEpisodes,
+  creators,
+  currentUser,
+  theme,
+  onClose,
+  onBack,
+  onOpenBook,
+  onSelectChapter,
+  onOpenDiscover,
+  onToggleSubscribe,
+  onToggleLike,
+  onToggleEpisodeLike,
+  onSelectTag,
+  onEpisodeCompleted,
+  onReadingTimeTick,
+  onOpenUserProfile,
+}) => {
+  const { t } = useLanguage();
+  const hasBookId = Boolean(bookId && bookId.trim());
+  const { data: series, isLoading, error, retry } = useCatalogSeries(bookId || '', hasBookId);
+  const book = useMemo(() => (series ? toLegacyWebtoonItem(series) : null), [series]);
+
+  if (!hasBookId) {
+    return (
+      <div className="fixed inset-0 z-50 bg-white dark:bg-black text-black dark:text-white flex flex-col pt-safe">
+        <header className="h-12 px-4 flex items-center border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
+          <BackButton onClick={onBack} />
+        </header>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <EmptyState
+            icon={<BookOpen className="w-7 h-7" />}
+            title={t('chapter_link_incomplete', 'Unable to open chapter link')}
+            description={t(
+              'chapter_link_incomplete_desc',
+              'Open this chapter from its series page so we can load the right panels.'
+            )}
+            actionLabel={t('explore_catalog', 'Explore catalog')}
+            onAction={onOpenDiscover}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoading && !book) {
+    return <ReaderRouteSkeleton isDark={theme === 'dark'} />;
+  }
+
+  if ((error && !book) || !book) {
+    const isNotFound = !error || error.status === 404;
+    return (
+      <div className="fixed inset-0 z-50 bg-white dark:bg-black text-black dark:text-white flex flex-col pt-safe">
+        <header className="h-12 px-4 flex items-center border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
+          <BackButton onClick={onBack} />
+        </header>
+        <div className="flex-1 flex items-center justify-center p-6">
+          {isNotFound ? (
+            <EmptyState
+              icon={<BookOpen className="w-7 h-7" />}
+              title={t('chapter_unavailable_title', 'Chapter unavailable')}
+              description={t(
+                'chapter_not_found_desc',
+                'This chapter is not available right now.'
+              )}
+              actionLabel={t('explore_catalog', 'Explore catalog')}
+              onAction={onOpenDiscover}
+            />
+          ) : (
+            <ErrorState
+              title={t('panels_load_error_title', 'Unable to load chapter')}
+              description={t(
+                'panels_load_error_desc',
+                'Check your connection and try loading these panels again.'
+              )}
+              onRetry={retry}
+              retryLabel={t('retry', 'Retry')}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ChunkErrorBoundary
+      fallbackTitle={book.title}
+      resetKey={`${book.id}-${chapterId}`}
+      onRetry={() => {
+        prefetchedRouteKeys.delete('reader');
+        WebtoonReaderModal.reset();
+      }}
+      onDismiss={onClose}
+      className="fixed inset-0 z-50 bg-white dark:bg-black"
+    >
+      <Suspense fallback={<ReaderRouteSkeleton isDark={theme === 'dark'} />}>
+        <WebtoonReaderModal
+          key={`chapter-${book.id}-${chapterId}`}
+          webtoon={book}
+          isOpen={true}
+          initialTab="reader"
+          initialEpisodeId={chapterId}
+          initialEpisodeNumber={episodeNumber}
+          onClose={onClose}
+          onBack={onBack}
+          onBackToBook={() => onOpenBook(book.id)}
+          onSelectChapter={(chId, epNum) => onSelectChapter(chId, book.id, epNum)}
+          isSubscribed={isWebtoonSubscribed(subscribedWebtoons, book.id, false)}
+          isLiked={isWebtoonLiked(likedWebtoons, book.id)}
+          likedEpisodes={likedEpisodes}
+          onToggleSubscribe={onToggleSubscribe}
+          onToggleLike={onToggleLike}
+          onToggleEpisodeLike={onToggleEpisodeLike}
+          onSelectTag={onSelectTag}
+          onEpisodeCompleted={onEpisodeCompleted}
+          onReadingTimeTick={onReadingTimeTick}
+          creators={creators}
+          currentUser={currentUser}
+          onOpenUserProfile={onOpenUserProfile}
+          theme={theme}
+        />
+      </Suspense>
+    </ChunkErrorBoundary>
+  );
+};
 
 function AppContent() {
   const { t, language, setLanguage } = useLanguage();
   const { showToast } = useToast();
+  const cachedCatalogSeries = useCachedCatalogSnapshot();
+  const liveWebtoonItems = useMemo(
+    () => cachedCatalogSeries.map((s) => toLegacyWebtoonItem(s)),
+    [cachedCatalogSeries]
+  );
   const {
     currentRoute,
     canGoBack,
@@ -294,6 +697,7 @@ function AppContent() {
     openBook,
     openChapter,
     openSettings,
+    openStudio,
     goBack,
     saveViewState,
     getViewState,
@@ -303,11 +707,26 @@ function AppContent() {
   const [isOffline, setIsOffline] = useState<boolean>(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
+  const authStatusRef = useRef<'checking' | 'authenticated' | 'unauthenticated' | 'error'>('checking');
+  const hydrateFromServerRef = useRef<
+    (targetUserId: string, expectedEpoch?: number) => Promise<void>
+  >(async () => {});
 
   useEffect(() => {
     const handleOnline = () => {
       setIsOffline(false);
       showToast(t('back_online', 'Back online'), { type: 'success', durationMs: 2000 });
+      if (authStatusRef.current === 'error') {
+        setAuthErrorMessage(null);
+        setAuthStatus('checking');
+        setAuthRetryNonce((prev) => prev + 1);
+      } else if (
+        authStatusRef.current === 'authenticated' &&
+        hasAuthenticatedSession() &&
+        userRef.current.id
+      ) {
+        void hydrateFromServerRef.current(userRef.current.id, authEpochRef.current);
+      }
     };
     const handleOffline = () => {
       setIsOffline(true);
@@ -320,44 +739,79 @@ function AppContent() {
     };
   }, [showToast, t]);
 
-  // Webtoon Subscriptions (persisted independently, keyed by canonical series ID)
-  const [subscribedWebtoons, setSubscribedWebtoons] = useState<Record<string, boolean>>(
-    loadSubscribedWebtoons
+  // Webtoon Subscriptions (persisted independently per account, keyed by canonical series ID)
+  const [subscribedWebtoons, setSubscribedWebtoons] = useState<Record<string, boolean>>(() =>
+    getDefaultSubscribedWebtoons()
   );
 
-  // Webtoon & Episode Likes (persisted independently, never coupled to subscriptions)
-  const [likedWebtoons, setLikedWebtoons] = useState<Record<string, boolean>>(
-    loadLikedWebtoons
-  );
-  const [likedEpisodes, setLikedEpisodes] = useState<Record<string, boolean>>(
-    loadLikedEpisodes
-  );
+  // Webtoon & Episode Likes (persisted independently per account, never coupled to subscriptions)
+  const [likedWebtoons, setLikedWebtoons] = useState<Record<string, boolean>>({});
+  const [likedEpisodes, setLikedEpisodes] = useState<Record<string, boolean>>({});
+  const loadedWebtoonPrefsUserIdRef = useRef<string>('');
+
+  const applyAccountWebtoonPreferences = useCallback((targetUserId: string) => {
+    const cleanId = typeof targetUserId === 'string' ? targetUserId.trim() : '';
+    setActiveWebtoonInteractionsUserId(cleanId || null);
+    loadedWebtoonPrefsUserIdRef.current = cleanId;
+    const prefs = loadUserWebtoonPreferences(cleanId);
+    setSubscribedWebtoons(prefs.subscribedWebtoons);
+    setLikedWebtoons(prefs.likedWebtoons);
+    setLikedEpisodes(prefs.likedEpisodes);
+  }, []);
+
+  const resetAccountWebtoonPreferences = useCallback(() => {
+    setActiveWebtoonInteractionsUserId(null);
+    loadedWebtoonPrefsUserIdRef.current = '';
+    setSubscribedWebtoons(getDefaultSubscribedWebtoons());
+    setLikedWebtoons({});
+    setLikedEpisodes({});
+  }, []);
 
   const [discoverSearchTagTrigger, setDiscoverSearchTagTrigger] = useState<{
     query: string;
     nonce: number;
   } | null>(null);
 
-  const handleToggleSubscribeWebtoon = (webtoonId: string) => {
-    setSubscribedWebtoons((prev) => toggleWebtoonSubscription(prev, webtoonId).nextMap);
-  };
+  const handleToggleSubscribeWebtoon = useCallback((webtoonId: string) => {
+    setSubscribedWebtoons((prev) => {
+      const res = toggleWebtoonSubscription(prev, webtoonId);
+      if (hasAuthenticatedSession()) {
+        socialApi.toggleWebtoonSubscribe(webtoonId, Boolean(res.nextMap[webtoonId])).catch(() => {});
+      }
+      return res.nextMap;
+    });
+  }, []);
 
-  const handleToggleLikeWebtoon = (webtoonId: string) => {
-    setLikedWebtoons((prev) => toggleWebtoonLike(prev, webtoonId).nextMap);
-  };
+  const handleToggleLikeWebtoon = useCallback((webtoonId: string) => {
+    setLikedWebtoons((prev) => {
+      const res = toggleWebtoonLike(prev, webtoonId);
+      if (hasAuthenticatedSession()) {
+        socialApi.toggleWebtoonLike(webtoonId, Boolean(res.nextMap[webtoonId])).catch(() => {});
+      }
+      return res.nextMap;
+    });
+  }, []);
 
-  const handleToggleEpisodeLike = (episodeId: string) => {
+  const handleToggleEpisodeLike = useCallback((episodeId: string) => {
     setLikedEpisodes((prev) => toggleEpisodeLike(prev, episodeId).nextMap);
-  };
+  }, []);
 
-  const handleSelectSeriesTag = (tag: string) => {
-    setDiscoverSearchTagTrigger({ query: tag, nonce: Date.now() });
-    openDiscover();
-  };
-
-  const [authStatus, setAuthStatus] = useState<'checking' | 'authenticated' | 'unauthenticated'>(
-    'checking'
+  const handleSelectSeriesTag = useCallback(
+    (tag: string) => {
+      setDiscoverSearchTagTrigger({ query: tag, nonce: Date.now() });
+      openDiscover();
+    },
+    [openDiscover]
   );
+
+  const [authStatus, setAuthStatus] = useState<
+    'checking' | 'authenticated' | 'unauthenticated' | 'error'
+  >('checking');
+  authStatusRef.current = authStatus;
+  const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
+  const [authRetryNonce, setAuthRetryNonce] = useState(0);
+  const tRef = useRef(t);
+  tRef.current = t;
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
   const [telegramOnboarding, setTelegramOnboarding] =
     useState<TelegramOnboardingProfile | null>(null);
@@ -583,7 +1037,19 @@ function AppContent() {
   }, []);
 
   const clearAccountRuntimeState = useCallback((options?: { wipeCreators?: boolean; wipeFeed?: boolean }) => {
+    clearSocialCaches();
     conversationsOwnerRef.current = '';
+    setMountedLazy({
+      messages: false,
+      discover: false,
+      pulse: false,
+      profile: false,
+      storyCreator: false,
+      create: false,
+      notifications: false,
+      editProfile: false,
+      report: false,
+    });
     setConversations([]);
     setStories([]);
     setArchiveStories([]);
@@ -606,6 +1072,67 @@ function AppContent() {
       setCreators((prev) => prev.map((c) => ({ ...c, isOnline: false })));
     }
   }, []);
+
+  const prefetchNavTab = useCallback((tab: NavDestination) => {
+    if (tab === 'messages') {
+      prefetchRouteModule('messages', loadMessagesHubView);
+    } else if (tab === 'profile') {
+      prefetchRouteModule('profile', loadProfileView);
+      prefetchRouteModule('settings', loadSettingsView);
+    } else if (tab === 'pulse') {
+      prefetchRouteModule('pulse', loadHomeFeedView);
+    } else if (tab === 'discover') {
+      prefetchRouteModule('game', loadGamePlaceholderModal);
+      prefetchRouteModule('discover', loadDiscoverView);
+    }
+  }, []);
+
+  useEffect(() => {
+    const expectedHydratedKey = user.id ? `${user.id}:${authEpoch}` : '';
+    if (
+      authStatus !== 'authenticated' ||
+      !expectedHydratedKey ||
+      hydratedAuthKey !== expectedHydratedKey ||
+      !shouldAllowIdlePrefetch()
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let idleId: number | null = null;
+    let fallbackTimer: number | null = null;
+
+    const runCoreIdlePrefetch = () => {
+      if (cancelled || !shouldAllowIdlePrefetch()) return;
+      prefetchRouteModule('messages', loadMessagesHubView);
+      prefetchRouteModule('profile', loadProfileView);
+      prefetchRouteModule('pulse', loadHomeFeedView);
+    };
+
+    const ric = (window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    }).requestIdleCallback;
+
+    if (typeof ric === 'function') {
+      idleId = ric(runCoreIdlePrefetch, { timeout: 1500 });
+    } else {
+      fallbackTimer = window.setTimeout(runCoreIdlePrefetch, 600);
+    }
+
+    return () => {
+      cancelled = true;
+      const cic = (window as Window & {
+        cancelIdleCallback?: (id: number) => void;
+      }).cancelIdleCallback;
+      if (idleId !== null && typeof cic === 'function') {
+        cic(idleId);
+      }
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+      }
+    };
+  }, [authStatus, authEpoch, hydratedAuthKey, user.id]);
 
   useEffect(() => {
     authEpochRef.current = authEpoch;
@@ -686,6 +1213,54 @@ function AppContent() {
       if (Array.isArray(data.highlights)) {
         setHighlights(data.highlights);
       }
+
+      // Stage 5 non-blocking hydration (gracefully skips if migration 006 is not yet applied on PG)
+      socialApi
+        .getNotifications()
+        .then((notifRes) => {
+          if (reqGen !== authGenerationRef.current || userRef.current.id !== targetUserId) return;
+          if (notifRes?.success && Array.isArray(notifRes.notifications)) {
+            setNotifications(
+              notifRes.notifications.map((n: any) => ({
+                id: String(n.id),
+                userId: targetUserId,
+                type: (n.type || 'system') as NotificationItem['type'],
+                actorId: n.actorId || 'system',
+                actorName: n.actorName || 'enmmoe',
+                actorUsername: n.actorUsername || 'enmmoe',
+                actorAvatar: n.actorAvatar || '',
+                text: n.body || n.title || '',
+                targetId: n.targetId,
+                createdAt: n.createdAt || Date.now(),
+                isRead: Boolean(n.isRead),
+              }))
+            );
+          }
+        })
+        .catch(() => {});
+      socialApi
+        .getWebtoonState()
+        .then((wtRes) => {
+          if (reqGen !== authGenerationRef.current || userRef.current.id !== targetUserId) return;
+          if (wtRes?.success) {
+            if (Array.isArray(wtRes.subscribedIds) && wtRes.subscribedIds.length > 0) {
+              setSubscribedWebtoons((prev) => {
+                const next = { ...prev };
+                for (const id of wtRes.subscribedIds) next[id] = true;
+                return next;
+              });
+            }
+            if (Array.isArray(wtRes.likedSeriesIds) && wtRes.likedSeriesIds.length > 0) {
+              setLikedWebtoons((prev) => {
+                const next = { ...prev };
+                for (const id of wtRes.likedSeriesIds) next[id] = true;
+                return next;
+              });
+            }
+          }
+        })
+        .catch(() => {});
+      socialApi.getAchievements().catch(() => {});
 
       if (data.readingStreak || data.privacy || serverUser) {
         const localStreak = loadReadingStreakState(targetUserId);
@@ -810,6 +1385,9 @@ function AppContent() {
                       ? srvPriv.profileViewsEnabled
                       : prev.profileViewsEnabled,
                   preferredLanguage: srvPriv.preferredLanguage ?? prev.preferredLanguage,
+                  textSize: (srvPriv as any).textSize ?? prev.textSize,
+                  notificationPrefs: (srvPriv as any).notificationPrefs ?? prev.notificationPrefs,
+                  mediaPrefs: (srvPriv as any).mediaPrefs ?? prev.mediaPrefs,
                 }
               : {}),
           };
@@ -826,12 +1404,14 @@ function AppContent() {
       // Offline or cold start: keep cached storage state seamlessly
     }
   }, []);
+  hydrateFromServerRef.current = hydrateFromServer;
 
-  // Initialize Telegram Mini App WebView safely when embedded in Telegram
+  // Initialize Telegram Mini App WebView and non-blocking ImageKit public CDN endpoint once on startup
   useEffect(() => {
     try {
       initTelegramWebApp();
     } catch {}
+    void hydrateImageKitEndpoint();
   }, []);
 
   // Startup session validation via HttpOnly cookie (GET /api/auth/me) + production auth gate
@@ -844,6 +1424,7 @@ function AppContent() {
         if (res?.success && res.user?.id) {
           const authUser = res.user;
           setActiveReadingStreakUserId(authUser.id);
+          applyAccountWebtoonPreferences(authUser.id);
           const scopedStreak = loadReadingStreakState(authUser.id);
           const quietPrefs = loadQuietPrefs();
           const convKey =
@@ -869,6 +1450,8 @@ function AppContent() {
             readingStreak: scopedStreak,
             storiesReadCount: scopedStreak.totalEpisodesCompleted,
             totalReadingSeconds: scopedStreak.totalReadingSeconds,
+            savedPostIds: loadSavedPostIds(authUser.id),
+            showcasedAchievementIds: loadPinnedAchievementIds(authUser.id),
             quietHoursEnabled: quietPrefs.quietHoursEnabled,
             quietHoursStart: quietPrefs.quietHoursStart,
             quietHoursEnd: quietPrefs.quietHoursEnd,
@@ -880,15 +1463,37 @@ function AppContent() {
             reduceTransparency: quietPrefs.reduceTransparency,
             showStreakBadges: quietPrefs.showStreakBadges,
             textSize: quietPrefs.textSize ?? 'default',
+            notificationPrefs: loadNotificationPrefs(),
+            mediaPrefs: loadMediaPrefs(),
           });
+          setAuthErrorMessage(null);
           setSessionExpiredNotice(null);
           setShowAuthModal(false);
           setAuthStatus('authenticated');
           setAuthEpoch((prev) => prev + 1);
           return;
         }
-      } catch {
-        // Fall through to dev preview check or unauthenticated gate
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.reason === 'aborted') {
+          return;
+        }
+        if (isRetryableNetworkError(err)) {
+          setAuthErrorMessage(
+            err instanceof ApiError && err.reason === 'timeout'
+              ? tRef.current(
+                  'auth_server_waking',
+                  'The server is taking longer than expected to respond. It may still be waking up.'
+                )
+              : tRef.current(
+                  'auth_connection_error',
+                  'Could not verify your session due to a connection issue. Please try again.'
+                )
+          );
+          setAuthStatus('error');
+          return;
+        }
+        // Confirmed 401 or non-retryable auth error: fall through to Telegram/preview/unauthenticated gate
       }
 
       if (cancelled) return;
@@ -902,6 +1507,7 @@ function AppContent() {
             if (!tgRes.user?.id) return;
             const authUser = tgRes.user;
             setActiveReadingStreakUserId(authUser.id);
+            applyAccountWebtoonPreferences(authUser.id);
             const scopedStreak = loadReadingStreakState(authUser.id);
             const quietPrefs = loadQuietPrefs();
             const convKey =
@@ -927,6 +1533,8 @@ function AppContent() {
               readingStreak: scopedStreak,
               storiesReadCount: scopedStreak.totalEpisodesCompleted,
               totalReadingSeconds: scopedStreak.totalReadingSeconds,
+              savedPostIds: loadSavedPostIds(authUser.id),
+              showcasedAchievementIds: loadPinnedAchievementIds(authUser.id),
               quietHoursEnabled: quietPrefs.quietHoursEnabled,
               quietHoursStart: quietPrefs.quietHoursStart,
               quietHoursEnd: quietPrefs.quietHoursEnd,
@@ -938,6 +1546,8 @@ function AppContent() {
               reduceTransparency: quietPrefs.reduceTransparency,
               showStreakBadges: quietPrefs.showStreakBadges,
               textSize: quietPrefs.textSize ?? 'default',
+              notificationPrefs: loadNotificationPrefs(),
+              mediaPrefs: loadMediaPrefs(),
             });
             setTelegramOnboarding(null);
             setSessionExpiredNotice(null);
@@ -961,6 +1571,7 @@ function AppContent() {
         if (cancelled) return;
         if (previewUid) {
           hydratedUserIdRef.current = null;
+          applyAccountWebtoonPreferences(previewUser.id);
           conversationsOwnerRef.current = previewUser.id;
           const convKey =
             previewUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${previewUser.id}`;
@@ -991,6 +1602,7 @@ function AppContent() {
       }
 
       clearAuthSession();
+      resetAccountWebtoonPreferences();
       hydratedUserIdRef.current = null;
       [
         USER_STORAGE_KEY,
@@ -1023,7 +1635,7 @@ function AppContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authRetryNonce]);
 
   // Handle unexpected 401 session expiration/revocation across API requests
   useEffect(() => {
@@ -1032,6 +1644,7 @@ function AppContent() {
       authGenerationRef.current += 1;
       setTelegramOnboarding(null);
       clearAuthSession();
+      resetAccountWebtoonPreferences();
       hydratedUserIdRef.current = null;
       setHydratedAuthKey('');
       closeActiveWebSocket();
@@ -1355,6 +1968,27 @@ function AppContent() {
             return;
           }
 
+          if (data.type === 'notif:new' && data.notification) {
+            const n = data.notification;
+            const mapped: NotificationItem = {
+              id: String(n.id),
+              userId: userRef.current.id,
+              type: (n.type || 'system') as NotificationItem['type'],
+              actorId: n.actorId || 'system',
+              actorName: n.actorName || n.title || 'enmmoe',
+              actorUsername: n.actorUsername || 'enmmoe',
+              actorAvatar: n.actorAvatar || '',
+              text: n.body || n.title || '',
+              targetId: n.targetId,
+              createdAt: n.createdAt || Date.now(),
+              isRead: false,
+            };
+            setNotifications((prev) =>
+              prev.some((existing) => existing.id === mapped.id) ? prev : [mapped, ...prev].slice(0, 100)
+            );
+            return;
+          }
+
           if (
             data.type === 'story:created' ||
             data.type === 'story:updated' ||
@@ -1413,9 +2047,37 @@ function AppContent() {
     }
   }, [authStatus, user.id, user.showActivityStatus, user.readReceiptsEnabled, user.typingIndicatorsEnabled]);
 
+  // Resolve effective theme supporting 'system' preference dynamically
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+    }
+    mq.addListener(handler);
+    return () => mq.removeListener(handler);
+  }, []);
+
+  const effectiveTheme: 'light' | 'dark' =
+    user.theme === 'light'
+      ? 'light'
+      : user.theme === 'dark'
+      ? 'dark'
+      : systemPrefersDark
+      ? 'dark'
+      : 'light';
+
   // Synchronize light / dark mode cleanly via Tailwind `.dark` class
   useEffect(() => {
-    const isLight = user.theme === 'light';
+    const isLight = effectiveTheme === 'light';
     if (isLight) {
       document.body.classList.remove('dark');
       document.documentElement.classList.remove('dark');
@@ -1427,7 +2089,7 @@ function AppContent() {
     if (metaTheme) {
       metaTheme.setAttribute('content', isLight ? '#FFFFFF' : '#000000');
     }
-  }, [user.theme]);
+  }, [effectiveTheme]);
 
   // Keep reduce-motion, reduce-transparency, and Dynamic Type textSize synchronized with user preferences
   useEffect(() => {
@@ -1438,6 +2100,9 @@ function AppContent() {
         Boolean(user.reduceTransparency)
       );
       applyTextSizeToDocument(user.textSize || 'default');
+    }
+    if (user.mediaPrefs?.imageQuality) {
+      setActiveImageQualityTier(user.mediaPrefs.imageQuality);
     }
     if (authStatus === 'authenticated' && hydratedUserIdRef.current === user.id) {
       saveQuietPrefs({
@@ -1453,6 +2118,12 @@ function AppContent() {
         showStreakBadges: user.showStreakBadges !== false,
         textSize: user.textSize || 'default',
       });
+      if (user.notificationPrefs) {
+        saveNotificationPrefs(user.notificationPrefs);
+      }
+      if (user.mediaPrefs) {
+        saveMediaPrefs(user.mediaPrefs);
+      }
     }
   }, [
     authStatus,
@@ -1468,6 +2139,8 @@ function AppContent() {
     user.reduceTransparency,
     user.showStreakBadges,
     user.textSize,
+    user.notificationPrefs,
+    user.mediaPrefs,
   ]);
 
   // Persist State Changes only for authenticated non-guest runtime (scoped per active user)
@@ -1502,12 +2175,32 @@ function AppContent() {
     if (authStatus !== 'authenticated' || IS_PRODUCTION_BUILD) return;
     safeStorage.setJSON(NOTIFS_STORAGE_KEY, notifications);
   }, [authStatus, notifications]);
-  useEffect(
-    () => saveSubscribedWebtoons(subscribedWebtoons),
-    [subscribedWebtoons]
-  );
-  useEffect(() => saveLikedWebtoons(likedWebtoons), [likedWebtoons]);
-  useEffect(() => saveLikedEpisodes(likedEpisodes), [likedEpisodes]);
+  useEffect(() => {
+    if (authStatus === 'authenticated' && user.id) {
+      setActiveWebtoonInteractionsUserId(user.id);
+      if (loadedWebtoonPrefsUserIdRef.current !== user.id) {
+        applyAccountWebtoonPreferences(user.id);
+      }
+    } else {
+      setActiveWebtoonInteractionsUserId(null);
+      loadedWebtoonPrefsUserIdRef.current = '';
+    }
+  }, [authStatus, user.id, applyAccountWebtoonPreferences]);
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !user.id) return;
+    if (loadedWebtoonPrefsUserIdRef.current !== user.id) return;
+    saveSubscribedWebtoons(subscribedWebtoons, user.id);
+  }, [authStatus, user.id, subscribedWebtoons]);
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !user.id) return;
+    if (loadedWebtoonPrefsUserIdRef.current !== user.id) return;
+    saveLikedWebtoons(likedWebtoons, user.id);
+  }, [authStatus, user.id, likedWebtoons]);
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !user.id) return;
+    if (loadedWebtoonPrefsUserIdRef.current !== user.id) return;
+    saveLikedEpisodes(likedEpisodes, user.id);
+  }, [authStatus, user.id, likedEpisodes]);
 
   const handleUpdateUserAndSync = useCallback((updated: Partial<User>) => {
     const syncKeys = [
@@ -1515,7 +2208,6 @@ function AppContent() {
       'username',
       'avatar',
       'bio',
-      'isVerified',
       'showActivityStatus',
       'readReceiptsEnabled',
       'typingIndicatorsEnabled',
@@ -1541,6 +2233,9 @@ function AppContent() {
       'showStreakBadges',
       'profileViewsEnabled',
       'preferredLanguage',
+      'textSize',
+      'notificationPrefs',
+      'mediaPrefs',
     ] as const;
 
     const syncPayload: Partial<User> = {};
@@ -1552,6 +2247,16 @@ function AppContent() {
 
     setUser((prev) => {
       const next = { ...prev, ...updated };
+      if (next.id && 'savedPostIds' in updated && Array.isArray(updated.savedPostIds)) {
+        saveSavedPostIds(updated.savedPostIds, next.id);
+      }
+      if (
+        next.id &&
+        'showcasedAchievementIds' in updated &&
+        Array.isArray(updated.showcasedAchievementIds)
+      ) {
+        savePinnedAchievementIds(updated.showcasedAchievementIds, next.id);
+      }
       if (
         Object.keys(syncPayload).length > 0 &&
         hydratedUserIdRef.current === next.id &&
@@ -1580,7 +2285,7 @@ function AppContent() {
         posts,
         stories,
         conversations,
-        webtoons: ALL_WEBTOONS,
+        webtoons: liveWebtoonItems,
       });
 
     // 1. Immediate optimistic UI update
@@ -1678,7 +2383,7 @@ function AppContent() {
   };
 
   // Post Reactions
-  const handleReactPost = (postId: string, reaction: ReactionType) => {
+  const handleReactPost = useCallback((postId: string, reaction: ReactionType) => {
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id !== postId) return p;
@@ -1692,10 +2397,13 @@ function AppContent() {
         };
       })
     );
-  };
+    if (hasAuthenticatedSession()) {
+      socialApi.reactPost(postId, reaction).catch(() => {});
+    }
+  }, []);
 
   // Save / Bookmark Post
-  const handleToggleSavePost = (postId: string) => {
+  const handleToggleSavePost = useCallback((postId: string) => {
     setPosts((prev) =>
       prev.map((p) => (p.id === postId ? { ...p, isSaved: !p.isSaved } : p))
     );
@@ -1704,20 +2412,27 @@ function AppContent() {
       const nextSaved = saved.includes(postId)
         ? saved.filter((id) => id !== postId)
         : [...saved, postId];
+      if (prev.id) {
+        saveSavedPostIds(nextSaved, prev.id);
+      }
       return { ...prev, savedPostIds: nextSaved };
     });
-  };
+    if (hasAuthenticatedSession()) {
+      socialApi.toggleBookmarkPost(postId).catch(() => {});
+    }
+  }, []);
 
   // Repost
-  const handleToggleRepost = (postId: string) => {
+  const handleToggleRepost = useCallback((postId: string) => {
+    const uid = userRef.current.id;
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id !== postId) return p;
         const isReposted = !p.isReposted;
         const existingReposters = p.repostedByIds || [];
         const nextReposters = isReposted
-          ? Array.from(new Set([...existingReposters, user.id]))
-          : existingReposters.filter((id) => id !== user.id);
+          ? Array.from(new Set([...existingReposters, uid]))
+          : existingReposters.filter((id) => id !== uid);
         return {
           ...p,
           isReposted,
@@ -1729,10 +2444,13 @@ function AppContent() {
         };
       })
     );
-  };
+    if (hasAuthenticatedSession()) {
+      socialApi.toggleRepostPost(postId).catch(() => {});
+    }
+  }, []);
 
   // Poll Voting
-  const handleVotePoll = (postId: string, optionId: string) => {
+  const handleVotePoll = useCallback((postId: string, optionId: string) => {
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id !== postId || !p.poll) return p;
@@ -1757,18 +2475,19 @@ function AppContent() {
         };
       })
     );
-  };
+  }, []);
 
   // Comments (supports top-level + nested threaded replies)
-  const handleAddComment = (postId: string, text: string, replyToCommentId?: string) => {
+  const handleAddComment = useCallback((postId: string, text: string, replyToCommentId?: string) => {
+    const actor = userRef.current;
     const newComment = {
       id: `comm-${Date.now()}`,
       postId,
-      authorId: user.id,
-      authorName: user.name,
-      authorUsername: user.username,
-      authorAvatar: user.avatar,
-      authorVerified: user.isVerified,
+      authorId: actor.id,
+      authorName: actor.name,
+      authorUsername: actor.username,
+      authorAvatar: actor.avatar,
+      authorVerified: actor.isVerified,
       text,
       createdAt: Date.now(),
       likesCount: 0,
@@ -1829,9 +2548,9 @@ function AppContent() {
         };
       })
     );
-  };
+  }, []);
 
-  const handleLikeComment = (commentId: string) => {
+  const handleLikeComment = useCallback((commentId: string) => {
     setPosts((prev) =>
       prev.map((p) => ({
         ...p,
@@ -1861,17 +2580,18 @@ function AppContent() {
         }),
       }))
     );
-  };
+  }, []);
 
   // Publish New Content
-  const handlePublishPost = (newPostData: Partial<SocialPost>) => {
+  const handlePublishPost = useCallback((newPostData: Partial<SocialPost>) => {
+    const actor = userRef.current;
     const newPost: SocialPost = {
       id: `post-${Date.now()}`,
-      authorId: user.id,
-      authorName: user.name,
-      authorUsername: user.username,
-      authorAvatar: user.avatar,
-      authorVerified: user.isVerified,
+      authorId: actor.id,
+      authorName: actor.name,
+      authorUsername: actor.username,
+      authorAvatar: actor.avatar,
+      authorVerified: actor.isVerified,
       authorBadge: 'creator',
       isAuthorFollowed: true,
       createdAt: Date.now(),
@@ -1894,26 +2614,43 @@ function AppContent() {
     };
     setPosts((prev) => [newPost, ...prev]);
     setUser((prev) => ({ ...prev, postsCount: prev.postsCount + 1 }));
+    if (hasAuthenticatedSession()) {
+      socialApi
+        .createPost({
+          content: newPost.content,
+          mediaUrls: newPost.mediaUrls,
+          poll: newPost.poll
+            ? {
+                question: newPost.poll.question,
+                options: newPost.poll.options.map((o) => o.text),
+              }
+            : undefined,
+        })
+        .catch(() => {});
+    }
     openHome();
-  };
+  }, [openHome]);
 
   const storyGroups = useMemo(() => groupStoriesByAuthor(stories, user), [stories, user]);
 
-  const handleOpenStoryAtIndex = (flatIdx: number) => {
-    const targetStory = stories[flatIdx];
-    if (!targetStory) return;
-    const grp = storyGroups.find((g) => g.authorId === targetStory.authorId);
-    const slideIdx = grp ? Math.max(0, grp.stories.findIndex((s) => s.id === targetStory.id)) : 0;
-    setActiveHighlightPlayback(null);
-    setActiveStoryAuthorId(targetStory.authorId);
-    setActiveStoryInitialSlide(slideIdx);
-  };
+  const handleOpenStoryAtIndex = useCallback(
+    (flatIdx: number) => {
+      const targetStory = stories[flatIdx];
+      if (!targetStory) return;
+      const grp = storyGroups.find((g) => g.authorId === targetStory.authorId);
+      const slideIdx = grp ? Math.max(0, grp.stories.findIndex((s) => s.id === targetStory.id)) : 0;
+      setActiveHighlightPlayback(null);
+      setActiveStoryAuthorId(targetStory.authorId);
+      setActiveStoryInitialSlide(slideIdx);
+    },
+    [stories, storyGroups]
+  );
 
-  const handleOpenAuthorStory = (authorId: string, _group?: StoryAuthorGroup) => {
+  const handleOpenAuthorStory = useCallback((authorId: string, _group?: StoryAuthorGroup) => {
     setActiveHighlightPlayback(null);
     setActiveStoryAuthorId(authorId);
     setActiveStoryInitialSlide(0);
-  };
+  }, []);
 
   const handlePublishStory = async (newStoryData: Partial<Story> & { saveToArchive?: boolean }) => {
     try {
@@ -1945,7 +2682,7 @@ function AppContent() {
         authorUsername: user.username,
         authorAvatar: user.avatar,
         authorVerified: user.isVerified,
-        mediaUrl: newStoryData.mediaUrl || ALL_WEBTOONS[0].coverImage,
+        mediaUrl: newStoryData.mediaUrl || '',
         thumbnailUrl: newStoryData.thumbnailUrl,
         mediaType: newStoryData.mediaType || 'photo',
         backgroundGradient: newStoryData.backgroundGradient,
@@ -2326,7 +3063,7 @@ function AppContent() {
         userRef.current.chatStreakNotifs !== false &&
         !isWithinQuietHours(loadQuietPrefs())
       ) {
-        playSubtleChime('streak');
+        if (userRef.current.soundEffectsEnabled) playSubtleChime('streak');
         showToast(
           t('streak_continued_banner', '{days}-day streak continued!', {
             days: res.chatStreak.currentStreak,
@@ -2342,7 +3079,7 @@ function AppContent() {
         userRef.current.chatStreakNotifs !== false &&
         !isWithinQuietHours(loadQuietPrefs())
       ) {
-        playSubtleChime('streak');
+        if (userRef.current.soundEffectsEnabled) playSubtleChime('streak');
         showToast(
           t('pet_level_up_banner', '{name} reached Level {level}!', {
             name: res.petState.name,
@@ -2442,7 +3179,7 @@ function AppContent() {
         userRef.current.chatStreakNotifs !== false &&
         !isWithinQuietHours(loadQuietPrefs())
       ) {
-        playSubtleChime('streak');
+        if (userRef.current.soundEffectsEnabled) playSubtleChime('streak');
         showToast(
           t('streak_continued_banner', '{days}-day streak continued!', {
             days: res.chatStreak.currentStreak,
@@ -2455,7 +3192,7 @@ function AppContent() {
         userRef.current.chatStreakNotifs !== false &&
         !isWithinQuietHours(loadQuietPrefs())
       ) {
-        playSubtleChime('streak');
+        if (userRef.current.soundEffectsEnabled) playSubtleChime('streak');
         showToast(
           t('pet_level_up_banner', '{name} reached Level {level}!', {
             name: res.petState.name,
@@ -2572,7 +3309,7 @@ function AppContent() {
         posts,
         stories,
         conversations,
-        webtoons: ALL_WEBTOONS,
+        webtoons: liveWebtoonItems,
       });
 
       targetConv = conversations.find(
@@ -2665,7 +3402,7 @@ function AppContent() {
         userRef.current.chatStreakNotifs !== false &&
         !isWithinQuietHours(loadQuietPrefs())
       ) {
-        playSubtleChime('streak');
+        if (userRef.current.soundEffectsEnabled) playSubtleChime('streak');
         showToast(
           t('streak_continued_banner', '{days}-day streak continued!', {
             days: res.chatStreak.currentStreak,
@@ -2678,7 +3415,7 @@ function AppContent() {
         userRef.current.chatStreakNotifs !== false &&
         !isWithinQuietHours(loadQuietPrefs())
       ) {
-        playSubtleChime('streak');
+        if (userRef.current.soundEffectsEnabled) playSubtleChime('streak');
         showToast(
           t('pet_level_up_banner', '{name} reached Level {level}!', {
             name: res.petState.name,
@@ -2863,14 +3600,21 @@ function AppContent() {
       ...(outgoingId && outgoingId !== 'user-me' ? [`${CONVS_STORAGE_KEY}:${outgoingId}`] : []),
     ].forEach((k) => safeStorage.removeItem(k));
     clearAccountRuntimeState({ wipeCreators: true, wipeFeed: true });
+    resetAccountWebtoonPreferences();
     setUser({ ...GUEST_USER_SHELL });
     setSessionExpiredNotice(null);
     setAuthStatus('unauthenticated');
     openHome();
     setShowAuthModal(true);
     showToast(t('signed_out', 'Signed out'), { type: 'info' });
-  }, [openHome, showToast, t, closeActiveWebSocket, clearAccountRuntimeState]);
+  }, [openHome, showToast, t, closeActiveWebSocket, clearAccountRuntimeState, resetAccountWebtoonPreferences]);
 
+  // NOTE: Local-only sign-out + device storage cleanup; no server account deletion endpoint exists.
+  // Future owner-account deletion safeguard requirement: before deleting any row from `users`,
+  // block deletion (409 Conflict) while the user is the configured owner admin or owns `media_assets`
+  // referenced by webtoon_series/webtoon_chapters/webtoon_chapter_panels — otherwise `media_assets`
+  // ON DELETE CASCADE (migration 001) would orphan catalog rows with NULL asset references and no
+  // ImageKit deletion outbox entries queued.
   const handleDeleteAccountLocal = useCallback(async () => {
     skipAutoTelegramRef.current = true;
     authGenerationRef.current += 1;
@@ -2892,18 +3636,67 @@ function AppContent() {
       REELS_STORAGE_KEY,
       CONVS_STORAGE_KEY,
       NOTIFS_STORAGE_KEY,
-      'enmmoe_reading_streak_v1',
-      ...(outgoingId && outgoingId !== 'user-me' ? [getReadingStreakStorageKey(outgoingId), `${CONVS_STORAGE_KEY}:${outgoingId}`] : []),
-      'enmmoe_reading_progress_v1',
+      ...(outgoingId
+        ? [
+            getReadingStreakStorageKey(outgoingId),
+            ...(outgoingId !== 'user-me' ? [`${CONVS_STORAGE_KEY}:${outgoingId}`] : []),
+            ...getAccountScopedCleanupKeys(outgoingId),
+          ]
+        : []),
     ].forEach((k) => safeStorage.removeItem(k));
     clearAccountRuntimeState({ wipeCreators: true, wipeFeed: true });
+    resetAccountWebtoonPreferences();
     setUser({ ...GUEST_USER_SHELL });
     setSessionExpiredNotice(null);
     setAuthStatus('unauthenticated');
     openHome();
     setShowAuthModal(true);
-    showToast('Local session cleared for account deletion', { type: 'info' });
-  }, [openHome, showToast, closeActiveWebSocket, clearAccountRuntimeState]);
+    showToast(
+      t(
+        'local_data_cleared_toast',
+        'Signed out and cleared local data on this device. Your server account was not deleted.'
+      ),
+      { type: 'info' }
+    );
+  }, [openHome, showToast, t, closeActiveWebSocket, clearAccountRuntimeState, resetAccountWebtoonPreferences]);
+
+  const handlePermanentAccountDeleted = useCallback(() => {
+    skipAutoTelegramRef.current = true;
+    authGenerationRef.current += 1;
+    setTelegramOnboarding(null);
+    const outgoingId = userRef.current?.id;
+    hydratedUserIdRef.current = null;
+    setHydratedAuthKey('');
+    closeActiveWebSocket();
+    clearAuthSession();
+    [
+      USER_STORAGE_KEY,
+      LEGACY_USER_STORAGE_KEY,
+      POSTS_STORAGE_KEY,
+      STORIES_STORAGE_KEY,
+      REELS_STORAGE_KEY,
+      CONVS_STORAGE_KEY,
+      NOTIFS_STORAGE_KEY,
+      ...(outgoingId
+        ? [
+            getReadingStreakStorageKey(outgoingId),
+            ...(outgoingId !== 'user-me' ? [`${CONVS_STORAGE_KEY}:${outgoingId}`] : []),
+            ...getAccountScopedCleanupKeys(outgoingId),
+          ]
+        : []),
+    ].forEach((k) => safeStorage.removeItem(k));
+    clearAccountRuntimeState({ wipeCreators: true, wipeFeed: true });
+    resetAccountWebtoonPreferences();
+    setUser({ ...GUEST_USER_SHELL });
+    setSessionExpiredNotice(null);
+    setAuthStatus('unauthenticated');
+    openHome();
+    setShowAuthModal(true);
+    showToast(
+      t('account_deleted_toast', 'Your account has been permanently deleted.'),
+      { type: 'info' }
+    );
+  }, [openHome, showToast, t, closeActiveWebSocket, clearAccountRuntimeState, resetAccountWebtoonPreferences]);
 
   const handleDeleteMessage = async (
     convId: string,
@@ -3121,7 +3914,7 @@ function AppContent() {
           userRef.current.chatStreakNotifs !== false &&
           !isWithinQuietHours(loadQuietPrefs())
         ) {
-          playSubtleChime('streak');
+          if (userRef.current.soundEffectsEnabled) playSubtleChime('streak');
           showToast(
             t('streak_continued_banner', '{days}-day streak continued!', {
               days: res.chatStreak.currentStreak,
@@ -3134,7 +3927,7 @@ function AppContent() {
           userRef.current.chatStreakNotifs !== false &&
           !isWithinQuietHours(loadQuietPrefs())
         ) {
-          playSubtleChime('streak');
+          if (userRef.current.soundEffectsEnabled) playSubtleChime('streak');
           showToast(
             t('pet_level_up_banner', '{name} reached Level {level}!', {
               name: res.petState.name,
@@ -3229,7 +4022,7 @@ function AppContent() {
       posts,
       stories,
       conversations,
-      webtoons: ALL_WEBTOONS,
+      webtoons: liveWebtoonItems,
     });
 
     if ((user.blockedUserIds || []).includes(resolvedTarget.id)) {
@@ -3288,12 +4081,18 @@ function AppContent() {
 
   const handleMarkAllNotifsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    if (hasAuthenticatedSession()) {
+      socialApi.markNotificationsRead().catch(() => {});
+    }
   };
 
   const handleNotificationClick = (notif: NotificationItem) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
     );
+    if (hasAuthenticatedSession()) {
+      socialApi.markNotificationsRead([notif.id]).catch(() => {});
+    }
     setShowNotificationsModal(false);
 
     if (notif.type === 'message') {
@@ -3340,9 +4139,18 @@ function AppContent() {
     }
   };
 
-  const unreadNotifsCount = isNotifsMuted ? 0 : notifications.filter((n) => !n.isRead).length;
-  const unreadMessagesCount = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
-  const activeCommentPost = posts.find((p) => p.id === activeCommentPostId);
+  const unreadNotifsCount = useMemo(
+    () => (isNotifsMuted ? 0 : notifications.filter((n) => !n.isRead).length),
+    [isNotifsMuted, notifications]
+  );
+  const unreadMessagesCount = useMemo(
+    () => conversations.reduce((sum, c) => sum + c.unreadCount, 0),
+    [conversations]
+  );
+  const activeCommentPost = useMemo(
+    () => (activeCommentPostId ? posts.find((p) => p.id === activeCommentPostId) : undefined),
+    [posts, activeCommentPostId]
+  );
 
   const isMyProfileRoute =
     currentRoute.type === 'profile' &&
@@ -3352,6 +4160,7 @@ function AppContent() {
     currentRoute.type === 'book' ||
     currentRoute.type === 'chapter' ||
     currentRoute.type === 'settings' ||
+    currentRoute.type === 'studio' ||
     (currentRoute.type === 'profile' && !isMyProfileRoute) ||
     (currentRoute.type === 'messages' && !!(currentRoute.conversationId || activeConversationId));
 
@@ -3406,6 +4215,103 @@ function AppContent() {
     reportingTargetId,
   ]);
 
+  const myArchiveStories = useMemo(
+    () => (archiveStories.length > 0 ? archiveStories : stories.filter((s) => s.authorId === user.id)),
+    [archiveStories, stories, user.id]
+  );
+
+  const handleToggleTheme = useCallback(() => {
+    setUser((prev) => ({
+      ...prev,
+      theme: prev.theme === 'light' ? 'dark' : 'light',
+    }));
+  }, []);
+
+  const handleOpenCreateModal = useCallback(() => setShowCreateModal(true), []);
+  const handleOpenStoryCreatorModal = useCallback(() => setShowStoryCreatorModal(true), []);
+  const handleOpenNotificationsModal = useCallback(() => setShowNotificationsModal(true), []);
+  const handleOpenEditProfileModal = useCallback(() => setShowEditProfileModal(true), []);
+  const handleOpenCommentsModal = useCallback((postId: string) => setActiveCommentPostId(postId), []);
+  const handleOpenUserProfileRoute = useCallback(
+    (u: User) => openProfile(u.id === userRef.current.id ? 'me' : u.id, u),
+    [openProfile]
+  );
+  const handleSelectConversationRoute = useCallback(
+    (cId: string) => {
+      setActiveConversationId(cId);
+      openMessages(cId);
+    },
+    [openMessages]
+  );
+  const handleMessagesBackToList = useCallback(() => {
+    setActiveConversationId('');
+    if (canGoBack) {
+      goBack();
+    } else {
+      openMessages();
+    }
+  }, [canGoBack, goBack, openMessages]);
+  const handleOpenBookCanonical = useCallback(
+    (bookId: string, ep?: number) => openBook(getCanonicalWebtoonId(bookId), ep),
+    [openBook]
+  );
+  const handleOpenChapterCanonical = useCallback(
+    (chId: string, bookId?: string, ep?: number) =>
+      openChapter(chId, bookId ? getCanonicalWebtoonId(bookId) : undefined, ep),
+    [openChapter]
+  );
+  const handleForwardMessageOpen = useCallback((msg: SocialMessage) => setMessageToForward(msg), []);
+  const handleOpenReportModal = useCallback((targetId: string) => setReportingTargetId(targetId), []);
+  const handleOpenProfileHighlight = useCallback(
+    (hl: StoryHighlight) => {
+      const pool = [...stories, ...archiveStories];
+      const hlStories = (hl.storyIds || [])
+        .map((id) => pool.find((s) => s.id === id))
+        .filter(Boolean) as Story[];
+      if (hlStories.length > 0) {
+        setActiveStoryAuthorId(null);
+        setActiveHighlightPlayback({ highlight: hl, stories: hlStories });
+      } else {
+        showToast('No stories in this highlight yet', { type: 'info' });
+      }
+    },
+    [stories, archiveStories, showToast]
+  );
+  const handleOpenArchivedStory = useCallback((st: Story) => {
+    setActiveStoryAuthorId(null);
+    setActiveHighlightPlayback({
+      highlight: {
+        id: `arch-${st.id}`,
+        ownerId: userRef.current.id,
+        title: 'Story Archive',
+        coverImage: st.thumbnailUrl || st.mediaUrl,
+        storyIds: [st.id],
+        createdAt: st.createdAt,
+      },
+      stories: [st],
+    });
+  }, []);
+  const handleBottomNavTabChange = useCallback(
+    (tab: NavDestination) => {
+      if (tab === navActiveTab && !isDeepScreen) {
+        return;
+      }
+      if (tab === 'home') {
+        openHome();
+      } else if (tab === 'discover') {
+        openDiscover();
+      } else if (tab === 'messages') {
+        setActiveConversationId('');
+        openMessages();
+      } else if (tab === 'pulse') {
+        openPulse();
+      } else if (tab === 'profile') {
+        openProfile('me');
+      }
+    },
+    [navActiveTab, isDeepScreen, openHome, openDiscover, openMessages, openPulse, openProfile]
+  );
+
   // Restore saved tab scrollTop whenever switching back to a tab
   React.useLayoutEffect(() => {
     if (isHomeVisible && homeScrollRef.current) {
@@ -3447,21 +4353,44 @@ function AppContent() {
     }
   }, [isProfileVisible]);
 
-  if (authStatus === 'checking') {
-    return (
-      <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
-        <EnmmoeIntro isDark={user.theme === 'dark'} reduceMotion={Boolean(user.reduceMotion)} />
-        <div className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center gap-4 bg-white dark:bg-black text-black dark:text-white px-6">
-          <EnmmoeLogo height={40} ariaLabel="enmmoe" />
-          <EnmmoeInlineLoader label={t('checking_session', 'Restoring session...')} />
-        </div>
-      </div>
-    );
-  }
+  return (
+    <MotionConfig reducedMotion={user.reduceMotion ? 'always' : 'user'}>
+    <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
+      <EnmmoeIntro isDark={effectiveTheme === 'dark'} reduceMotion={Boolean(user.reduceMotion)} />
 
-  if (authStatus === 'unauthenticated') {
-    return (
-      <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
+      {authStatus === 'checking' ? (
+        <div className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center bg-white dark:bg-black text-black dark:text-white px-6">
+          <EnmmoeLogo height={40} ariaLabel="enmmoe" />
+        </div>
+      ) : authStatus === 'error' ? (
+        <div
+          id="enmmoe-auth-retry"
+          className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center px-6 bg-white dark:bg-black text-black dark:text-white"
+        >
+          <div className="flex flex-col items-center text-center max-w-sm space-y-3">
+            <EnmmoeLogo height={40} ariaLabel="enmmoe" />
+            <p className="text-[15px] text-[#8E8E93]">
+              {authErrorMessage ||
+                t(
+                  'auth_connection_error',
+                  'Could not verify your session due to a connection issue. Please try again.'
+                )}
+            </p>
+            <button
+              id="enmmoe-auth-retry-btn"
+              type="button"
+              onClick={() => {
+                setAuthErrorMessage(null);
+                setAuthStatus('checking');
+                setAuthRetryNonce((prev) => prev + 1);
+              }}
+              className="mt-2 min-h-[44px] px-6 rounded-2xl bg-[#0A84FF] text-white text-[15px] font-semibold ios-press cursor-pointer"
+            >
+              {t('try_again', 'Try Again')}
+            </button>
+          </div>
+        </div>
+      ) : authStatus === 'unauthenticated' ? (
         <div
           id="enmmoe-auth-gate"
           className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col items-center justify-center px-6 bg-white dark:bg-black text-black dark:text-white relative overflow-hidden"
@@ -3469,83 +4398,89 @@ function AppContent() {
           <div className="flex flex-col items-center text-center max-w-sm space-y-3">
             <EnmmoeLogo height={42} ariaLabel="enmmoe" />
             <p className="text-[15px] text-[#8E8E93]">
-              Sign in or create an account to read webtoons, follow creators, and message friends.
+              {t(
+                'auth_gate_subtitle',
+                'Sign in or create an account to read webtoons, follow creators, and message friends.'
+              )}
             </p>
             <button
               type="button"
               onClick={() => setShowAuthModal(true)}
               className="mt-2 min-h-[44px] px-6 rounded-2xl bg-[#0A84FF] text-white text-[15px] font-semibold ios-press cursor-pointer"
             >
-              Continue to Sign In
+              {t('continue_to_sign_in', 'Continue to Sign In')}
             </button>
           </div>
-          <Suspense
-            fallback={
-              <div className="mt-4">
-                <EnmmoeInlineLoader label="Loading..." />
-              </div>
-            }
+          <ChunkErrorBoundary
+            fallbackTitle={t('sign_in', 'Sign In')}
+            onRetry={() => AuthModal.reset()}
+            className="fixed inset-0 z-50 bg-white dark:bg-black"
           >
-            <AuthModal
-              isOpen={true}
-              dismissible={false}
-              initialMode={sessionExpiredNotice ? 'login' : 'signup'}
-              sessionExpiredMessage={sessionExpiredNotice || undefined}
-              telegramOnboarding={telegramOnboarding}
-              onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
-              onClose={() => {}}
-              onSuccess={(newUser) => {
-                skipAutoTelegramRef.current = false;
-                authGenerationRef.current += 1;
-                closeActiveWebSocket();
-                setTelegramOnboarding(null);
-                hydratedUserIdRef.current = null;
-                setHydratedAuthKey('');
-                clearAccountRuntimeState({ wipeCreators: true, wipeFeed: IS_PRODUCTION_BUILD });
-                setActiveReadingStreakUserId(newUser.id);
-                const scopedStreak = loadReadingStreakState(newUser.id);
-                const quietPrefs = loadQuietPrefs();
-                const convKey =
-                  newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
-                const nextCached = IS_PRODUCTION_BUILD
-                  ? []
-                  : safeStorage.getJSON<SocialConversation[]>(convKey, []);
-                conversationsOwnerRef.current = newUser.id;
-                setConversations(Array.isArray(nextCached) ? nextCached : []);
-                setUser({
-                  ...GUEST_USER_SHELL,
-                  ...newUser,
-                  readingStreak: scopedStreak,
-                  storiesReadCount: scopedStreak.totalEpisodesCompleted,
-                  totalReadingSeconds: scopedStreak.totalReadingSeconds,
-                  quietHoursEnabled: quietPrefs.quietHoursEnabled,
-                  quietHoursStart: quietPrefs.quietHoursStart,
-                  quietHoursEnd: quietPrefs.quietHoursEnd,
-                  readingStreakNotifs: quietPrefs.readingStreakNotifs,
-                  chatStreakNotifs: quietPrefs.chatStreakNotifs,
-                  soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
-                  hapticsEnabled: quietPrefs.hapticsEnabled,
-                  reduceMotion: quietPrefs.reduceMotion,
-                  reduceTransparency: quietPrefs.reduceTransparency,
-                  showStreakBadges: quietPrefs.showStreakBadges,
-                  textSize: quietPrefs.textSize ?? 'default',
-                });
-                setSessionExpiredNotice(null);
-                setAuthStatus('authenticated');
-                setAuthEpoch((prev) => prev + 1);
-                setShowAuthModal(false);
-              }}
-            />
-          </Suspense>
+            <Suspense fallback={null}>
+              <AuthModal
+                isOpen={true}
+                dismissible={false}
+                initialMode={sessionExpiredNotice ? 'login' : 'signup'}
+                sessionExpiredMessage={sessionExpiredNotice || undefined}
+                telegramOnboarding={telegramOnboarding}
+                onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
+                onClose={() => {}}
+                onSuccess={(newUser) => {
+                  skipAutoTelegramRef.current = false;
+                  authGenerationRef.current += 1;
+                  closeActiveWebSocket();
+                  setTelegramOnboarding(null);
+                  hydratedUserIdRef.current = null;
+                  setHydratedAuthKey('');
+                  clearAccountRuntimeState({ wipeCreators: true, wipeFeed: IS_PRODUCTION_BUILD });
+                  setActiveReadingStreakUserId(newUser.id);
+                  applyAccountWebtoonPreferences(newUser.id);
+                  const scopedStreak = loadReadingStreakState(newUser.id);
+                  const quietPrefs = loadQuietPrefs();
+                  const convKey =
+                    newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
+                  const nextCached = IS_PRODUCTION_BUILD
+                    ? []
+                    : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+                  conversationsOwnerRef.current = newUser.id;
+                  setConversations(Array.isArray(nextCached) ? nextCached : []);
+                  setUser({
+                    ...GUEST_USER_SHELL,
+                    ...newUser,
+                    readingStreak: scopedStreak,
+                    storiesReadCount: scopedStreak.totalEpisodesCompleted,
+                    totalReadingSeconds: scopedStreak.totalReadingSeconds,
+                    savedPostIds: Array.from(
+                      new Set([...(newUser.savedPostIds || []), ...loadSavedPostIds(newUser.id)])
+                    ),
+                    showcasedAchievementIds:
+                      newUser.showcasedAchievementIds && newUser.showcasedAchievementIds.length > 0
+                        ? newUser.showcasedAchievementIds
+                        : loadPinnedAchievementIds(newUser.id),
+                    quietHoursEnabled: quietPrefs.quietHoursEnabled,
+                    quietHoursStart: quietPrefs.quietHoursStart,
+                    quietHoursEnd: quietPrefs.quietHoursEnd,
+                    readingStreakNotifs: quietPrefs.readingStreakNotifs,
+                    chatStreakNotifs: quietPrefs.chatStreakNotifs,
+                    soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
+                    hapticsEnabled: quietPrefs.hapticsEnabled,
+                    reduceMotion: quietPrefs.reduceMotion,
+                    reduceTransparency: quietPrefs.reduceTransparency,
+                    showStreakBadges: quietPrefs.showStreakBadges,
+                    textSize: quietPrefs.textSize ?? 'default',
+                    notificationPrefs: loadNotificationPrefs(),
+                    mediaPrefs: loadMediaPrefs(),
+                  });
+                  setSessionExpiredNotice(null);
+                  setAuthStatus('authenticated');
+                  setAuthEpoch((prev) => prev + 1);
+                  setShowAuthModal(false);
+                }}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen min-h-[100dvh] w-full bg-[#F2F2F7] dark:bg-black flex justify-center">
-      <EnmmoeIntro isDark={user.theme === 'dark'} reduceMotion={Boolean(user.reduceMotion)} />
-
+      ) : (
       <div
         id="enmmoe-app-root"
         className="h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex flex-col overflow-hidden relative font-sans select-none bg-white dark:bg-black text-black dark:text-white"
@@ -3579,17 +4514,18 @@ function AppContent() {
               onPublishPost={handlePublishPost}
               onOpenStory={handleOpenStoryAtIndex}
               onOpenAuthorStory={handleOpenAuthorStory}
-              onOpenCreate={() => setShowCreateModal(true)}
-              onOpenCreateStory={() => setShowStoryCreatorModal(true)}
-              onOpenNotifications={() => setShowNotificationsModal(true)}
-              onOpenSearch={() => openDiscover()}
+              onOpenCreate={handleOpenCreateModal}
+              onOpenCreateStory={handleOpenStoryCreatorModal}
+              onOpenNotifications={handleOpenNotificationsModal}
+              onOpenSearch={openDiscover}
+              onOpenGame={() => setGameOpen(true)}
               unreadNotificationsCount={unreadNotifsCount}
               onReactPost={handleReactPost}
-              onOpenComments={(pId) => setActiveCommentPostId(pId)}
+              onOpenComments={handleOpenCommentsModal}
               onToggleSave={handleToggleSavePost}
               onToggleRepost={handleToggleRepost}
               onVotePoll={handleVotePoll}
-              onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
+              onOpenUserProfile={handleOpenUserProfileRoute}
             />
           </div>
 
@@ -3603,59 +4539,54 @@ function AppContent() {
             aria-hidden={!showMessagesTab}
           >
             {(mountedLazy.messages || showMessagesTab) && (
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center p-8">
-                    <EnmmoeInlineLoader label={t('nav_messages', 'Messages')} />
-                  </div>
-                }
+              <ChunkErrorBoundary
+                fallbackTitle={t('nav_messages', 'Messages')}
+                isActive={showMessagesTab}
+                onRetry={() => {
+                  prefetchedRouteKeys.delete('messages');
+                  MessagesHubView.reset();
+                }}
+                onDismiss={openHome}
+                className="flex-1 min-h-0 w-full bg-white dark:bg-black"
               >
-                <MessagesHubView
-                  currentUser={user}
-                  conversations={conversations}
-                  creators={creators}
-                  stories={stories}
-                  activeConversationId={
-                    currentRoute.type === 'messages'
-                      ? currentRoute.conversationId || ''
-                      : activeConversationId
-                  }
-                  onSelectConversation={(cId) => {
-                    setActiveConversationId(cId);
-                    openMessages(cId);
-                  }}
-                  onStartNewConversation={handleStartConversationWithUser}
-                  onOpenStory={handleOpenStoryAtIndex}
-                  onOpenAuthorStory={handleOpenAuthorStory}
-                  onOpenCreateStory={() => setShowStoryCreatorModal(true)}
-                  onSendMessage={handleSendMessage}
-                  onRetryMessage={handleRetryMessage}
-                  onReactMessage={handleReactMessage}
-                  onPinMessage={handlePinMessage}
-                  onDeleteMessage={handleDeleteMessage}
-                  onForwardMessage={(msg) => setMessageToForward(msg)}
-                  onBackToList={() => {
-                    setActiveConversationId('');
-                    if (canGoBack) {
-                      goBack();
-                    } else {
-                      openMessages();
+                <Suspense fallback={<MessagesRouteSkeleton />}>
+                  <MessagesHubView
+                    currentUser={user}
+                    conversations={conversations}
+                    creators={creators}
+                    stories={stories}
+                    activeConversationId={
+                      currentRoute.type === 'messages'
+                        ? currentRoute.conversationId || ''
+                        : activeConversationId
                     }
-                  }}
-                  onUserTyping={handleUserTyping}
-                  onToggleFollow={handleToggleFollow}
-                  onRequestAction={handleRequestAction}
-                  onDeleteRequests={handleDeleteRequests}
-                  onToggleBlockUser={handleToggleBlockUser}
-                  onReportTarget={handleReportTarget}
-                  onUpdatePrivacy={handleUpdateUserAndSync}
-                  onCreateGroupConversation={handleCreateGroupConversation}
-                  onInteractWithPet={handleInteractWithChatPet}
-                  onInteractWithCompanionPet={handleInteractWithCompanionPet}
-                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                  isTabActive={showMessagesTab && !isDeepScreen}
-                />
-              </Suspense>
+                    onSelectConversation={handleSelectConversationRoute}
+                    onStartNewConversation={handleStartConversationWithUser}
+                    onOpenStory={handleOpenStoryAtIndex}
+                    onOpenAuthorStory={handleOpenAuthorStory}
+                    onOpenCreateStory={handleOpenStoryCreatorModal}
+                    onSendMessage={handleSendMessage}
+                    onRetryMessage={handleRetryMessage}
+                    onReactMessage={handleReactMessage}
+                    onPinMessage={handlePinMessage}
+                    onDeleteMessage={handleDeleteMessage}
+                    onForwardMessage={handleForwardMessageOpen}
+                    onBackToList={handleMessagesBackToList}
+                    onUserTyping={handleUserTyping}
+                    onToggleFollow={handleToggleFollow}
+                    onRequestAction={handleRequestAction}
+                    onDeleteRequests={handleDeleteRequests}
+                    onToggleBlockUser={handleToggleBlockUser}
+                    onReportTarget={handleReportTarget}
+                    onUpdatePrivacy={handleUpdateUserAndSync}
+                    onCreateGroupConversation={handleCreateGroupConversation}
+                    onInteractWithPet={handleInteractWithChatPet}
+                    onInteractWithCompanionPet={handleInteractWithCompanionPet}
+                    onOpenUserProfile={handleOpenUserProfileRoute}
+                    isTabActive={showMessagesTab && !isDeepScreen}
+                  />
+                </Suspense>
+              </ChunkErrorBoundary>
             )}
           </div>
 
@@ -3675,34 +4606,47 @@ function AppContent() {
             aria-hidden={!showDiscoverTab}
           >
             {(mountedLazy.discover || showDiscoverTab) && (
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center p-8">
-                    <EnmmoeInlineLoader label={t('nav_discover', 'Discover')} />
-                  </div>
-                }
+              <ChunkErrorBoundary
+                fallbackTitle={t('nav_discover', 'Search')}
+                isActive={showDiscoverTab}
+                onRetry={() => {
+                  prefetchedRouteKeys.delete('discover');
+                  DiscoverView.reset();
+                }}
+                onDismiss={openHome}
+                className="min-h-full w-full bg-white dark:bg-black"
               >
-                <DiscoverView
-                  currentUser={user}
-                  creators={creators}
-                  posts={posts}
-                  reels={reels}
-                  subscribedWebtoons={subscribedWebtoons}
-                  onToggleSubscribe={handleToggleSubscribeWebtoon}
-                  likedWebtoons={likedWebtoons}
-                  onToggleLike={handleToggleLikeWebtoon}
-                  externalSearchTrigger={discoverSearchTagTrigger}
-                  onBackFromExternalTag={() => {
-                    if (canGoBack) {
-                      goBack();
+                <Suspense
+                  fallback={
+                    <div className="px-4 py-4">
+                      <SearchSkeleton />
+                    </div>
+                  }
+                >
+                  <DiscoverView
+                    currentUser={user}
+                    creators={creators}
+                    posts={posts}
+                    reels={reels}
+                    subscribedWebtoons={subscribedWebtoons}
+                    onToggleSubscribe={handleToggleSubscribeWebtoon}
+                    likedWebtoons={likedWebtoons}
+                    onToggleLike={handleToggleLikeWebtoon}
+                    externalSearchTrigger={discoverSearchTagTrigger}
+                    onBackFromExternalTag={() => {
+                      if (canGoBack) {
+                        goBack();
+                      }
+                    }}
+                    onToggleFollow={handleToggleFollow}
+                    onOpenReel={openPulse}
+                    onOpenWebtoon={(w) =>
+                      openBook(w.isLiveCatalog ? w.id : getCanonicalWebtoonId(w.id))
                     }
-                  }}
-                  onToggleFollow={handleToggleFollow}
-                  onOpenReel={() => openPulse()}
-                  onOpenWebtoon={(w) => openBook(getCanonicalWebtoonId(w.id))}
-                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                />
-              </Suspense>
+                    onOpenUserProfile={handleOpenUserProfileRoute}
+                  />
+                </Suspense>
+              </ChunkErrorBoundary>
             )}
           </div>
 
@@ -3723,35 +4667,34 @@ function AppContent() {
             aria-hidden={!showPulseTab}
           >
             {(mountedLazy.pulse || showPulseTab) && (
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center p-8">
-                    <EnmmoeInlineLoader label="enmmoe+" />
-                  </div>
-                }
+              <ChunkErrorBoundary
+                fallbackTitle="enmmoe+"
+                isActive={showPulseTab}
+                onRetry={() => {
+                  prefetchedRouteKeys.delete('pulse');
+                  HomeFeedView.reset();
+                }}
+                onDismiss={openHome}
+                className="min-h-full w-full bg-white dark:bg-black"
               >
-                <HomeFeedView
-                  currentUser={user}
-                  onToggleTheme={() =>
-                    setUser((prev) => ({
-                      ...prev,
-                      theme: prev.theme === 'light' ? 'dark' : 'light',
-                    }))
-                  }
-                  onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
-                  onOpenChapter={(chId, bookId, ep) =>
-                    openChapter(chId, bookId ? getCanonicalWebtoonId(bookId) : undefined, ep)
-                  }
-                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                  onOpenNotifications={() => setShowNotificationsModal(true)}
-                  unreadNotificationsCount={unreadNotifsCount}
-                  subscribedWebtoons={subscribedWebtoons}
-                  onToggleSubscribe={handleToggleSubscribeWebtoon}
-                  likedWebtoons={likedWebtoons}
-                  onToggleLike={handleToggleLikeWebtoon}
-                  isActive={isPulseVisible}
-                />
-              </Suspense>
+                <Suspense fallback={<HomeFeedSkeleton />}>
+                  <HomeFeedView
+                    currentUser={user}
+                    onToggleTheme={handleToggleTheme}
+                    onOpenBook={handleOpenBookCanonical}
+                    onOpenChapter={handleOpenChapterCanonical}
+                    onOpenUserProfile={handleOpenUserProfileRoute}
+                    onOpenNotifications={handleOpenNotificationsModal}
+                    onOpenGame={() => setGameOpen(true)}
+                    unreadNotificationsCount={unreadNotifsCount}
+                    subscribedWebtoons={subscribedWebtoons}
+                    onToggleSubscribe={handleToggleSubscribeWebtoon}
+                    likedWebtoons={likedWebtoons}
+                    onToggleLike={handleToggleLikeWebtoon}
+                    isActive={isPulseVisible}
+                  />
+                </Suspense>
+              </ChunkErrorBoundary>
             )}
           </div>
 
@@ -3771,78 +4714,60 @@ function AppContent() {
             aria-hidden={!showMyProfileTab}
           >
             {(mountedLazy.profile || showMyProfileTab) && (
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center p-8">
-                    <EnmmoeInlineLoader label={t('nav_profile', 'Profile')} />
-                  </div>
-                }
+              <ChunkErrorBoundary
+                fallbackTitle={t('nav_profile', 'Profile')}
+                isActive={showMyProfileTab}
+                onRetry={() => {
+                  prefetchedRouteKeys.delete('profile');
+                  ProfileView.reset();
+                }}
+                onDismiss={openHome}
+                className="min-h-full w-full bg-white dark:bg-black"
               >
-                <ProfileView
-                  currentUser={user}
-                  creators={creators}
-                  profileUser={null}
-                  posts={posts}
-                  reels={reels}
-                  subscribedWebtoons={subscribedWebtoons}
-                  onToggleSubscribe={handleToggleSubscribeWebtoon}
-                  likedWebtoons={likedWebtoons}
-                  onToggleLikeWebtoon={handleToggleLikeWebtoon}
-                  highlights={highlights}
-                  archiveStories={archiveStories.length > 0 ? archiveStories : stories.filter((s) => s.authorId === user.id)}
-                  onOpenHighlight={(hl) => {
-                    const pool = [...stories, ...archiveStories];
-                    const hlStories = (hl.storyIds || [])
-                      .map((id) => pool.find((s) => s.id === id))
-                      .filter(Boolean) as Story[];
-                    if (hlStories.length > 0) {
-                      setActiveStoryAuthorId(null);
-                      setActiveHighlightPlayback({ highlight: hl, stories: hlStories });
-                    } else {
-                      showToast('No stories in this highlight yet', { type: 'info' });
+                <Suspense fallback={<ProfileSkeleton />}>
+                  <ProfileView
+                    currentUser={user}
+                    creators={creators}
+                    profileUser={null}
+                    posts={posts}
+                    reels={reels}
+                    subscribedWebtoons={subscribedWebtoons}
+                    onToggleSubscribe={handleToggleSubscribeWebtoon}
+                    likedWebtoons={likedWebtoons}
+                    onToggleLikeWebtoon={handleToggleLikeWebtoon}
+                    highlights={highlights}
+                    archiveStories={myArchiveStories}
+                    onOpenHighlight={handleOpenProfileHighlight}
+                    onSaveHighlight={handleSaveHighlight}
+                    onDeleteHighlight={handleDeleteHighlight}
+                    onOpenArchivedStory={handleOpenArchivedStory}
+                    isActive={isProfileVisible}
+                    showBackButton={false}
+                    onBack={goBack}
+                    onOpenSettings={openSettings}
+                    onOpenGame={() => setGameOpen(true)}
+                    onDeleteAccount={handleDeleteAccountLocal}
+                    onOpenEditProfile={handleOpenEditProfileModal}
+                    onReactPost={handleReactPost}
+                    onOpenComments={handleOpenCommentsModal}
+                    onToggleSave={handleToggleSavePost}
+                    onToggleRepost={handleToggleRepost}
+                    onToggleFollow={handleToggleFollow}
+                    onSendMessage={(targetUserId) => {
+                      handleStartConversationWithUser(targetUserId, null);
+                    }}
+                    onVotePoll={handleVotePoll}
+                    onOpenReportModal={handleOpenReportModal}
+                    onReportAccount={(targetUserId, reason) =>
+                      handleReportTarget('account', targetUserId, reason)
                     }
-                  }}
-                  onSaveHighlight={handleSaveHighlight}
-                  onDeleteHighlight={handleDeleteHighlight}
-                  onOpenArchivedStory={(st) => {
-                    setActiveStoryAuthorId(null);
-                    setActiveHighlightPlayback({
-                      highlight: {
-                        id: `arch-${st.id}`,
-                        ownerId: user.id,
-                        title: 'Story Archive',
-                        coverImage: st.thumbnailUrl || st.mediaUrl,
-                        storyIds: [st.id],
-                        createdAt: st.createdAt,
-                      },
-                      stories: [st],
-                    });
-                  }}
-                  isActive={isProfileVisible}
-                  showBackButton={false}
-                  onBack={goBack}
-                  onOpenSettings={openSettings}
-                  onDeleteAccount={handleDeleteAccountLocal}
-                  onOpenEditProfile={() => setShowEditProfileModal(true)}
-                  onReactPost={handleReactPost}
-                  onOpenComments={(pId) => setActiveCommentPostId(pId)}
-                  onToggleSave={handleToggleSavePost}
-                  onToggleRepost={handleToggleRepost}
-                  onToggleFollow={handleToggleFollow}
-                  onSendMessage={(targetUserId) => {
-                    handleStartConversationWithUser(targetUserId, null);
-                  }}
-                  onVotePoll={handleVotePoll}
-                  onOpenReportModal={(targetId) => setReportingTargetId(targetId)}
-                  onReportAccount={(targetUserId, reason) =>
-                    handleReportTarget('account', targetUserId, reason)
-                  }
-                  onToggleBlockUser={handleToggleBlockUser}
-                  onUpdateUser={handleUpdateUserAndSync}
-                  onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
-                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                />
-              </Suspense>
+                    onToggleBlockUser={handleToggleBlockUser}
+                    onUpdateUser={handleUpdateUserAndSync}
+                    onOpenBook={handleOpenBookCanonical}
+                    onOpenUserProfile={handleOpenUserProfileRoute}
+                  />
+                </Suspense>
+              </ChunkErrorBoundary>
             )}
           </div>
 
@@ -3857,27 +4782,63 @@ function AppContent() {
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                 className="absolute inset-0 z-20 overflow-y-auto bg-[#F2F2F7] dark:bg-black"
               >
-                <Suspense
-                  fallback={
-                    <div className="min-h-full bg-[#F2F2F7] dark:bg-black flex items-center justify-center p-8">
-                      <EnmmoeInlineLoader label={t('settings_title', 'Settings')} />
-                    </div>
-                  }
+                <ChunkErrorBoundary
+                  fallbackTitle={t('settings_title', 'Settings')}
+                  onRetry={() => {
+                    prefetchedRouteKeys.delete('settings');
+                    SettingsView.reset();
+                  }}
+                  onDismiss={goBack}
+                  className="min-h-full bg-[#F2F2F7] dark:bg-black"
                 >
-                  <SettingsView
-                    currentUser={user}
-                    creators={creators}
-                    posts={posts}
-                    onBack={goBack}
-                    onUpdateUser={handleUpdateUserAndSync}
-                    onToggleBlockUser={handleToggleBlockUser}
-                    onToggleSavePost={handleToggleSavePost}
-                    onDeleteAccount={handleDeleteAccountLocal}
-                    onOpenAuthModal={() => setShowAuthModal(true)}
-                    onLogout={handleLogout}
-                    onOpenEditProfile={() => setShowEditProfileModal(true)}
-                  />
-                </Suspense>
+                  <Suspense fallback={<SettingsRouteSkeleton />}>
+                    <SettingsView
+                      currentUser={user}
+                      creators={creators}
+                      posts={posts}
+                      onBack={goBack}
+                      onUpdateUser={handleUpdateUserAndSync}
+                      onToggleBlockUser={handleToggleBlockUser}
+                      onToggleSavePost={handleToggleSavePost}
+                      onDeleteAccount={handleDeleteAccountLocal}
+                      onPermanentAccountDeleted={handlePermanentAccountDeleted}
+                      onOpenAuthModal={() => setShowAuthModal(true)}
+                      onLogout={handleLogout}
+                      onOpenEditProfile={handleOpenEditProfileModal}
+                      onOpenStudio={() => openStudio()}
+                    />
+                  </Suspense>
+                </ChunkErrorBoundary>
+              </motion.div>
+            )}
+
+            {currentRoute.type === 'studio' && (
+              <motion.div
+                key="route-studio"
+                initial={{ x: '100%', opacity: 0.9 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: '100%', opacity: 0.9 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0 z-30 overflow-y-auto bg-white dark:bg-black"
+              >
+                <ChunkErrorBoundary
+                  fallbackTitle={t('studio_title', 'Publishing Studio')}
+                  onRetry={() => {
+                    prefetchedRouteKeys.delete('studio');
+                    AdminPublishingStudio.reset();
+                  }}
+                  onDismiss={goBack}
+                  className="min-h-full bg-white dark:bg-black"
+                >
+                  <Suspense fallback={<SettingsRouteSkeleton />}>
+                    <AdminPublishingStudio
+                      onBack={goBack}
+                      initialSeriesId={currentRoute.seriesId}
+                      initialChapterId={currentRoute.chapterId}
+                      theme={effectiveTheme}
+                    />
+                  </Suspense>
+                </ChunkErrorBoundary>
               </motion.div>
             )}
 
@@ -3890,7 +4851,7 @@ function AppContent() {
                 posts,
                 stories,
                 conversations,
-                webtoons: ALL_WEBTOONS,
+                webtoons: liveWebtoonItems,
               });
               return (
                 <motion.div
@@ -3915,419 +4876,460 @@ function AppContent() {
                   transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                   className="absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-white dark:bg-black"
                 >
-                  <Suspense
-                    fallback={
-                      <div className="min-h-full bg-white dark:bg-black flex items-center justify-center p-8">
-                        <EnmmoeInlineLoader label={t('nav_profile', 'Profile')} />
-                      </div>
-                    }
+                  <ChunkErrorBoundary
+                    fallbackTitle={t('nav_profile', 'Profile')}
+                    resetKey={currentRoute.userId}
+                    onRetry={() => {
+                      prefetchedRouteKeys.delete('profile');
+                      ProfileView.reset();
+                    }}
+                    onDismiss={goBack}
+                    className="min-h-full bg-white dark:bg-black"
                   >
-                    <ProfileView
-                      currentUser={user}
-                      creators={creators}
-                      profileUser={profileTargetUser}
-                      posts={posts}
-                      reels={reels}
-                      subscribedWebtoons={subscribedWebtoons}
-                      onToggleSubscribe={handleToggleSubscribeWebtoon}
-                      likedWebtoons={likedWebtoons}
-                      onToggleLikeWebtoon={handleToggleLikeWebtoon}
-                      highlights={highlights}
-                      onOpenHighlight={(hl) => {
-                        const pool = [...stories, ...archiveStories];
-                        const hlStories = (hl.storyIds || [])
-                          .map((id) => pool.find((s) => s.id === id))
-                          .filter(Boolean) as Story[];
-                        if (hlStories.length > 0) {
-                          setActiveStoryAuthorId(null);
-                          setActiveHighlightPlayback({ highlight: hl, stories: hlStories });
+                    <Suspense fallback={<ProfileSkeleton />}>
+                      <ProfileView
+                        currentUser={user}
+                        creators={creators}
+                        profileUser={profileTargetUser}
+                        posts={posts}
+                        reels={reels}
+                        subscribedWebtoons={subscribedWebtoons}
+                        onToggleSubscribe={handleToggleSubscribeWebtoon}
+                        likedWebtoons={likedWebtoons}
+                        onToggleLikeWebtoon={handleToggleLikeWebtoon}
+                        highlights={highlights}
+                        onOpenHighlight={handleOpenProfileHighlight}
+                        showBackButton={true}
+                        onBack={goBack}
+                        onOpenSettings={openSettings}
+                        onOpenGame={() => setGameOpen(true)}
+                        onOpenEditProfile={handleOpenEditProfileModal}
+                        onReactPost={handleReactPost}
+                        onOpenComments={handleOpenCommentsModal}
+                        onToggleSave={handleToggleSavePost}
+                        onToggleRepost={handleToggleRepost}
+                        onToggleFollow={handleToggleFollow}
+                        onSendMessage={(targetUserId) => {
+                          handleStartConversationWithUser(targetUserId, profileTargetUser);
+                        }}
+                        onVotePoll={handleVotePoll}
+                        onOpenReportModal={handleOpenReportModal}
+                        onReportAccount={(targetUserId, reason) =>
+                          handleReportTarget('account', targetUserId, reason)
                         }
-                      }}
-                      showBackButton={true}
-                      onBack={goBack}
-                      onOpenSettings={openSettings}
-                      onOpenEditProfile={() => setShowEditProfileModal(true)}
-                      onReactPost={handleReactPost}
-                      onOpenComments={(pId) => setActiveCommentPostId(pId)}
-                      onToggleSave={handleToggleSavePost}
-                      onToggleRepost={handleToggleRepost}
-                      onToggleFollow={handleToggleFollow}
-                      onSendMessage={(targetUserId) => {
-                        handleStartConversationWithUser(targetUserId, profileTargetUser);
-                      }}
-                      onVotePoll={handleVotePoll}
-                      onOpenReportModal={(targetId) => setReportingTargetId(targetId)}
-                      onReportAccount={(targetUserId, reason) =>
-                        handleReportTarget('account', targetUserId, reason)
-                      }
-                      onToggleBlockUser={handleToggleBlockUser}
-                      onUpdateUser={handleUpdateUserAndSync}
-                      onOpenBook={(bookId, ep) => openBook(getCanonicalWebtoonId(bookId), ep)}
-                      onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                    />
-                  </Suspense>
+                        onToggleBlockUser={handleToggleBlockUser}
+                        onUpdateUser={handleUpdateUserAndSync}
+                        onOpenBook={handleOpenBookCanonical}
+                        onOpenUserProfile={handleOpenUserProfileRoute}
+                      />
+                    </Suspense>
+                  </ChunkErrorBoundary>
                 </motion.div>
               );
             })()}
           </AnimatePresence>
 
           {/* Book Details (/book/:bookId) */}
-          {currentRoute.type === 'book' && (() => {
-            const canonicalId = getCanonicalWebtoonId(currentRoute.bookId);
-            const book = resolveWebtoonById(canonicalId) || ALL_WEBTOONS[0];
-            const bookIsSubscribed = isWebtoonSubscribed(
-              subscribedWebtoons,
-              book.id,
-              Boolean(book.isSubscribed)
-            );
-            const bookIsLiked = isWebtoonLiked(likedWebtoons, book.id);
-            return (
-              <Suspense
-                fallback={
-                  <div className="fixed inset-0 z-50 bg-white dark:bg-black flex items-center justify-center">
-                    <EnmmoeInlineLoader label="Loading series..." />
-                  </div>
-                }
-              >
-                <WebtoonReaderModal
-                  key={`book-${book.id}`}
-                  webtoon={book}
-                  isOpen={true}
-                  initialTab="episodes"
-                  onClose={goBack}
-                  onBack={goBack}
-                  initialEpisodeNumber={currentRoute.initialEpisodeNumber}
-                  onSelectChapter={(chId, epNum) => openChapter(chId, book.id, epNum)}
-                  isSubscribed={bookIsSubscribed}
-                  isLiked={bookIsLiked}
-                  likedEpisodes={likedEpisodes}
-                  onToggleSubscribe={handleToggleSubscribeWebtoon}
-                  onToggleLike={handleToggleLikeWebtoon}
-                  onToggleEpisodeLike={handleToggleEpisodeLike}
-                  onSelectTag={handleSelectSeriesTag}
-                  onEpisodeCompleted={handleEpisodeCompleted}
-                  onReadingTimeTick={handleReadingTimeTick}
-                  creators={creators}
-                  currentUser={user}
-                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                  theme={user.theme === 'light' ? 'light' : 'dark'}
-                />
-              </Suspense>
-            );
-          })()}
+          {currentRoute.type === 'book' && (
+            <LiveBookRouteView
+              bookId={currentRoute.bookId}
+              initialEpisodeNumber={currentRoute.initialEpisodeNumber}
+              subscribedWebtoons={subscribedWebtoons}
+              likedWebtoons={likedWebtoons}
+              likedEpisodes={likedEpisodes}
+              creators={creators}
+              currentUser={user}
+              theme={effectiveTheme}
+              onClose={goBack}
+              onBack={goBack}
+              onOpenBook={openBook}
+              onSelectChapter={openChapter}
+              onOpenDiscover={openDiscover}
+              onToggleSubscribe={handleToggleSubscribeWebtoon}
+              onToggleLike={handleToggleLikeWebtoon}
+              onToggleEpisodeLike={handleToggleEpisodeLike}
+              onSelectTag={handleSelectSeriesTag}
+              onEpisodeCompleted={handleEpisodeCompleted}
+              onReadingTimeTick={handleReadingTimeTick}
+              onOpenUserProfile={handleOpenUserProfileRoute}
+            />
+          )}
 
-          {/* Full-Screen Reader (/chapter/:chapterId) */}
-          {currentRoute.type === 'chapter' && (() => {
-            const chapterWebtoon =
-              (currentRoute.bookId ? resolveWebtoonById(currentRoute.bookId) : undefined) ||
-              ALL_WEBTOONS.find((w) =>
-                w.episodes.some((e) => e.id === currentRoute.chapterId)
-              ) ||
-              ALL_WEBTOONS[0];
-            const canonicalBook = resolveWebtoonById(chapterWebtoon.id) || chapterWebtoon;
-            const chapterIsSubscribed = isWebtoonSubscribed(
-              subscribedWebtoons,
-              canonicalBook.id,
-              Boolean(canonicalBook.isSubscribed)
-            );
-            const chapterIsLiked = isWebtoonLiked(likedWebtoons, canonicalBook.id);
-            return (
-              <Suspense
-                fallback={
-                  <div className="fixed inset-0 z-50 bg-white dark:bg-black flex items-center justify-center">
-                    <EnmmoeInlineLoader label="Loading chapter..." />
-                  </div>
-                }
-              >
-                <WebtoonReaderModal
-                  key={`chapter-${canonicalBook.id}-${currentRoute.chapterId}`}
-                  webtoon={canonicalBook}
-                  isOpen={true}
-                  initialTab="reader"
-                  initialEpisodeId={currentRoute.chapterId}
-                  initialEpisodeNumber={currentRoute.episodeNumber}
-                  onClose={goBack}
-                  onBack={goBack}
-                  onBackToBook={() =>
-                    currentRoute.bookId
-                      ? openBook(getCanonicalWebtoonId(currentRoute.bookId))
-                      : goBack()
-                  }
-                  onSelectChapter={(chId, epNum) =>
-                    openChapter(chId, canonicalBook.id, epNum)
-                  }
-                  isSubscribed={chapterIsSubscribed}
-                  isLiked={chapterIsLiked}
-                  likedEpisodes={likedEpisodes}
-                  onToggleSubscribe={handleToggleSubscribeWebtoon}
-                  onToggleLike={handleToggleLikeWebtoon}
-                  onToggleEpisodeLike={handleToggleEpisodeLike}
-                  onSelectTag={handleSelectSeriesTag}
-                  onEpisodeCompleted={handleEpisodeCompleted}
-                  onReadingTimeTick={handleReadingTimeTick}
-                  creators={creators}
-                  currentUser={user}
-                  onOpenUserProfile={(u) => openProfile(u.id === user.id ? 'me' : u.id, u)}
-                  theme={user.theme === 'light' ? 'light' : 'dark'}
-                />
-              </Suspense>
-            );
-          })()}
+          {/* Full-Screen Reader (/book/:bookId/chapter/:chapterId or /chapter/:chapterId) */}
+          {currentRoute.type === 'chapter' && (
+            <LiveChapterRouteView
+              chapterId={currentRoute.chapterId}
+              bookId={currentRoute.bookId}
+              episodeNumber={currentRoute.episodeNumber}
+              subscribedWebtoons={subscribedWebtoons}
+              likedWebtoons={likedWebtoons}
+              likedEpisodes={likedEpisodes}
+              creators={creators}
+              currentUser={user}
+              theme={effectiveTheme}
+              onClose={goBack}
+              onBack={goBack}
+              onOpenBook={openBook}
+              onSelectChapter={openChapter}
+              onOpenDiscover={openDiscover}
+              onToggleSubscribe={handleToggleSubscribeWebtoon}
+              onToggleLike={handleToggleLikeWebtoon}
+              onToggleEpisodeLike={handleToggleEpisodeLike}
+              onSelectTag={handleSelectSeriesTag}
+              onEpisodeCompleted={handleEpisodeCompleted}
+              onReadingTimeTick={handleReadingTimeTick}
+              onOpenUserProfile={handleOpenUserProfileRoute}
+            />
+          )}
         </main>
 
         {/* Compact iOS Docked Bottom Navigation */}
         {!isDeepScreen && (
           <BottomNav
             activeTab={isMyProfileRoute ? 'profile' : navActiveTab}
-            onTabChange={(tab) => {
-              if (tab === 'discover') {
-                setGameOpen(true);
-                return;
-              }
-              if (tab === navActiveTab && !isDeepScreen) {
-                return;
-              }
-              if (tab === 'home') {
-                openHome();
-              } else if (tab === 'messages') {
-                setActiveConversationId('');
-                openMessages();
-              } else if (tab === 'pulse') {
-                openPulse();
-              } else if (tab === 'profile') {
-                openProfile('me');
-              }
-            }}
+            onTabChange={handleBottomNavTabChange}
+            onPrefetchTab={prefetchNavTab}
             unreadMessagesCount={unreadMessagesCount}
             userAvatar={user.avatar}
             userName={user.name}
-            theme={user.theme === 'light' ? 'light' : 'dark'}
+            theme={effectiveTheme}
           />
         )}
 
         {/* Global Modals & Sheets (lazy-loaded on first open) */}
         {showAuthModal && (
-          <Suspense fallback={null}>
-            <AuthModal
-              isOpen={showAuthModal}
-              dismissible={authStatus === 'authenticated'}
-              initialMode="login"
-              sessionExpiredMessage={sessionExpiredNotice || undefined}
-              telegramOnboarding={telegramOnboarding}
-              onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
-              onClose={() => {
-                if (authStatus === 'authenticated') {
+          <ChunkErrorBoundary
+            fallbackTitle={t('settings_account', 'Account')}
+            onRetry={() => AuthModal.reset()}
+            onDismiss={() => setShowAuthModal(false)}
+            className="fixed inset-0 z-50 bg-white dark:bg-black"
+          >
+            <Suspense fallback={null}>
+              <AuthModal
+                isOpen={showAuthModal}
+                dismissible={authStatus === 'authenticated'}
+                initialMode="login"
+                sessionExpiredMessage={sessionExpiredNotice || undefined}
+                telegramOnboarding={telegramOnboarding}
+                onClearTelegramOnboarding={() => setTelegramOnboarding(null)}
+                onClose={() => {
+                  if (authStatus === 'authenticated') {
+                    setShowAuthModal(false);
+                  }
+                }}
+                onSuccess={(newUser) => {
+                  skipAutoTelegramRef.current = false;
+                  authGenerationRef.current += 1;
+                  closeActiveWebSocket();
+                  setTelegramOnboarding(null);
+                  hydratedUserIdRef.current = null;
+                  setHydratedAuthKey('');
+                  const isDifferentAccount = newUser.id !== user.id;
+                  clearAccountRuntimeState({
+                    wipeCreators: IS_PRODUCTION_BUILD || isDifferentAccount,
+                    wipeFeed: IS_PRODUCTION_BUILD,
+                  });
+                  setActiveReadingStreakUserId(newUser.id);
+                  applyAccountWebtoonPreferences(newUser.id);
+                  const scopedStreak = loadReadingStreakState(newUser.id);
+                  const quietPrefs = loadQuietPrefs();
+                  const convKey =
+                    newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
+                  const nextCached = IS_PRODUCTION_BUILD
+                    ? []
+                    : safeStorage.getJSON<SocialConversation[]>(convKey, []);
+                  conversationsOwnerRef.current = newUser.id;
+                  setConversations(Array.isArray(nextCached) ? nextCached : []);
+                  setUser({
+                    ...GUEST_USER_SHELL,
+                    ...newUser,
+                    readingStreak: scopedStreak,
+                    storiesReadCount: scopedStreak.totalEpisodesCompleted,
+                    totalReadingSeconds: scopedStreak.totalReadingSeconds,
+                    savedPostIds: Array.from(
+                      new Set([...(newUser.savedPostIds || []), ...loadSavedPostIds(newUser.id)])
+                    ),
+                    showcasedAchievementIds:
+                      newUser.showcasedAchievementIds && newUser.showcasedAchievementIds.length > 0
+                        ? newUser.showcasedAchievementIds
+                        : loadPinnedAchievementIds(newUser.id),
+                    quietHoursEnabled: quietPrefs.quietHoursEnabled,
+                    quietHoursStart: quietPrefs.quietHoursStart,
+                    quietHoursEnd: quietPrefs.quietHoursEnd,
+                    readingStreakNotifs: quietPrefs.readingStreakNotifs,
+                    chatStreakNotifs: quietPrefs.chatStreakNotifs,
+                    soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
+                    hapticsEnabled: quietPrefs.hapticsEnabled,
+                    reduceMotion: quietPrefs.reduceMotion,
+                    reduceTransparency: quietPrefs.reduceTransparency,
+                    showStreakBadges: quietPrefs.showStreakBadges,
+                    textSize: quietPrefs.textSize ?? 'default',
+                    notificationPrefs: loadNotificationPrefs(),
+                    mediaPrefs: loadMediaPrefs(),
+                  });
+                  if (isDifferentAccount) {
+                    openHome();
+                  }
+                  setSessionExpiredNotice(null);
+                  setAuthStatus('authenticated');
+                  setAuthEpoch((prev) => prev + 1);
                   setShowAuthModal(false);
-                }
-              }}
-              onSuccess={(newUser) => {
-                skipAutoTelegramRef.current = false;
-                authGenerationRef.current += 1;
-                closeActiveWebSocket();
-                setTelegramOnboarding(null);
-                hydratedUserIdRef.current = null;
-                setHydratedAuthKey('');
-                const isDifferentAccount = newUser.id !== user.id;
-                clearAccountRuntimeState({
-                  wipeCreators: IS_PRODUCTION_BUILD || isDifferentAccount,
-                  wipeFeed: IS_PRODUCTION_BUILD,
-                });
-                setActiveReadingStreakUserId(newUser.id);
-                const scopedStreak = loadReadingStreakState(newUser.id);
-                const quietPrefs = loadQuietPrefs();
-                const convKey =
-                  newUser.id === 'user-me' ? CONVS_STORAGE_KEY : `${CONVS_STORAGE_KEY}:${newUser.id}`;
-                const nextCached = IS_PRODUCTION_BUILD
-                  ? []
-                  : safeStorage.getJSON<SocialConversation[]>(convKey, []);
-                conversationsOwnerRef.current = newUser.id;
-                setConversations(Array.isArray(nextCached) ? nextCached : []);
-                setUser({
-                  ...GUEST_USER_SHELL,
-                  ...newUser,
-                  readingStreak: scopedStreak,
-                  storiesReadCount: scopedStreak.totalEpisodesCompleted,
-                  totalReadingSeconds: scopedStreak.totalReadingSeconds,
-                  quietHoursEnabled: quietPrefs.quietHoursEnabled,
-                  quietHoursStart: quietPrefs.quietHoursStart,
-                  quietHoursEnd: quietPrefs.quietHoursEnd,
-                  readingStreakNotifs: quietPrefs.readingStreakNotifs,
-                  chatStreakNotifs: quietPrefs.chatStreakNotifs,
-                  soundEffectsEnabled: quietPrefs.soundEffectsEnabled,
-                  hapticsEnabled: quietPrefs.hapticsEnabled,
-                  reduceMotion: quietPrefs.reduceMotion,
-                  reduceTransparency: quietPrefs.reduceTransparency,
-                  showStreakBadges: quietPrefs.showStreakBadges,
-                  textSize: quietPrefs.textSize ?? 'default',
-                });
-                if (isDifferentAccount) {
-                  openHome();
-                }
-                setSessionExpiredNotice(null);
-                setAuthStatus('authenticated');
-                setAuthEpoch((prev) => prev + 1);
-                setShowAuthModal(false);
-              }}
-            />
-          </Suspense>
+                }}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {(messageToForward || storyToShare) && (
-          <Suspense fallback={null}>
-            <ForwardModal
-              isOpen={Boolean(messageToForward || storyToShare)}
-              onClose={() => {
-                setMessageToForward(null);
-                setStoryToShare(null);
-              }}
-              messageToForward={messageToForward}
-              storyToShare={storyToShare}
-              conversations={conversations}
-              onForward={handleForwardMessage}
-            />
-          </Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('forward', 'Forward')}
+            onRetry={() => ForwardModal.reset()}
+            onDismiss={() => {
+              setMessageToForward(null);
+              setStoryToShare(null);
+            }}
+            className="fixed inset-0 z-50 bg-white dark:bg-black"
+          >
+            <Suspense fallback={null}>
+              <ForwardModal
+                isOpen={Boolean(messageToForward || storyToShare)}
+                onClose={() => {
+                  setMessageToForward(null);
+                  setStoryToShare(null);
+                }}
+                messageToForward={messageToForward}
+                storyToShare={storyToShare}
+                conversations={conversations}
+                creators={creators}
+                onForward={handleForwardMessage}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {(activeStoryAuthorId !== null || activeHighlightPlayback !== null) && (
-          <Suspense fallback={null}>
-            <StoryViewerModal
-              isOpen={true}
-              onClose={() => {
-                setActiveStoryAuthorId(null);
-                setActiveHighlightPlayback(null);
-              }}
-              currentUser={user}
-              creators={creators}
-              groups={storyGroups}
-              initialAuthorId={activeStoryAuthorId || undefined}
-              initialSlideIndex={activeStoryInitialSlide}
-              highlightMode={activeHighlightPlayback}
-              onViewStory={handleViewStory}
-              onLikeStory={handleLikeStory}
-              onReactStory={handleReactStory}
-              onVotePoll={handleVoteStoryPoll}
-              onAnswerQuestion={handleAnswerStoryQuestion}
-              onInteractSticker={handleInteractStorySticker}
-              onSendStoryReply={handleSendStoryReply}
-              onUpdateStory={handleUpdateStoryMetadata}
-              onDeleteStory={handleDeleteStory}
-              onMuteAuthor={handleMuteStoryAuthor}
-              onReportStory={handleReportStory}
-              onShareStory={(story) => {
-                setActiveStoryAuthorId(null);
-                setActiveHighlightPlayback(null);
-                setStoryToShare(story);
-              }}
-              onOpenUserProfile={(u) => {
-                setActiveStoryAuthorId(null);
-                setActiveHighlightPlayback(null);
-                openProfile(u.id === user.id ? 'me' : u.id, u);
-              }}
-            />
-          </Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('stories', 'Stories')}
+            onRetry={() => StoryViewerModal.reset()}
+            onDismiss={() => {
+              setActiveStoryAuthorId(null);
+              setActiveHighlightPlayback(null);
+            }}
+            className="fixed inset-0 z-50 bg-black text-white"
+          >
+            <Suspense fallback={null}>
+              <StoryViewerModal
+                isOpen={true}
+                onClose={() => {
+                  setActiveStoryAuthorId(null);
+                  setActiveHighlightPlayback(null);
+                }}
+                currentUser={user}
+                creators={creators}
+                groups={storyGroups}
+                initialAuthorId={activeStoryAuthorId || undefined}
+                initialSlideIndex={activeStoryInitialSlide}
+                highlightMode={activeHighlightPlayback}
+                onViewStory={handleViewStory}
+                onLikeStory={handleLikeStory}
+                onReactStory={handleReactStory}
+                onVotePoll={handleVoteStoryPoll}
+                onAnswerQuestion={handleAnswerStoryQuestion}
+                onInteractSticker={handleInteractStorySticker}
+                onSendStoryReply={handleSendStoryReply}
+                onUpdateStory={handleUpdateStoryMetadata}
+                onDeleteStory={handleDeleteStory}
+                onMuteAuthor={handleMuteStoryAuthor}
+                onReportStory={handleReportStory}
+                onShareStory={(story) => {
+                  setActiveStoryAuthorId(null);
+                  setActiveHighlightPlayback(null);
+                  setStoryToShare(story);
+                }}
+                onOpenUserProfile={(u) => {
+                  setActiveStoryAuthorId(null);
+                  setActiveHighlightPlayback(null);
+                  openProfile(u.id === user.id ? 'me' : u.id, u);
+                }}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {(mountedLazy.storyCreator || showStoryCreatorModal) && (
-          <Suspense fallback={null}>
-            <StoryCreatorModal
-              isOpen={showStoryCreatorModal}
-              onClose={() => setShowStoryCreatorModal(false)}
-              currentUser={user}
-              creators={creators}
-              onPublishStory={handlePublishStory}
-              onUpdatePrivacy={handleUpdateUserAndSync}
-            />
-          </Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('create_story', 'Create Story')}
+            isActive={showStoryCreatorModal}
+            onRetry={() => StoryCreatorModal.reset()}
+            onDismiss={() => setShowStoryCreatorModal(false)}
+            className={showStoryCreatorModal ? 'fixed inset-0 z-50 bg-black text-white' : 'hidden'}
+          >
+            <Suspense fallback={null}>
+              <StoryCreatorModal
+                isOpen={showStoryCreatorModal}
+                onClose={() => setShowStoryCreatorModal(false)}
+                currentUser={user}
+                creators={creators}
+                onPublishStory={handlePublishStory}
+                onUpdatePrivacy={handleUpdateUserAndSync}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {(mountedLazy.create || showCreateModal) && (
-          <Suspense fallback={null}>
-            <CreateModal
-              isOpen={showCreateModal}
-              onClose={() => setShowCreateModal(false)}
-              currentUser={user}
-              onPublishPost={handlePublishPost}
-              onPublishStory={handlePublishStory}
-              onOpenStoryCreator={() => setShowStoryCreatorModal(true)}
-            />
-          </Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('create_post', 'Create Post')}
+            isActive={showCreateModal}
+            onRetry={() => CreateModal.reset()}
+            onDismiss={() => setShowCreateModal(false)}
+            className={showCreateModal ? 'fixed inset-0 z-50 bg-white dark:bg-black' : 'hidden'}
+          >
+            <Suspense fallback={null}>
+              <CreateModal
+                isOpen={showCreateModal}
+                onClose={() => setShowCreateModal(false)}
+                currentUser={user}
+                onPublishPost={handlePublishPost}
+                onPublishStory={handlePublishStory}
+                onOpenStoryCreator={() => setShowStoryCreatorModal(true)}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {activeCommentPost && (
-          <Suspense fallback={null}>
-            <CommentDrawer
-              isOpen={Boolean(activeCommentPostId)}
-              onClose={() => setActiveCommentPostId(null)}
-              postId={activeCommentPost.id}
-              comments={activeCommentPost.comments || []}
-              onAddComment={handleAddComment}
-              onLikeComment={handleLikeComment}
-              onReportComment={(commentId) => setReportingTargetId(commentId)}
-              onOpenUserProfile={(u) => {
-                setActiveCommentPostId(null);
-                openProfile(u.id === user.id ? 'me' : u.id, u);
-              }}
-            />
-          </Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('comments', 'Comments')}
+            resetKey={activeCommentPost.id}
+            onRetry={() => CommentDrawer.reset()}
+            onDismiss={() => setActiveCommentPostId(null)}
+            className="fixed inset-0 z-50 bg-white dark:bg-black"
+          >
+            <Suspense fallback={null}>
+              <CommentDrawer
+                isOpen={Boolean(activeCommentPostId)}
+                onClose={() => setActiveCommentPostId(null)}
+                postId={activeCommentPost.id}
+                comments={activeCommentPost.comments || []}
+                onAddComment={handleAddComment}
+                onLikeComment={handleLikeComment}
+                onReportComment={(commentId) => setReportingTargetId(commentId)}
+                onOpenUserProfile={(u) => {
+                  setActiveCommentPostId(null);
+                  openProfile(u.id === user.id ? 'me' : u.id, u);
+                }}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {(mountedLazy.notifications || showNotificationsModal) && (
-          <Suspense fallback={null}>
-            <NotificationsModal
-              isOpen={showNotificationsModal}
-              onClose={() => setShowNotificationsModal(false)}
-              notifications={notifications}
-              onMarkAllAsRead={handleMarkAllNotifsRead}
-              onNotificationClick={handleNotificationClick}
-              onOpenUserProfile={(u) => {
-                setShowNotificationsModal(false);
-                const matched = creators.find((c) => c.id === u.id);
-                openProfile(u.id === user.id ? 'me' : u.id, matched || u);
-              }}
-            />
-          </Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('notifications', 'Notifications')}
+            isActive={showNotificationsModal}
+            onRetry={() => {
+              prefetchedRouteKeys.delete('notifications');
+              NotificationsModal.reset();
+            }}
+            onDismiss={() => setShowNotificationsModal(false)}
+            className={showNotificationsModal ? 'fixed inset-0 z-50 bg-white dark:bg-black' : 'hidden'}
+          >
+            <Suspense fallback={null}>
+              <NotificationsModal
+                isOpen={showNotificationsModal}
+                onClose={() => setShowNotificationsModal(false)}
+                notifications={notifications}
+                onMarkAllAsRead={handleMarkAllNotifsRead}
+                onNotificationClick={handleNotificationClick}
+                onOpenUserProfile={(u) => {
+                  setShowNotificationsModal(false);
+                  const matched = creators.find((c) => c.id === u.id);
+                  openProfile(u.id === user.id ? 'me' : u.id, matched || u);
+                }}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {(mountedLazy.editProfile || showEditProfileModal) && (
-          <Suspense fallback={null}>
-            <EditProfileModal
-              isOpen={showEditProfileModal}
-              onClose={() => setShowEditProfileModal(false)}
-              currentUser={user}
-              onSave={handleUpdateUserAndSync}
-            />
-          </Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('edit_profile', 'Edit Profile')}
+            isActive={showEditProfileModal}
+            onRetry={() => EditProfileModal.reset()}
+            onDismiss={() => setShowEditProfileModal(false)}
+            className={showEditProfileModal ? 'fixed inset-0 z-50 bg-white dark:bg-black' : 'hidden'}
+          >
+            <Suspense fallback={null}>
+              <EditProfileModal
+                isOpen={showEditProfileModal}
+                onClose={() => setShowEditProfileModal(false)}
+                currentUser={user}
+                onSave={handleUpdateUserAndSync}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {(mountedLazy.report || Boolean(reportingTargetId)) && (
-          <Suspense fallback={null}>
-            <ReportModal
-              isOpen={Boolean(reportingTargetId)}
-              onClose={() => setReportingTargetId(null)}
-              targetId={reportingTargetId || ''}
-              onSubmitReport={(id, reason) => {
-                if (id) handleReportTarget('account', id, reason);
-              }}
-            />
-          </Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('report', 'Report')}
+            resetKey={reportingTargetId || ''}
+            isActive={Boolean(reportingTargetId)}
+            onRetry={() => ReportModal.reset()}
+            onDismiss={() => setReportingTargetId(null)}
+            className={reportingTargetId ? 'fixed inset-0 z-50 bg-white dark:bg-black' : 'hidden'}
+          >
+            <Suspense fallback={null}>
+              <ReportModal
+                isOpen={Boolean(reportingTargetId)}
+                onClose={() => setReportingTargetId(null)}
+                targetId={reportingTargetId || ''}
+                onSubmitReport={(id, reason) => {
+                  if (id) handleReportTarget('account', id, reason);
+                }}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
 
         {gameOpen && (
-          <Suspense
-            fallback={
-              <div className="fixed inset-0 z-[70] bg-white dark:bg-black flex items-center justify-center">
-                <EnmmoeInlineLoader label={t('open_game', 'Opening game...')} />
-              </div>
-            }
+          <ChunkErrorBoundary
+            fallbackTitle={t('nav_game', 'Game')}
+            onRetry={() => {
+              prefetchedRouteKeys.delete('game');
+              GamePlaceholderModal.reset();
+            }}
+            onDismiss={() => setGameOpen(false)}
+            className="fixed inset-0 z-[70] bg-white dark:bg-black"
           >
-            <GamePlaceholderModal
-              isOpen={gameOpen}
-              onClose={() => setGameOpen(false)}
-            />
-          </Suspense>
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-[70] bg-white dark:bg-black flex flex-col pt-safe" aria-busy="true">
+                  <div className="shrink-0 h-14 px-4 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08]">
+                    <SkeletonBox className="h-5 w-14 rounded-md" />
+                    <SkeletonBox className="h-5 w-24 rounded-md" />
+                    <div className="w-14" />
+                  </div>
+                  <div className="flex-1 flex flex-col items-center justify-center p-6 gap-4">
+                    <SkeletonBox className="w-20 h-20 rounded-2xl" />
+                    <SkeletonBox className="h-6 w-48 rounded-lg" />
+                    <SkeletonBox className="h-4 w-64 rounded-md" />
+                  </div>
+                </div>
+              }
+            >
+              <GamePlaceholderModal
+                isOpen={gameOpen}
+                onClose={() => setGameOpen(false)}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
       </div>
+      )}
     </div>
+    </MotionConfig>
   );
 }
 

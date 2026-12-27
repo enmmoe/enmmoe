@@ -53,14 +53,28 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     switch (type) {
       case 'like':
       case 'reaction':
-        return <Heart className="w-3 h-3 text-[#0A84FF] fill-current" />;
+        return (
+          <span className="w-5 h-5 rounded-full bg-[#FF2D55] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><Heart className="w-3 h-3 fill-current" /></span>
+        );
       case 'comment':
       case 'reply':
-        return <MessageCircle className="w-3 h-3 text-[#0A84FF]" />;
+        return (
+          <span className="w-5 h-5 rounded-full bg-[#0A84FF] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><MessageCircle className="w-3 h-3" /></span>
+        );
       case 'follow':
-        return <UserPlus className="w-3 h-3 text-black dark:text-white" />;
+      case 'follow_request':
+        return (
+          <span className="w-5 h-5 rounded-full bg-[#5856D6] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><UserPlus className="w-3 h-3" /></span>
+        );
+      case 'achievement':
+      case 'streak':
+        return (
+          <span className="w-5 h-5 rounded-full bg-[#FF9500] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><Sparkles className="w-3 h-3" /></span>
+        );
       default:
-        return <Sparkles className="w-3 h-3 text-[#0A84FF]" />;
+        return (
+          <span className="w-5 h-5 rounded-full bg-[#0A84FF] text-white ring-[1.5px] ring-white dark:ring-[#1C1C1E] flex items-center justify-center"><Bell className="w-3 h-3" /></span>
+        );
     }
   };
 
@@ -124,7 +138,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                     onNotificationClick(notif);
                   }
                 }}
-                className="w-full min-h-[56px] py-3 flex items-center justify-between gap-3 text-left cursor-pointer ios-press"
+                className="w-full min-h-[56px] py-3 flex items-center justify-between gap-3 text-start cursor-pointer ios-press"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <button
@@ -148,10 +162,10 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                       }
                     }}
                     aria-label={notif.actorName}
-                    className="relative shrink-0 cursor-pointer"
+                    className="relative shrink-0 cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
                   >
                     <Avatar src={notif.actorAvatar} name={notif.actorName} size="md" />
-                    <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center shadow-xs">
+                    <span className="absolute bottom-0 -end-0.5 flex items-center justify-center">
                       {getNotifIcon(notif.type)}
                     </span>
                   </button>
@@ -175,7 +189,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                               avatar: notif.actorAvatar,
                             });
                           }}
-                          className="font-semibold hover:underline cursor-pointer bg-transparent border-0 p-0 text-left inline"
+                          className="font-semibold hover:underline cursor-pointer bg-transparent border-0 p-0 text-start inline"
                         >
                           {notif.actorName}
                         </button>

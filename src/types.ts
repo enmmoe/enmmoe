@@ -104,8 +104,9 @@ export interface User {
   equippedFrame?: string;
   unlockedFrames?: string[];
   readStatusEnabled?: boolean;
+  role?: 'user' | 'admin';
 
-  // Reading & Chat Streaks + Quiet Hours Preferences
+  // Reading & Chat Streaks + Quiet Hours + Media & Granular Notification Preferences
   readingStreak?: ReadingStreakState;
   totalReadingSeconds?: number;
   quietHoursEnabled?: boolean;
@@ -119,6 +120,28 @@ export interface User {
   reduceTransparency?: boolean;
   showStreakBadges?: boolean;
   textSize?: 'small' | 'default' | 'large' | 'xlarge';
+  notificationPrefs?: NotificationPreferences;
+  mediaPrefs?: MediaPreferences;
+}
+
+export interface NotificationPreferences {
+  likes: boolean;
+  comments: boolean;
+  follows: boolean;
+  messages: boolean;
+  streaks: boolean;
+  achievements: boolean;
+  newEpisodes: boolean;
+}
+
+export type ImageQualityMode = 'auto' | 'high' | 'data_saver';
+export type StoryAudioDefault = 'muted' | 'unmuted' | 'remember';
+export type VideoAutoplayMode = 'always' | 'wifi' | 'never';
+
+export interface MediaPreferences {
+  imageQuality: ImageQualityMode;
+  storyAudioDefault: StoryAudioDefault;
+  videoAutoplay: VideoAutoplayMode;
 }
 
 export interface ReadingStreakState {
@@ -594,12 +617,17 @@ export interface NotificationItem {
     | 'message'
     | 'story_reply'
     | 'story_view'
+    | 'streak'
+    | 'achievement'
+    | 'new_episode'
     | 'system';
   targetId?: string;
-  targetType?: 'post' | 'comment' | 'story' | 'profile' | 'message';
+  seriesId?: string;
+  targetType?: 'post' | 'comment' | 'story' | 'profile' | 'message' | 'series' | 'chapter' | 'achievement';
   text: string;
   createdAt: number;
   isRead: boolean;
+  readAt?: number;
   thumbnailUrl?: string;
 }
 

@@ -1,6 +1,6 @@
 import { User } from '../types';
 
-export type RouteType = 'home' | 'discover' | 'pulse' | 'messages' | 'profile' | 'book' | 'chapter' | 'settings';
+export type RouteType = 'home' | 'discover' | 'pulse' | 'messages' | 'profile' | 'book' | 'chapter' | 'settings' | 'studio';
 
 export interface BaseRoute {
   key: string;
@@ -49,6 +49,12 @@ export interface SettingsRoute extends BaseRoute {
   type: 'settings';
 }
 
+export interface StudioRoute extends BaseRoute {
+  type: 'studio';
+  seriesId?: string;
+  chapterId?: string;
+}
+
 export type AppRoute =
   | HomeRoute
   | DiscoverRoute
@@ -57,7 +63,8 @@ export type AppRoute =
   | ProfileRoute
   | BookRoute
   | ChapterRoute
-  | SettingsRoute;
+  | SettingsRoute
+  | StudioRoute;
 
 /**
  * Parses any browser pathname into a typed AppRoute
@@ -96,12 +103,46 @@ export function parsePathToRoute(pathname: string): AppRoute {
     };
   }
 
-  if (first === 'pulse' || first === 'enmmoe-plus' || first === 'world' || first === 'studio') {
+  if (first === 'pulse' || first === 'enmmoe-plus' || first === 'world') {
     return {
       key: 'pulse',
       type: 'pulse',
       path: '/pulse',
       title: 'enmmoe+',
+    };
+  }
+
+  if (first === 'studio') {
+    const safeDecodeSlug = (raw: string | undefined): string | undefined => {
+      if (!raw) return undefined;
+      try {
+        const decoded = decodeURIComponent(raw).trim();
+        return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(decoded) ? decoded : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+
+    const hasSeriesSegment = second === 'series' && Boolean(third);
+    const seriesId = hasSeriesSegment ? safeDecodeSlug(third) : undefined;
+    const hasChapterSegment = hasSeriesSegment && fourth === 'chapter' && Boolean(segments[4]);
+    const chapterId = seriesId && hasChapterSegment ? safeDecodeSlug(segments[4]) : undefined;
+    const path = chapterId && seriesId
+      ? `/studio/series/${encodeURIComponent(seriesId)}/chapter/${encodeURIComponent(chapterId)}`
+      : seriesId
+      ? `/studio/series/${encodeURIComponent(seriesId)}`
+      : '/studio';
+    return {
+      key: chapterId && seriesId
+        ? `studio-${seriesId}-${chapterId}`
+        : seriesId
+        ? `studio-${seriesId}`
+        : 'studio',
+      type: 'studio',
+      seriesId,
+      chapterId,
+      path,
+      title: 'Publishing Studio',
     };
   }
 
@@ -127,16 +168,33 @@ export function parsePathToRoute(pathname: string): AppRoute {
   }
 
   if (first === 'book' || first === 'webtoon' || first === 'series') {
-    const bookId = second || 'otherworldly-family-man';
+    const bookId = (second || '').trim();
+    if (!bookId) {
+      return {
+        key: 'discover',
+        type: 'discover',
+        path: '/discover',
+        title: 'Discover',
+      };
+    }
     // If route is /book/:bookId/chapter/:chapterId
     if (third === 'chapter' || third === 'episode') {
-      const chapterId = fourth || 'ep-1';
+      const chapterId = (fourth || '').trim();
+      if (!chapterId) {
+        return {
+          key: `book-${bookId}`,
+          type: 'book',
+          bookId,
+          path: `/book/${bookId}`,
+          title: 'Book',
+        };
+      }
       return {
-        key: `chapter-${chapterId}`,
+        key: `chapter-${bookId}-${chapterId}`,
         type: 'chapter',
         chapterId,
         bookId,
-        path: `/chapter/${chapterId}`,
+        path: `/book/${bookId}/chapter/${chapterId}`,
         title: 'Chapter',
       };
     }
@@ -150,12 +208,32 @@ export function parsePathToRoute(pathname: string): AppRoute {
   }
 
   if (first === 'chapter' || first === 'episode') {
-    const chapterId = second || 'ep-1';
+    const chapterId = (second || '').trim();
+    if (!chapterId) {
+      return {
+        key: 'discover',
+        type: 'discover',
+        path: '/discover',
+        title: 'Discover',
+      };
+    }
+    let queryBookId: string | undefined;
+    const queryIdx = pathname.indexOf('?');
+    if (queryIdx >= 0) {
+      try {
+        const sp = new URLSearchParams(pathname.slice(queryIdx + 1));
+        const rawBookId = (sp.get('seriesId') || sp.get('bookId') || '').trim();
+        if (rawBookId) queryBookId = rawBookId;
+      } catch {
+        // Ignore malformed query string
+      }
+    }
     return {
-      key: `chapter-${chapterId}`,
+      key: queryBookId ? `chapter-${queryBookId}-${chapterId}` : `chapter-${chapterId}`,
       type: 'chapter',
       chapterId,
-      path: `/chapter/${chapterId}`,
+      bookId: queryBookId,
+      path: queryBookId ? `/book/${queryBookId}/chapter/${chapterId}` : `/chapter/${chapterId}`,
       title: 'Chapter',
     };
   }

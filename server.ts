@@ -7,11 +7,14 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import crypto from 'crypto';
+import multer from 'multer';
 import nodemailer from 'nodemailer';
 import {
   ALLOW_PREVIEW_AUTH,
   type AuthSession,
   AuthenticatedRequest,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
   USING_EPHEMERAL_SESSION_SECRET,
   authCredentialsByUserId,
   clearSessionCookie,
@@ -21,15 +24,19 @@ import {
   findCredentialByIdentifier,
   hashPassword,
   issueSessionTokenAsync,
+  listUserSessionsMemory,
   loadActiveSessions,
   loadAuthCredentials,
   refreshSessionIfNeeded,
   requireAuth,
   resolveAuthorizedUserId,
+  revokeAllUserSessionsMemory,
+  revokeOtherUserSessionsMemory,
   revokeSessionAsync,
   serializeActiveSessions,
   serializeAuthCredentials,
   setSessionCookie,
+  validatePasswordLength,
   verifyPassword,
   verifySessionTokenAsync,
 } from './server/auth.js';
@@ -40,6 +47,16 @@ import {
   validateInlineMediaPayload,
   validateUploadMetadata,
 } from './server/storage.js';
+import {
+  CHAPTER_PANEL_MAX_BYTES,
+  verifyImageKitCredentials,
+} from './server/imagekit.js';
+import { getConfiguredAdminUserId, isLiveOwnerAdmin, requireOwnerAdmin } from './server/adminAuth.js';
+import {
+  startImageKitDeletionWorker,
+  stopImageKitDeletionWorker,
+} from './server/imagekitDeletionWorker.js';
+import { registerWebtoonCatalogRoutes } from './server/webtoonCatalogRoutes.js';
 import { getProductionInfraStatus, logEvent } from './server/infra.js';
 import {
   checkDatabaseHealth,
@@ -122,6 +139,37 @@ import {
   upsertUserPrivacy,
   verifyEmailVerificationCodeDb,
   voteStoryPollDb,
+  checkUserOwnsProtectedCatalogDb,
+  createEpisodeCommentDb,
+  createNotificationDb,
+  createPostCommentDb,
+  createPostDb,
+  deletePostDb,
+  deleteUserAccountAtomicTx,
+  getNotificationsForUserDb,
+  getUserAchievementMetricsDb,
+  getUserAchievementsDb,
+  getWebtoonStateForUserDb,
+  isSchemaUpgradeRequiredError,
+  listActiveDbSessionsForUser,
+  listEpisodeCommentsDb,
+  listPostsDb,
+  markNotificationsReadDb,
+  reactPostDb,
+  resetPasswordWithProofAtomicTx,
+  revokeOtherUserSessionsDb,
+  setAchievementShowcaseDb,
+  setWebtoonLikeDb,
+  setWebtoonSubscriptionDb,
+  toggleEpisodeCommentLikeDb,
+  togglePostBookmarkDb,
+  togglePostCommentLikeDb,
+  togglePostRepostDb,
+  updateAuthCredentialPasswordDb,
+  upsertReadingProgressDb,
+  upsertSeriesRatingDb,
+  upsertUserAchievementsDb,
+  votePostPollDb,
   searchUsersDb,
   type RelationType,
 } from './server/pgRepositories.js';
@@ -133,6 +181,7 @@ import {
   loadEmailVerificationState,
   markEmailProofConsumed,
   normalizeAndValidateEmail,
+  normalizeEmailVerificationPurpose,
   sanitizeRegistrationBio,
   sanitizeRegistrationName,
   serializeEmailVerificationState,
@@ -148,6 +197,14 @@ import {
   sanitizeUsernameBase,
   verifyTelegramInitData,
 } from './server/telegramAuth.js';
+import {
+  assertSafeAvatarForWrite,
+  resolveTrustedUserProfile,
+  validateEmailRegistrationInput,
+  validateOptionalAvatarField,
+  validateTelegramAvatarInput,
+  validateTelegramUsernameInput,
+} from './server/profileSecurity.js';
 
 function escapeHtml(raw: unknown): string {
   return String(raw ?? '')
@@ -270,6 +327,7 @@ app.use('/api', (req, res, next) => {
       'Access-Control-Allow-Headers',
       'Content-Type, Authorization, X-Claim-Secret, X-Requested-With'
     );
+    res.setHeader('Access-Control-Expose-Headers', 'Retry-After');
     res.setHeader('Access-Control-Max-Age', '86400');
   }
   if (req.method === 'OPTIONS') {
@@ -321,6 +379,10 @@ function createRateLimiter(options: {
     const key = rawKey || 'local';
     const prev = (hits.get(key) || []).filter((ts) => ts > cutoff);
     if (prev.length >= options.max) {
+      const oldestHit = prev.reduce((min, ts) => (ts < min ? ts : min), prev[0] ?? now);
+      const remainingMs = Math.max(0, oldestHit + options.windowMs - now);
+      const retryAfterSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
       return res.status(429).json({
         error: options.message || 'Too many requests. Please wait a moment and try again.',
       });
@@ -419,6 +481,74 @@ const userSearchLimiter = createRateLimiter({
   keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
   message: 'Too many search requests. Please slow down.',
 });
+const chapterPanelUploadLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many chapter panel uploads. Please wait a moment and try again.',
+});
+const imagekitVerifyLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 15,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many ImageKit verification requests. Please wait a moment.',
+});
+
+const adminCatalogWriteLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many catalog administration requests. Please wait a moment.',
+});
+
+const adminStudioStatusLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyFn: (req) => `${(req as AuthenticatedRequest).auth?.userId || getClientIp(req)}`,
+  message: 'Too many studio status checks. Please wait a moment.',
+});
+
+const requireAdmin: express.RequestHandler = requireOwnerAdmin;
+
+const chapterPanelMulter = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: CHAPTER_PANEL_MAX_BYTES,
+    files: 1,
+    fields: 8,
+    fieldSize: 2048,
+  },
+}).single('file');
+
+const parseSingleChapterPanelUpload: express.RequestHandler = (req, res, next) => {
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  if (!contentType.startsWith('multipart/form-data')) {
+    return res.status(400).json({
+      error: 'Upload must use multipart/form-data with a single image file in the "file" field.',
+    });
+  }
+  const declaredLen = Number(req.headers['content-length'] || 0);
+  if (Number.isFinite(declaredLen) && declaredLen > CHAPTER_PANEL_MAX_BYTES + 65_536) {
+    return res.status(413).json({
+      error: 'Chapter panel upload exceeds the 5 MB file size limit.',
+    });
+  }
+  chapterPanelMulter(req, res, (err: unknown) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ error: 'Chapter panel exceeds the 5 MB file size limit.' });
+      }
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+        return res.status(400).json({
+          error: 'Exactly one image file must be uploaded in the "file" field.',
+        });
+      }
+      return res.status(400).json({ error: 'Invalid multipart upload payload.' });
+    }
+    return res.status(400).json({ error: 'Malformed multipart upload request.' });
+  });
+};
 
 // Serve local Apple iOS emoji PNG assets cleanly in both dev and production
 app.use(
@@ -902,32 +1032,21 @@ async function withMemRegistrationLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 app.post('/api/auth/register', authLimiter, asyncHandler(async (req, res) => {
-  const { name, username, email, password, avatar, bio, emailVerificationToken } = req.body || {};
-  const cleanName = sanitizeRegistrationName(name);
-  const cleanUsername = validateRegistrationUsername(username);
-  const cleanEmail = normalizeAndValidateEmail(email);
-  const cleanPassword = typeof password === 'string' ? password : '';
-  const avatarCheck = validateAndSanitizeAvatar(avatar);
-  const cleanBio = sanitizeRegistrationBio(bio);
-
-  if (!cleanName) {
-    return res.status(400).json({ error: 'Display name is required.' });
+  const { emailVerificationToken } = req.body || {};
+  // Validates name, username, email, password (8-128), avatar, and mandatory 18+ birthDate
+  // BEFORE email proof checks, password hashing, credential creation, or user creation.
+  // Birth date is validated only and is never stored in the DB or session.
+  const inputCheck = validateEmailRegistrationInput(req.body);
+  if (inputCheck.ok === false) {
+    if (inputCheck.reason === 'age') {
+      logEvent('warn', 'auth.register_age_rejected', {
+        status: inputCheck.status,
+        ip: getClientIp(req),
+      });
+    }
+    return res.status(inputCheck.status).json({ error: inputCheck.error });
   }
-  if (!cleanUsername) {
-    return res.status(400).json({
-      error: 'Username must be 2-32 characters using lowercase letters, numbers, underscores, or periods.',
-    });
-  }
-  if (!cleanEmail) {
-    return res.status(400).json({ error: 'A valid verified email address is required.' });
-  }
-  if (cleanPassword.length < 8) {
-    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
-  }
-  if (avatarCheck.ok === false) {
-    return res.status(400).json({ error: avatarCheck.error });
-  }
-  const cleanAvatar = avatarCheck.avatar;
+  const { cleanName, cleanUsername, cleanEmail, cleanPassword, cleanAvatar, cleanBio } = inputCheck;
 
   const useDb = isDatabaseConfigured();
 
@@ -1108,10 +1227,22 @@ app.post('/api/auth/register', authLimiter, asyncHandler(async (req, res) => {
 app.post('/api/auth/login', authLimiter, asyncHandler(async (req, res) => {
   const { identifier, password } = req.body || {};
   const cleanId = typeof identifier === 'string' ? identifier.trim() : '';
-  const cleanPassword = typeof password === 'string' ? password : '';
-  if (!cleanId || !cleanPassword) {
+  const passwordCheck = validatePasswordLength(password, {
+    minLength: 1,
+    maxLength: MAX_PASSWORD_LENGTH,
+  });
+  if (!cleanId) {
     return res.status(400).json({ error: 'Username/email and password are required.' });
   }
+  if (passwordCheck.ok === false) {
+    return res.status(400).json({
+      error:
+        typeof password === 'string' && password.length > MAX_PASSWORD_LENGTH
+          ? passwordCheck.error
+          : 'Username/email and password are required.',
+    });
+  }
+  const cleanPassword = passwordCheck.password;
 
   const deviceLabel = String(req.headers['user-agent'] || '').slice(0, 120) || null;
 
@@ -1205,10 +1336,19 @@ app.post('/api/auth/claim', authLimiter, asyncHandler(async (req, res) => {
   }
   const { userId, password, email } = req.body || {};
   const uid = typeof userId === 'string' ? userId.trim() : '';
-  const cleanPassword = typeof password === 'string' ? password : '';
-  if (!uid || cleanPassword.length < 8) {
-    return res.status(400).json({ error: 'Valid userId and password (min 8 chars) are required.' });
+  const passwordCheck = validatePasswordLength(password, {
+    minLength: MIN_PASSWORD_LENGTH,
+    maxLength: MAX_PASSWORD_LENGTH,
+  });
+  if (!uid || passwordCheck.ok === false) {
+    return res.status(400).json({
+      error:
+        passwordCheck.ok === false && typeof password === 'string' && password.length > MAX_PASSWORD_LENGTH
+          ? passwordCheck.error
+          : `Valid userId and password (${MIN_PASSWORD_LENGTH}-${MAX_PASSWORD_LENGTH} chars) are required.`,
+    });
   }
+  const cleanPassword = passwordCheck.password;
   const cleanEmail =
     typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && email.trim().length <= 254
       ? email.trim().toLowerCase()
@@ -1440,6 +1580,277 @@ app.post('/api/auth/logout', requireAuth, asyncHandler(async (req, res) => {
   res.json({ success: true });
 }));
 
+// Stage 4: Active Sessions Management
+app.get('/api/auth/sessions', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  if (isDatabaseConfigured()) {
+    const rows = await listActiveDbSessionsForUser(auth.userId);
+    const sessions = rows.map((r) => ({
+      id: r.jti,
+      deviceLabel: r.device_label || 'Web Browser',
+      issuedAt: new Date(r.issued_at).getTime(),
+      lastSeenAt: r.last_seen_at ? new Date(r.last_seen_at).getTime() : new Date(r.issued_at).getTime(),
+      expiresAt: new Date(r.expires_at).getTime(),
+      isCurrent: r.jti === auth.sessionId,
+    }));
+    return res.json({ success: true, sessions });
+  }
+  const sessions = listUserSessionsMemory(auth.userId).map((s) => ({
+    id: s.jti,
+    deviceLabel: s.deviceLabel || 'Web Browser',
+    issuedAt: s.issuedAt,
+    lastSeenAt: s.lastSeenAt || s.issuedAt,
+    expiresAt: s.expiresAt,
+    isCurrent: s.jti === auth.sessionId,
+  }));
+  res.json({ success: true, sessions });
+}));
+
+app.delete('/api/auth/sessions/:sessionId', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const targetSessionId = String(req.params.sessionId || '').trim();
+  if (!targetSessionId || targetSessionId.length > 128) {
+    return res.status(400).json({ error: 'Invalid session ID.' });
+  }
+  if (isDatabaseConfigured()) {
+    const rows = await listActiveDbSessionsForUser(auth.userId);
+    const owned = rows.find((r) => r.jti === targetSessionId);
+    if (!owned) {
+      return res.status(404).json({ error: 'Session not found.' });
+    }
+    await revokeSessionAsync(targetSessionId);
+  } else {
+    const owned = listUserSessionsMemory(auth.userId).find((s) => s.jti === targetSessionId);
+    if (!owned) {
+      return res.status(404).json({ error: 'Session not found.' });
+    }
+    await revokeSessionAsync(targetSessionId);
+    saveSocialDb();
+  }
+  await disconnectSocketsForSession(targetSessionId, 4401, 'Session revoked', 'This session was signed out.');
+  if (targetSessionId === auth.sessionId) {
+    clearSessionCookie(req, res);
+  }
+  res.json({ success: true, revokedCurrent: targetSessionId === auth.sessionId });
+}));
+
+app.post('/api/auth/sessions/revoke-others', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const revokedJtis = isDatabaseConfigured()
+    ? await revokeOtherUserSessionsDb(auth.userId, auth.sessionId)
+    : revokeOtherUserSessionsMemory(auth.userId, auth.sessionId);
+  if (!isDatabaseConfigured()) {
+    saveSocialDb();
+  }
+  for (const jti of revokedJtis) {
+    await disconnectSocketsForSession(jti, 4401, 'Session revoked', 'Your session was signed out from another device.');
+  }
+  res.json({ success: true, revokedCount: revokedJtis.length });
+}));
+
+// Stage 4: Authenticated Password Change (revokes other sessions, preserves current)
+app.post('/api/auth/password/change', requireAuth, authLimiter, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const { currentPassword, newPassword } = req.body || {};
+  const newCheck = validatePasswordLength(newPassword);
+  if (newCheck.ok === false) {
+    return res.status(400).json({ error: newCheck.error });
+  }
+  const curCheck = validatePasswordLength(currentPassword, { minLength: 1 });
+  if (curCheck.ok === false) {
+    return res.status(400).json({ error: 'Current password is required.' });
+  }
+
+  if (isDatabaseConfigured()) {
+    const cred = await findAuthCredentialByUserId(auth.userId);
+    if (!cred) {
+      return res.status(400).json({ error: 'This account does not use password sign-in.' });
+    }
+    if (!verifyPassword(curCheck.password, cred.password_salt, cred.password_hash)) {
+      return res.status(403).json({ error: 'Current password is incorrect.' });
+    }
+    if (verifyPassword(newCheck.password, cred.password_salt, cred.password_hash)) {
+      return res.status(400).json({ error: 'New password must be different from your current password.' });
+    }
+    const { hash, salt } = hashPassword(newCheck.password);
+    await updateAuthCredentialPasswordDb({ userId: auth.userId, passwordHash: hash, passwordSalt: salt });
+    const revokedJtis = await revokeOtherUserSessionsDb(auth.userId, auth.sessionId);
+    for (const jti of revokedJtis) {
+      await disconnectSocketsForSession(jti, 4401, 'Password changed', 'Your password was changed. Please sign in again.');
+    }
+    logEvent('info', 'auth.password_changed', { userId: auth.userId, revokedOthers: revokedJtis.length });
+    return res.json({ success: true, revokedOtherSessions: revokedJtis.length });
+  }
+
+  const cred = authCredentialsByUserId.get(auth.userId);
+  if (!cred) {
+    return res.status(400).json({ error: 'This account does not use password sign-in.' });
+  }
+  if (!verifyPassword(curCheck.password, cred.salt, cred.passwordHash)) {
+    return res.status(403).json({ error: 'Current password is incorrect.' });
+  }
+  if (verifyPassword(newCheck.password, cred.salt, cred.passwordHash)) {
+    return res.status(400).json({ error: 'New password must be different from your current password.' });
+  }
+  const { hash, salt } = hashPassword(newCheck.password);
+  cred.passwordHash = hash;
+  cred.salt = salt;
+  const revokedJtis = revokeOtherUserSessionsMemory(auth.userId, auth.sessionId);
+  saveSocialDb();
+  for (const jti of revokedJtis) {
+    await disconnectSocketsForSession(jti, 4401, 'Password changed', 'Your password was changed. Please sign in again.');
+  }
+  logEvent('info', 'auth.password_changed', { userId: auth.userId, revokedOthers: revokedJtis.length });
+  res.json({ success: true, revokedOtherSessions: revokedJtis.length });
+}));
+
+// Stage 4: Purpose-Isolated Password Reset via Email OTP Proof Token
+app.post('/api/auth/password/reset', authLimiter, asyncHandler(async (req, res) => {
+  const { email, resetToken, newPassword } = req.body || {};
+  const cleanEmail = normalizeAndValidateEmail(email);
+  if (!cleanEmail) {
+    return res.status(400).json({ error: 'Please provide a valid email address.' });
+  }
+  const pwCheck = validatePasswordLength(newPassword);
+  if (pwCheck.ok === false) {
+    return res.status(400).json({ error: pwCheck.error });
+  }
+  const proofCheck = verifyEmailProofToken(resetToken, cleanEmail, Date.now(), {
+    skipMemoryReplayCheck: isDatabaseConfigured(),
+    expectedPurpose: 'password_reset',
+  });
+  if (proofCheck.ok === false) {
+    return res.status(proofCheck.status).json({ error: proofCheck.error });
+  }
+
+  const { hash, salt } = hashPassword(pwCheck.password);
+  if (isDatabaseConfigured()) {
+    try {
+      const result = await resetPasswordWithProofAtomicTx({
+        email: cleanEmail,
+        proofJti: proofCheck.jti,
+        passwordHash: hash,
+        passwordSalt: salt,
+      });
+      for (const jti of result.revokedJtis) {
+        await disconnectSocketsForSession(jti, 4401, 'Password reset', 'Your password was reset. Please sign in again.');
+      }
+      logEvent('info', 'auth.password_reset', { userId: result.userId, revokedSessions: result.revokedJtis.length });
+      return res.json({ success: true, message: 'Password updated. Please sign in with your new password.' });
+    } catch (err: any) {
+      if (err instanceof EmailVerificationProofError) {
+        return res.status(403).json({ error: err.message });
+      }
+      if (isSchemaUpgradeRequiredError(err)) {
+        return res.status(503).json({
+          error: 'Password reset requires database migration 006.',
+          code: 'schema_upgrade_required',
+        });
+      }
+      throw err;
+    }
+  }
+
+  const cred = findCredentialByIdentifier(cleanEmail);
+  if (!cred) {
+    return res.status(403).json({ error: 'Invalid password reset verification.' });
+  }
+  cred.passwordHash = hash;
+  cred.salt = salt;
+  markEmailProofConsumed(proofCheck.jti, cleanEmail, proofCheck.expiresAt);
+  const revokedJtis = revokeAllUserSessionsMemory(cred.userId);
+  saveSocialDb();
+  for (const jti of revokedJtis) {
+    await disconnectSocketsForSession(jti, 4401, 'Password reset', 'Your password was reset. Please sign in again.');
+  }
+  logEvent('info', 'auth.password_reset', { userId: cred.userId, revokedSessions: revokedJtis.length });
+  res.json({ success: true, message: 'Password updated. Please sign in with your new password.' });
+}));
+
+// Stage 4: Permanent Account Deletion (password reauth + owner/catalog media 409 guard)
+app.post('/api/auth/delete-account', requireAuth, authLimiter, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const uid = auth.userId;
+  const { password } = req.body || {};
+
+  // Block deletion of configured platform owner account
+  const configuredAdminId = getConfiguredAdminUserId();
+  if (configuredAdminId && configuredAdminId === uid) {
+    return res.status(409).json({
+      error: 'The platform owner account cannot be deleted from inside the app.',
+    });
+  }
+
+  if (isDatabaseConfigured()) {
+    const cred = await findAuthCredentialByUserId(uid);
+    if (cred) {
+      const pwCheck = validatePasswordLength(password, { minLength: 1 });
+      if (pwCheck.ok === false) {
+        return res.status(400).json({ error: 'Please enter your current password to delete your account.' });
+      }
+      if (!verifyPassword(pwCheck.password, cred.password_salt, cred.password_hash)) {
+        return res.status(403).json({ error: 'Current password is incorrect.' });
+      }
+    }
+    const ownership = await checkUserOwnsProtectedCatalogDb(uid);
+    if (ownership.ownsSeries || ownership.ownsCatalogMedia) {
+      return res.status(409).json({
+        error: 'This account owns published catalog series or media and cannot be deleted yet. Transfer or remove catalog items first.',
+      });
+    }
+    const result = await deleteUserAccountAtomicTx(uid);
+    for (const jti of result.revokedJtis) {
+      await disconnectSocketsForSession(jti, 4401, 'Account deleted', 'This account has been deleted.');
+    }
+    clearSessionCookie(req, res);
+    logEvent('info', 'auth.account_deleted', { userId: uid, deleted: result.deleted });
+    return res.json({ success: true, deleted: result.deleted });
+  }
+
+  const cred = authCredentialsByUserId.get(uid);
+  if (cred) {
+    const pwCheck = validatePasswordLength(password, { minLength: 1 });
+    if (pwCheck.ok === false) {
+      return res.status(400).json({ error: 'Please enter your current password to delete your account.' });
+    }
+    if (!verifyPassword(pwCheck.password, cred.salt, cred.passwordHash)) {
+      return res.status(403).json({ error: 'Current password is incorrect.' });
+    }
+  }
+
+  const revokedJtis = revokeAllUserSessionsMemory(uid);
+  authCredentialsByUserId.delete(uid);
+  serverUserDirectory.delete(uid);
+  serverUsersPrivacy.delete(uid);
+  serverUserReadingStreaks.delete(uid);
+  serverNotificationsByUser.delete(uid);
+  serverUserAchievements.delete(uid);
+  serverWebtoonSubs.delete(uid);
+  serverWebtoonLikes.delete(uid);
+  serverWebtoonRatings.delete(uid);
+  serverReadingProgress.delete(uid);
+  serverPostBookmarks.delete(uid);
+  serverPostReposts.delete(uid);
+  serverProfileViews.delete(uid);
+  dailyRewardByUser.delete(uid);
+  storeHeartsByUser.delete(uid);
+  telegramVerifiedAtByUser.delete(uid);
+  for (const [postId, post] of serverPosts.entries()) {
+    if (post.authorId === uid) {
+      serverPosts.delete(postId);
+      serverPostReactions.delete(postId);
+      serverPostPollVotes.delete(postId);
+    }
+  }
+  saveSocialDb();
+  for (const jti of revokedJtis) {
+    await disconnectSocketsForSession(jti, 4401, 'Account deleted', 'This account has been deleted.');
+  }
+  clearSessionCookie(req, res);
+  logEvent('info', 'auth.account_deleted', { userId: uid, mode: 'json_fallback' });
+  res.json({ success: true, deleted: true });
+}));
+
 const SUPPORTED_TELEGRAM_LANGS = new Set([
   'en',
   'es',
@@ -1513,25 +1924,18 @@ app.post('/api/auth/telegram', authLimiter, asyncHandler(async (req, res) => {
   }
 
   const tgData = verified.data;
-  const customName =
-    typeof name === 'string'
-      ? name.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
-      : '';
-  let requestedUsername: string | undefined;
-  if (username !== undefined && username !== null && String(username).trim() !== '') {
-    const cleaned = String(username)
-      .trim()
-      .replace(/^@+/, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9_.]/g, '')
-      .slice(0, 32);
-    if (cleaned.length < 2) {
-      return res.status(400).json({
-        error: 'Username must contain at least 2 valid characters (letters, numbers, underscore, or dot).',
-      });
-    }
-    requestedUsername = cleaned;
+  const customName = sanitizeRegistrationName(name);
+  const usernameCheck = validateTelegramUsernameInput(username);
+  if (usernameCheck.ok === false) {
+    return res.status(usernameCheck.status).json({ error: usernameCheck.error });
   }
+  const requestedUsername = usernameCheck.username;
+
+  const photoCheck = validateTelegramAvatarInput(tgData.photoUrl);
+  if (photoCheck.ok === false) {
+    return res.status(photoCheck.status).json({ error: photoCheck.error });
+  }
+  const safeTelegramPhotoUrl = photoCheck.avatar || undefined;
 
   const deviceLabel = String(req.headers['user-agent'] || '').slice(0, 120) || null;
 
@@ -1540,7 +1944,7 @@ app.post('/api/auth/telegram', authLimiter, asyncHandler(async (req, res) => {
       const existingUser = await updateExistingTelegramUserTx({
         telegramId: tgData.telegramId,
         telegramUsername: tgData.telegramUsername,
-        photoUrl: tgData.photoUrl,
+        photoUrl: safeTelegramPhotoUrl,
         isPremium: tgData.isPremium,
       });
 
@@ -1627,7 +2031,7 @@ app.post('/api/auth/telegram', authLimiter, asyncHandler(async (req, res) => {
           name: finalName,
           requestedUsername,
           usernameCandidates,
-          avatarUrl: tgData.photoUrl || '',
+          avatarUrl: safeTelegramPhotoUrl || '',
           bio: 'Creator & story reader.',
           isPremium: tgData.isPremium,
           preferredLanguage,
@@ -1688,8 +2092,9 @@ app.post('/api/auth/telegram', authLimiter, asyncHandler(async (req, res) => {
       if (tgData.telegramUsername) {
         existingDir.telegramUsername = tgData.telegramUsername;
       }
-      if (!existingDir.avatar && tgData.photoUrl) {
-        existingDir.avatar = tgData.photoUrl;
+      const checkedMemAvatar = assertSafeAvatarForWrite(safeTelegramPhotoUrl);
+      if (!existingDir.avatar && checkedMemAvatar) {
+        existingDir.avatar = checkedMemAvatar;
       }
       if (tgData.isPremium) {
         existingDir.isPremium = true;
@@ -1789,11 +2194,12 @@ app.post('/api/auth/telegram', authLimiter, asyncHandler(async (req, res) => {
 
     const userId = `user-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const finalName = customName || tgData.displayName;
+    const safeNewTelegramAvatar = assertSafeAvatarForWrite(safeTelegramPhotoUrl);
     serverUserDirectory.set(userId, {
       id: userId,
       name: finalName,
       username: chosenUsername,
-      avatar: tgData.photoUrl || '',
+      avatar: safeNewTelegramAvatar,
       bio: 'Creator & story reader.',
       isVerified: false,
       isPremium: tgData.isPremium,
@@ -1826,7 +2232,7 @@ app.post('/api/auth/telegram', authLimiter, asyncHandler(async (req, res) => {
         id: userId,
         name: finalName,
         username: chosenUsername,
-        avatar: tgData.photoUrl || '',
+        avatar: safeNewTelegramAvatar,
         bio: 'Creator & story reader.',
         isVerified: false,
         isPremium: tgData.isPremium,
@@ -1844,34 +2250,88 @@ app.get('/api/media/config', (_req, res) => {
   res.json({ success: true, storage: getMediaStorageConfig() });
 });
 
-app.post('/api/media/upload-policy', requireAuth, (req, res) => {
-  const auth = (req as AuthenticatedRequest).auth!;
-  const check = validateUploadMetadata(req.body || {});
-  if (check.ok === false) {
-    return res.status(400).json({ error: (check as { ok: false; error: string }).error });
-  }
-  const cfg = getMediaStorageConfig();
-  const objectKey = buildObjectStorageKey({
-    visibility: check.visibility,
-    ownerId: auth.userId,
-    mimeType: check.mimeType,
-    purpose: typeof req.body?.purpose === 'string' ? req.body.purpose : 'upload',
-  });
-  const signedAccess =
-    check.visibility === 'private' ? signPrivateMediaAccess(objectKey, auth.userId, 300) : null;
+app.post(
+  '/api/media/upload-policy',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const purpose =
+      typeof req.body?.purpose === 'string' ? req.body.purpose.trim().toLowerCase() : 'upload';
+    const adminOnlyPurposes = new Set([
+      'chapter_panel',
+      'chapter_image',
+      'webtoon_cover',
+      'webtoon_banner',
+      'chapter_thumbnail',
+    ]);
+    if (adminOnlyPurposes.has(purpose)) {
+      const allowed = await isLiveOwnerAdmin(auth);
+      if (!allowed) {
+        return res.status(403).json({
+          error: 'Forbidden: only the authorized administrator may upload webtoon catalog media.',
+        });
+      }
+    }
+    const check = validateUploadMetadata(req.body || {});
+    if (check.ok === false) {
+      return res.status(400).json({ error: (check as { ok: false; error: string }).error });
+    }
+    const cfg = getMediaStorageConfig();
+    const objectKey = buildObjectStorageKey({
+      visibility: check.visibility,
+      ownerId: auth.userId,
+      mimeType: check.mimeType,
+      purpose,
+    });
+    const signedAccess =
+      check.visibility === 'private' ? signPrivateMediaAccess(objectKey, auth.userId, 300) : null;
 
-  res.json({
-    success: true,
-    objectKey,
-    visibility: check.visibility,
-    maxBytes: check.maxBytes,
-    provider: cfg.provider,
-    bucketConfigured: cfg.bucketConfigured,
-    signedAccess,
-    note: cfg.bucketConfigured
-      ? 'Ready for presigned upload via configured object storage provider.'
-      : 'Object storage bucket not configured yet. Configure STORAGE_PROVIDER and STORAGE_BUCKET to enable direct uploads.',
+    res.json({
+      success: true,
+      objectKey,
+      visibility: check.visibility,
+      maxBytes: check.maxBytes,
+      provider: cfg.provider,
+      bucketConfigured: cfg.bucketConfigured,
+      signedAccess,
+      note: cfg.bucketConfigured
+        ? 'Ready for configured media storage provider.'
+        : 'Object storage bucket not configured yet. Configure ImageKit or STORAGE_PROVIDER/STORAGE_BUCKET to enable uploads.',
+    });
+  })
+);
+
+app.get(
+  '/api/media/imagekit/verify',
+  requireAuth,
+  requireAdmin,
+  imagekitVerifyLimiter,
+  asyncHandler(async (_req, res) => {
+    const verification = await verifyImageKitCredentials();
+    return res.status(verification.verified ? 200 : verification.configured ? 502 : 503).json({
+      success: verification.verified,
+      ...verification,
+    });
+  })
+);
+
+// Legacy unscoped upload endpoint disabled in Stage 3B to prevent untracked ImageKit uploads.
+app.post('/api/media/imagekit/chapter-panel', requireAuth, requireAdmin, (_req, res) => {
+  return res.status(410).json({
+    error:
+      'Legacy unscoped upload endpoint has been disabled. Use POST /api/admin/webtoons/:seriesId/chapters/:chapterId/panels instead.',
   });
+});
+
+registerWebtoonCatalogRoutes({
+  app,
+  requireAuth,
+  requireOwnerAdmin,
+  parseSingleImageUpload: parseSingleChapterPanelUpload,
+  adminWriteLimiter: adminCatalogWriteLimiter,
+  adminUploadLimiter: chapterPanelUploadLimiter,
+  adminStatusLimiter: adminStudioStatusLimiter,
+  asyncHandler,
 });
 
 // ================= MESSAGING & STORIES SERVER AUTHORITY =================
@@ -1903,6 +2363,13 @@ interface ServerUserPrivacy {
   showStreakBadges?: boolean;
   profileViewsEnabled?: boolean;
   preferredLanguage?: string;
+  textSize?: 'small' | 'default' | 'large' | 'xlarge';
+  notificationPrefs?: Record<string, boolean>;
+  mediaPrefs?: {
+    imageQuality?: 'auto' | 'high' | 'data_saver';
+    storyAudioDefault?: 'muted' | 'unmuted' | 'remember';
+    videoAutoplay?: 'always' | 'wifi' | 'never';
+  };
 }
 
 interface ServerReadingStreak {
@@ -2632,6 +3099,21 @@ function saveSocialDb() {
       dailyRewardByUser: Array.from(dailyRewardByUser.entries()),
       storeHeartsByUser: Array.from(storeHeartsByUser.entries()),
       telegramVerifiedAtByUser: Array.from(telegramVerifiedAtByUser.entries()),
+      notificationsByUser: Array.from(serverNotificationsByUser.entries()),
+      posts: Array.from(serverPosts.entries()),
+      postReactions: Array.from(serverPostReactions.entries()).map(([k, m]) => [k, Array.from(m.entries())]),
+      postComments: Array.from(serverPostComments.entries()),
+      postCommentLikes: Array.from(serverPostCommentLikes.entries()).map(([k, s]) => [k, Array.from(s)]),
+      postBookmarks: Array.from(serverPostBookmarks.entries()).map(([k, s]) => [k, Array.from(s)]),
+      postReposts: Array.from(serverPostReposts.entries()).map(([k, s]) => [k, Array.from(s)]),
+      postPollVotes: Array.from(serverPostPollVotes.entries()).map(([k, m]) => [k, Array.from(m.entries())]),
+      webtoonSubs: Array.from(serverWebtoonSubs.entries()).map(([k, s]) => [k, Array.from(s)]),
+      webtoonLikes: Array.from(serverWebtoonLikes.entries()).map(([k, s]) => [k, Array.from(s)]),
+      webtoonRatings: Array.from(serverWebtoonRatings.entries()).map(([k, m]) => [k, Array.from(m.entries())]),
+      readingProgress: Array.from(serverReadingProgress.entries()).map(([k, m]) => [k, Array.from(m.entries())]),
+      episodeComments: Array.from(serverEpisodeComments.entries()),
+      episodeCommentLikes: Array.from(serverEpisodeCommentLikes.entries()).map(([k, s]) => [k, Array.from(s)]),
+      userAchievements: Array.from(serverUserAchievements.entries()),
     };
     const tmpFile = `${SOCIAL_DB_FILE}.tmp`;
     fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2), 'utf8');
@@ -2723,10 +3205,102 @@ function loadSocialDb() {
         }
       }
     }
+    if (Array.isArray(parsed.notificationsByUser)) {
+      for (const [uid, list] of parsed.notificationsByUser) {
+        if (uid && Array.isArray(list)) serverNotificationsByUser.set(String(uid), list);
+      }
+    }
+    if (Array.isArray(parsed.posts)) {
+      for (const [id, p] of parsed.posts) {
+        if (id && p) serverPosts.set(String(id), p);
+      }
+    }
+    if (Array.isArray(parsed.postReactions)) {
+      for (const [id, entries] of parsed.postReactions) {
+        if (id && Array.isArray(entries)) serverPostReactions.set(String(id), new Map(entries));
+      }
+    }
+    if (Array.isArray(parsed.postComments)) {
+      for (const [id, list] of parsed.postComments) {
+        if (id && Array.isArray(list)) serverPostComments.set(String(id), list);
+      }
+    }
+    if (Array.isArray(parsed.postCommentLikes)) {
+      for (const [id, list] of parsed.postCommentLikes) {
+        if (id && Array.isArray(list)) serverPostCommentLikes.set(String(id), new Set(list));
+      }
+    }
+    if (Array.isArray(parsed.postBookmarks)) {
+      for (const [id, list] of parsed.postBookmarks) {
+        if (id && Array.isArray(list)) serverPostBookmarks.set(String(id), new Set(list));
+      }
+    }
+    if (Array.isArray(parsed.postReposts)) {
+      for (const [id, list] of parsed.postReposts) {
+        if (id && Array.isArray(list)) serverPostReposts.set(String(id), new Set(list));
+      }
+    }
+    if (Array.isArray(parsed.postPollVotes)) {
+      for (const [id, entries] of parsed.postPollVotes) {
+        if (id && Array.isArray(entries)) serverPostPollVotes.set(String(id), new Map(entries));
+      }
+    }
+    if (Array.isArray(parsed.webtoonSubs)) {
+      for (const [id, list] of parsed.webtoonSubs) {
+        if (id && Array.isArray(list)) serverWebtoonSubs.set(String(id), new Set(list));
+      }
+    }
+    if (Array.isArray(parsed.webtoonLikes)) {
+      for (const [id, list] of parsed.webtoonLikes) {
+        if (id && Array.isArray(list)) serverWebtoonLikes.set(String(id), new Set(list));
+      }
+    }
+    if (Array.isArray(parsed.webtoonRatings)) {
+      for (const [id, entries] of parsed.webtoonRatings) {
+        if (id && Array.isArray(entries)) serverWebtoonRatings.set(String(id), new Map(entries));
+      }
+    }
+    if (Array.isArray(parsed.readingProgress)) {
+      for (const [id, entries] of parsed.readingProgress) {
+        if (id && Array.isArray(entries)) serverReadingProgress.set(String(id), new Map(entries));
+      }
+    }
+    if (Array.isArray(parsed.episodeComments)) {
+      for (const [id, list] of parsed.episodeComments) {
+        if (id && Array.isArray(list)) serverEpisodeComments.set(String(id), list);
+      }
+    }
+    if (Array.isArray(parsed.episodeCommentLikes)) {
+      for (const [id, list] of parsed.episodeCommentLikes) {
+        if (id && Array.isArray(list)) serverEpisodeCommentLikes.set(String(id), new Set(list));
+      }
+    }
+    if (Array.isArray(parsed.userAchievements)) {
+      for (const [id, entry] of parsed.userAchievements) {
+        if (id && entry) serverUserAchievements.set(String(id), entry);
+      }
+    }
   } catch (err) {
     console.error('[SocialDB] Failed loading social DB, continuing with defaults:', err);
   }
 }
+
+// Stage 5 JSON Fallback Stores (initialized before loadSocialDb() runs)
+const serverNotificationsByUser = new Map<string, any[]>();
+const serverPosts = new Map<string, any>();
+const serverPostReactions = new Map<string, Map<string, string>>();
+const serverPostComments = new Map<string, any[]>();
+const serverPostCommentLikes = new Map<string, Set<string>>();
+const serverPostBookmarks = new Map<string, Set<string>>();
+const serverPostReposts = new Map<string, Set<string>>();
+const serverPostPollVotes = new Map<string, Map<string, string>>();
+const serverWebtoonSubs = new Map<string, Set<string>>();
+const serverWebtoonLikes = new Map<string, Set<string>>();
+const serverWebtoonRatings = new Map<string, Map<string, number>>();
+const serverReadingProgress = new Map<string, Map<string, any>>();
+const serverEpisodeComments = new Map<string, any[]>();
+const serverEpisodeCommentLikes = new Map<string, Set<string>>();
+const serverUserAchievements = new Map<string, { unlocked: Record<string, number>; pinned: string[] }>();
 
 if (!isDatabaseConfigured()) {
   loadSocialDb();
@@ -3392,21 +3966,32 @@ app.get('/api/social/bootstrap', requireAuth, asyncHandler(async (req, res) => {
 
 // 2. Persist user privacy & story/message/quiet-hours controls
 app.post('/api/users/privacy', requireAuth, asyncHandler(async (req, res) => {
-  const { userId: claimedUserId, name, username, avatar, bio, isVerified, ...updates } = req.body || {};
+  // Explicitly drop isVerified from client input; verification badges are server-controlled only.
+  const { userId: claimedUserId, name, username, avatar, bio, isVerified: _ignoredIsVerified, ...updates } = req.body || {};
+  void _ignoredIsVerified;
   const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
   if (!uid) return;
   const userId = uid;
 
-  const cleanUsernameInput =
-    typeof username === 'string' && username.trim()
-      ? username.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 32)
-      : undefined;
-  if (typeof username === 'string' && username.trim() && (!cleanUsernameInput || cleanUsernameInput.length < 2)) {
-    return res.status(400).json({ error: 'Username must be at least 2 valid characters.' });
+  let cleanUsernameInput: string | undefined;
+  if (username !== undefined && username !== null && (typeof username !== 'string' || username.trim() !== '')) {
+    const validatedUsername = validateRegistrationUsername(username);
+    if (!validatedUsername) {
+      return res.status(400).json({
+        error: 'Username must be 2-32 characters using lowercase letters, numbers, underscores, or periods.',
+      });
+    }
+    cleanUsernameInput = validatedUsername;
   }
-  const cleanBioInput = typeof bio === 'string' ? bio.trim().slice(0, 300) : undefined;
-  const cleanAvatarInput =
-    typeof avatar === 'string' && avatar.trim() ? avatar.trim().slice(0, 200000) : undefined;
+  const cleanBioInput = typeof bio === 'string' ? sanitizeRegistrationBio(bio) : undefined;
+  let cleanAvatarInput: string | undefined;
+  if (avatar !== undefined) {
+    const avatarCheck = validateAndSanitizeAvatar(avatar);
+    if (avatarCheck.ok === false) {
+      return res.status(400).json({ error: avatarCheck.error });
+    }
+    cleanAvatarInput = avatarCheck.avatar;
+  }
 
   const sanitizeIdList = (arr: unknown): string[] =>
     Array.isArray(arr)
@@ -3460,16 +4045,37 @@ app.post('/api/users/privacy', requireAuth, asyncHandler(async (req, res) => {
     ) {
       priv.preferredLanguage = updates.preferredLanguage.trim().toLowerCase();
     }
+    if (
+      updates.textSize === 'small' ||
+      updates.textSize === 'default' ||
+      updates.textSize === 'large' ||
+      updates.textSize === 'xlarge'
+    ) {
+      priv.textSize = updates.textSize;
+    }
+    if (updates.notificationPrefs && typeof updates.notificationPrefs === 'object' && !Array.isArray(updates.notificationPrefs)) {
+      const allowedKeys = ['likes', 'comments', 'follows', 'messages', 'streaks', 'achievements', 'newEpisodes'];
+      const cleanNotifs: Record<string, boolean> = { ...(priv.notificationPrefs || {}) };
+      for (const k of allowedKeys) {
+        if (typeof updates.notificationPrefs[k] === 'boolean') {
+          cleanNotifs[k] = updates.notificationPrefs[k];
+        }
+      }
+      priv.notificationPrefs = cleanNotifs;
+    }
+    if (updates.mediaPrefs && typeof updates.mediaPrefs === 'object' && !Array.isArray(updates.mediaPrefs)) {
+      const cleanMedia = { ...(priv.mediaPrefs || {}) };
+      const q = updates.mediaPrefs.imageQuality;
+      if (q === 'auto' || q === 'high' || q === 'data_saver') cleanMedia.imageQuality = q;
+      const a = updates.mediaPrefs.storyAudioDefault;
+      if (a === 'muted' || a === 'unmuted' || a === 'remember') cleanMedia.storyAudioDefault = a;
+      const v = updates.mediaPrefs.videoAutoplay;
+      if (v === 'always' || v === 'wifi' || v === 'never') cleanMedia.videoAutoplay = v;
+      priv.mediaPrefs = cleanMedia;
+    }
   };
 
   if (isDatabaseConfigured()) {
-    if (cleanUsernameInput) {
-      const conflictUser = await findUserByUsernameLower(cleanUsernameInput);
-      if (conflictUser && conflictUser.id !== uid) {
-        return res.status(409).json({ error: 'That username is already taken.' });
-      }
-    }
-
     const priv = await getUserPrivacyState(uid);
     const prevActivity = priv.showActivityStatus;
     applyPrivacyUpdates(priv);
@@ -3482,36 +4088,46 @@ app.post('/api/users/privacy', requireAuth, asyncHandler(async (req, res) => {
     if (Array.isArray(updates.hiddenStoryUserIds)) relationSetsToSync.hide_story = priv.hiddenStoryUserIds;
     if (Array.isArray(updates.mutedStoryAuthorIds)) relationSetsToSync.mute_story = priv.mutedStoryAuthorIds;
 
-    const cleanNameInput = typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : undefined;
+    const sanitizedName = typeof name === 'string' ? sanitizeRegistrationName(name) : '';
+    const cleanNameInput = sanitizedName || undefined;
     const hasProfileMeta = Boolean(
       cleanNameInput || cleanUsernameInput || cleanAvatarInput !== undefined || cleanBioInput !== undefined
     );
-    await saveUserPrivacyTx(
-      {
-        ...priv,
-        quietHoursEnabled: Boolean(priv.quietHoursEnabled),
-        quietHoursStart: priv.quietHoursStart || '22:00',
-        quietHoursEnd: priv.quietHoursEnd || '07:00',
-        readingStreakNotifs: priv.readingStreakNotifs !== false,
-        chatStreakNotifs: priv.chatStreakNotifs !== false,
-        soundEffectsEnabled: Boolean(priv.soundEffectsEnabled),
-        hapticsEnabled: priv.hapticsEnabled !== false,
-        reduceMotion: Boolean(priv.reduceMotion),
-        reduceTransparency: Boolean(priv.reduceTransparency),
-        showStreakBadges: priv.showStreakBadges !== false,
-        profileViewsEnabled: priv.profileViewsEnabled !== false,
-      },
-      relationSetsToSync,
-      hasProfileMeta
-        ? {
-            name: cleanNameInput,
-            username: cleanUsernameInput,
-            avatar: cleanAvatarInput,
-            bio: cleanBioInput,
-            isVerified: typeof isVerified === 'boolean' ? isVerified : undefined,
-          }
-        : undefined
-    );
+    try {
+      await saveUserPrivacyTx(
+        {
+          ...priv,
+          quietHoursEnabled: Boolean(priv.quietHoursEnabled),
+          quietHoursStart: priv.quietHoursStart || '22:00',
+          quietHoursEnd: priv.quietHoursEnd || '07:00',
+          readingStreakNotifs: priv.readingStreakNotifs !== false,
+          chatStreakNotifs: priv.chatStreakNotifs !== false,
+          soundEffectsEnabled: Boolean(priv.soundEffectsEnabled),
+          hapticsEnabled: priv.hapticsEnabled !== false,
+          reduceMotion: Boolean(priv.reduceMotion),
+          reduceTransparency: Boolean(priv.reduceTransparency),
+          showStreakBadges: priv.showStreakBadges !== false,
+          profileViewsEnabled: priv.profileViewsEnabled !== false,
+        },
+        relationSetsToSync,
+        hasProfileMeta
+          ? {
+              name: cleanNameInput,
+              username: cleanUsernameInput,
+              avatar: cleanAvatarInput,
+              bio: cleanBioInput,
+            }
+          : undefined
+      );
+    } catch (err: any) {
+      if (err instanceof RegistrationConflictError) {
+        return res.status(409).json({ error: err.message });
+      }
+      if (err?.code === '23505') {
+        return res.status(409).json({ error: 'That username is already taken.' });
+      }
+      throw err;
+    }
 
     if (prevActivity !== priv.showActivityStatus) {
       const sockets = onlineUserSockets.get(uid);
@@ -3539,8 +4155,10 @@ app.post('/api/users/privacy', requireAuth, asyncHandler(async (req, res) => {
   const priv = getOrCreateUserPrivacy(uid);
   const prevActivity = priv.showActivityStatus;
 
+  const sanitizedMemName = typeof name === 'string' ? sanitizeRegistrationName(name) : '';
+  const cleanMemNameInput = sanitizedMemName || undefined;
   if (
-    (typeof name === 'string' && name.trim()) ||
+    cleanMemNameInput ||
     cleanUsernameInput ||
     cleanAvatarInput !== undefined ||
     cleanBioInput !== undefined
@@ -3548,11 +4166,11 @@ app.post('/api/users/privacy', requireAuth, asyncHandler(async (req, res) => {
     const existingDir = serverUserDirectory.get(uid);
     serverUserDirectory.set(uid, {
       id: uid,
-      name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : existingDir?.name || 'Creator',
+      name: cleanMemNameInput || existingDir?.name || 'Creator',
       username: cleanUsernameInput || existingDir?.username || uid,
       avatar: cleanAvatarInput !== undefined ? cleanAvatarInput : existingDir?.avatar || '',
       bio: cleanBioInput !== undefined ? cleanBioInput : existingDir?.bio,
-      isVerified: typeof isVerified === 'boolean' ? isVerified : existingDir?.isVerified,
+      isVerified: existingDir?.isVerified,
       isPremium: existingDir?.isPremium,
     });
   }
@@ -3817,18 +4435,37 @@ app.post('/api/messages/conversation', requireAuth, asyncHandler(async (req, res
   const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
   if (!uid) return;
 
+  // Reject unsafe avatar URLs if provided, and never trust targetUserData to create/overwrite profiles.
+  const targetAvatarCheck = validateOptionalAvatarField(targetUserData?.avatar);
+  if (targetAvatarCheck.ok === false) {
+    return res.status(targetAvatarCheck.status).json({ error: targetAvatarCheck.error });
+  }
+
+  const isInvalidTargetId = (id: string) =>
+    !id || id === '__proto__' || id === 'constructor' || id === 'prototype';
+
   if (isDatabaseConfigured()) {
     const senderPriv = await getUserPrivacyState(uid);
 
     if (Array.isArray(participantIds) && participantIds.length > 0) {
-      const cleanIds = participantIds
-        .map(String)
-        .filter((id: string) => id && id !== uid && !senderPriv.blockedUserIds.includes(id));
-      if (cleanIds.length === 0) {
+      const candidateIds = Array.from(
+        new Set(
+          participantIds
+            .map(String)
+            .map((id) => id.trim())
+            .filter((id: string) => !isInvalidTargetId(id) && id !== uid && !senderPriv.blockedUserIds.includes(id))
+        )
+      );
+      const verifiedIds: string[] = [];
+      for (const pid of candidateIds) {
+        const existingPeer = await findUserById(pid);
+        if (existingPeer) verifiedIds.push(existingPeer.id);
+      }
+      if (verifiedIds.length === 0) {
         return res.status(400).json({ error: 'Select at least one eligible participant.' });
       }
       const convId = `conv-grp-${Date.now()}`;
-      const memberIds = Array.from(new Set([uid, ...cleanIds]));
+      const memberIds = Array.from(new Set([uid, ...verifiedIds]));
       await createConversationTx({
         id: convId,
         convType: 'group',
@@ -3843,20 +4480,14 @@ app.post('/api/messages/conversation', requireAuth, asyncHandler(async (req, res
       return res.json({ success: true, conversation: formatted });
     }
 
-    const targetId = String(targetUserId || '');
-    if (!targetId) {
+    const targetId = String(targetUserId || '').trim();
+    if (isInvalidTargetId(targetId)) {
       return res.status(400).json({ error: 'targetUserId is required.' });
     }
 
-    if (targetUserData?.name || targetUserData?.username) {
-      const existingDir = await findUserById(targetId);
-      await upsertUser({
-        id: targetId,
-        name: targetUserData.name || existingDir?.name || 'Creator',
-        username: targetUserData.username || existingDir?.username || 'creator',
-        avatarUrl: targetUserData.avatar ?? existingDir?.avatar_url ?? '',
-        isVerified: targetUserData.isVerified ?? Boolean(existingDir?.is_verified),
-      });
+    const targetUser = await findUserById(targetId);
+    if (!targetUser) {
+      return res.status(404).json({ error: 'Recipient user not found.' });
     }
 
     const targetPriv = await getUserPrivacyState(targetId);
@@ -3897,9 +4528,20 @@ app.post('/api/messages/conversation', requireAuth, asyncHandler(async (req, res
   const senderPriv = getOrCreateUserPrivacy(uid);
 
   if (Array.isArray(participantIds) && participantIds.length > 0) {
-    const cleanIds = participantIds
-      .map(String)
-      .filter((id: string) => id !== uid && !senderPriv.blockedUserIds.includes(id));
+    const cleanIds = Array.from(
+      new Set(
+        participantIds
+          .map(String)
+          .map((id) => id.trim())
+          .filter(
+            (id: string) =>
+              !isInvalidTargetId(id) &&
+              id !== uid &&
+              !senderPriv.blockedUserIds.includes(id) &&
+              serverUserDirectory.has(id)
+          )
+      )
+    );
     if (cleanIds.length === 0) {
       return res.status(400).json({ error: 'Select at least one eligible participant.' });
     }
@@ -3909,12 +4551,13 @@ app.post('/api/messages/conversation', requireAuth, asyncHandler(async (req, res
       .filter((id) => id !== uid)
       .map((pid: string) => {
         const dir = serverUserDirectory.get(pid);
+        const trusted = resolveTrustedUserProfile(dir, 'creator', 'Creator');
         return {
           id: pid,
-          name: dir?.name || 'Creator',
-          username: dir?.username || 'creator',
-          avatar: dir?.avatar || '',
-          isVerified: dir?.isVerified,
+          name: trusted.name,
+          username: trusted.username,
+          avatar: trusted.avatar,
+          isVerified: trusted.isVerified,
           isOnline: isUserVisiblyOnline(pid),
         };
       });
@@ -3934,20 +4577,14 @@ app.post('/api/messages/conversation', requireAuth, asyncHandler(async (req, res
     return res.json({ success: true, conversation: formatConversationForViewer(newGroup, uid) });
   }
 
-  const targetId = String(targetUserId || '');
-  if (!targetId) {
+  const targetId = String(targetUserId || '').trim();
+  if (isInvalidTargetId(targetId)) {
     return res.status(400).json({ error: 'targetUserId is required.' });
   }
 
-  if (targetUserData?.name || targetUserData?.username) {
-    const existingDir = serverUserDirectory.get(targetId);
-    serverUserDirectory.set(targetId, {
-      id: targetId,
-      name: targetUserData.name || existingDir?.name || 'Creator',
-      username: targetUserData.username || existingDir?.username || 'creator',
-      avatar: targetUserData.avatar || existingDir?.avatar || '',
-      isVerified: targetUserData.isVerified ?? existingDir?.isVerified,
-    });
+  const dir = serverUserDirectory.get(targetId);
+  if (!dir) {
+    return res.status(404).json({ error: 'Recipient user not found.' });
   }
 
   const targetPriv = getOrCreateUserPrivacy(targetId);
@@ -3971,7 +4608,7 @@ app.post('/api/messages/conversation', requireAuth, asyncHandler(async (req, res
   const isSubscriber = targetPriv.followingIds.includes(uid) || senderPriv.followingIds.includes(targetId);
   const shouldRouteToRequests = targetPriv.allowMessagesFrom === 'following' && !isSubscriber;
 
-  const dir = serverUserDirectory.get(targetId);
+  const trustedTarget = resolveTrustedUserProfile(dir, 'creator', 'Creator');
   const newConv = {
     id: `conv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     type: 'direct',
@@ -3979,10 +4616,10 @@ app.post('/api/messages/conversation', requireAuth, asyncHandler(async (req, res
     participants: [
       {
         id: targetId,
-        name: targetUserData?.name || dir?.name || 'Creator',
-        username: targetUserData?.username || dir?.username || 'creator',
-        avatar: targetUserData?.avatar || dir?.avatar || '',
-        isVerified: targetUserData?.isVerified ?? dir?.isVerified,
+        name: trustedTarget.name,
+        username: trustedTarget.username,
+        avatar: trustedTarget.avatar,
+        isVerified: trustedTarget.isVerified,
         isOnline: isUserVisiblyOnline(targetId),
         lastSeen: 'Active recently',
       },
@@ -4040,6 +4677,12 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, asyncHandler(as
     typeof mediaType === 'string' && allowedMediaTypes.has(mediaType) ? mediaType : undefined;
   const isForwardedMsg = Boolean(isForwarded || (forwardedFrom && forwardedFrom.messageId));
 
+  const senderAvatarCheck = validateOptionalAvatarField(senderAvatar);
+  if (senderAvatarCheck.ok === false) {
+    return res.status(senderAvatarCheck.status).json({ error: senderAvatarCheck.error });
+  }
+
+  const auth = (req as AuthenticatedRequest).auth!;
   if (isDatabaseConfigured()) {
     const convMeta = await getConversationMetaDb(String(conversationId));
     if (!convMeta) {
@@ -4047,17 +4690,6 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, asyncHandler(as
     }
     if (!convMeta.memberIds.includes(uid)) {
       return res.status(403).json({ error: 'You are not a participant in this conversation.' });
-    }
-
-    if (senderName || senderUsername || senderAvatar) {
-      const existingDir = await findUserById(uid);
-      await upsertUser({
-        id: uid,
-        name: senderName || existingDir?.name || 'User',
-        username: senderUsername || existingDir?.username || uid,
-        avatarUrl: senderAvatar || existingDir?.avatar_url || '',
-        isVerified: Boolean(existingDir?.is_verified),
-      });
     }
 
     const privMap = await getUserPrivacyMap(convMeta.memberIds);
@@ -4077,6 +4709,7 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, asyncHandler(as
       findUserById(uid),
       getRawConversationsForViewerDb(uid, String(conversationId)),
     ]);
+    const trustedSender = resolveTrustedUserProfile(senderRow, auth.username, auth.username);
     const convForProg = rawConvs[0] || {
       id: convMeta.id,
       type: convMeta.convType,
@@ -4089,9 +4722,9 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, asyncHandler(as
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       conversationId: String(conversationId),
       senderId: uid,
-      senderName: senderName || senderRow?.name || 'User',
-      senderUsername: senderUsername || senderRow?.username || 'user',
-      senderAvatar: senderAvatar || senderRow?.avatar_url || '',
+      senderName: trustedSender.name,
+      senderUsername: trustedSender.username,
+      senderAvatar: trustedSender.avatar,
       text: cleanText.slice(0, 2000),
       mediaType: safeMediaType,
       mediaUrl: cleanMediaUrl || undefined,
@@ -4232,17 +4865,6 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, asyncHandler(as
     return res.status(403).json({ error: 'You are not a participant in this conversation.' });
   }
 
-  if (senderName || senderUsername || senderAvatar) {
-    const existingDir = serverUserDirectory.get(uid);
-    serverUserDirectory.set(uid, {
-      id: uid,
-      name: senderName || existingDir?.name || 'User',
-      username: senderUsername || existingDir?.username || uid,
-      avatar: senderAvatar || existingDir?.avatar || '',
-      isVerified: existingDir?.isVerified,
-    });
-  }
-
   const senderPriv = getOrCreateUserPrivacy(uid);
   const peerIds = memberIds.filter((id) => id !== uid);
   for (const pid of peerIds) {
@@ -4256,13 +4878,14 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, asyncHandler(as
   }
 
   const dir = serverUserDirectory.get(uid);
+  const trustedSenderMem = resolveTrustedUserProfile(dir, auth.username, auth.username);
   const msg: Record<string, any> = {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     conversationId,
     senderId: uid,
-    senderName: senderName || dir?.name || 'User',
-    senderUsername: senderUsername || dir?.username || 'user',
-    senderAvatar: senderAvatar || dir?.avatar || '',
+    senderName: trustedSenderMem.name,
+    senderUsername: trustedSenderMem.username,
+    senderAvatar: trustedSenderMem.avatar,
     text: cleanText.slice(0, 2000),
     mediaType: safeMediaType,
     mediaUrl: cleanMediaUrl || undefined,
@@ -5377,6 +6000,11 @@ app.post('/api/stories', requireAuth, asyncHandler(async (req, res) => {
     return res.status(413).json({ error: (inlineCheck as { ok: false; error: string }).error });
   }
 
+  const authorAvatarCheck = validateOptionalAvatarField(body.authorAvatar);
+  if (authorAvatarCheck.ok === false) {
+    return res.status(authorAvatarCheck.status).json({ error: authorAvatarCheck.error });
+  }
+
   if (isDatabaseConfigured()) {
     if (body.mediaHash) {
       const dup = await findRecentDuplicateStoryDb(authorId, String(body.mediaHash), 30_000);
@@ -5397,17 +6025,6 @@ app.post('/api/stories', requireAuth, asyncHandler(async (req, res) => {
           })
           .filter(Boolean)
       : [];
-
-    const existingAuthor = await findUserById(authorId);
-    if (!existingAuthor && (body.authorName || body.authorUsername || body.authorAvatar)) {
-      await upsertUser({
-        id: authorId,
-        name: body.authorName || 'Alex',
-        username: body.authorUsername || 'alex_creator',
-        avatarUrl: body.authorAvatar || '',
-        isVerified: Boolean(body.authorVerified),
-      });
-    }
 
     const now = Date.now();
     const storyId = `story-${now}-${Math.random().toString(36).slice(2, 6)}`;
@@ -5484,13 +6101,15 @@ app.post('/api/stories', requireAuth, asyncHandler(async (req, res) => {
 
   const now = Date.now();
   const dir = serverUserDirectory.get(authorId);
+  const auth = (req as AuthenticatedRequest).auth!;
+  const trustedAuthor = resolveTrustedUserProfile(dir, auth.username, auth.username);
   const newStory = {
     id: `story-${now}-${Math.random().toString(36).slice(2, 6)}`,
     authorId,
-    authorName: body.authorName || dir?.name || 'Alex',
-    authorUsername: body.authorUsername || dir?.username || 'alex_creator',
-    authorAvatar: body.authorAvatar || dir?.avatar || '',
-    authorVerified: Boolean(body.authorVerified ?? dir?.isVerified),
+    authorName: trustedAuthor.name,
+    authorUsername: trustedAuthor.username,
+    authorAvatar: trustedAuthor.avatar,
+    authorVerified: trustedAuthor.isVerified,
     mediaUrl: validatedMediaUrl,
     thumbnailUrl: typeof body.thumbnailUrl === 'string' ? body.thumbnailUrl : validatedMediaUrl,
     mediaType,
@@ -5627,21 +6246,16 @@ app.post('/api/stories/:id/view', requireAuth, storyInteractionLimiter, asyncHan
   const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
   if (!userId) return;
 
+  const viewerAvatarCheck = validateOptionalAvatarField(avatar);
+  if (viewerAvatarCheck.ok === false) {
+    return res.status(viewerAvatarCheck.status).json({ error: viewerAvatarCheck.error });
+  }
+
   if (isDatabaseConfigured()) {
     const story = await getStoryHydratedByIdDb(id);
     if (!story) return res.status(404).json({ error: 'Story not found.' });
     if (!(await isStoryAccessibleForInteractionPg(story, userId))) {
       return res.status(403).json({ error: 'You do not have permission to view this story.' });
-    }
-    const existing = await findUserById(userId);
-    if (!existing && (name || username || avatar)) {
-      const auth = (req as AuthenticatedRequest).auth!;
-      await upsertUser({
-        id: userId,
-        name: String(name || auth.username).slice(0, 60),
-        username: String(username || auth.username).slice(0, 40),
-        avatarUrl: String(avatar || '').slice(0, 500),
-      });
     }
     const updated = await recordStoryViewDb(id, userId);
     const out = updated || story;
@@ -5656,15 +6270,16 @@ app.post('/api/stories/:id/view', requireAuth, storyInteractionLimiter, asyncHan
   }
   const dir = serverUserDirectory.get(userId);
   const auth = (req as AuthenticatedRequest).auth!;
+  const trustedViewer = resolveTrustedUserProfile(dir, auth.username, auth.username);
 
   story.viewers = story.viewers || [];
   const existing = story.viewers.find((v: any) => v.userId === userId);
   if (!existing && userId !== story.authorId) {
     story.viewers.unshift({
       userId,
-      name: String(dir?.name || name || auth.username).slice(0, 60),
-      username: String(dir?.username || username || auth.username).slice(0, 40),
-      avatar: String(dir?.avatar || avatar || '').slice(0, 500),
+      name: trustedViewer.name,
+      username: trustedViewer.username,
+      avatar: trustedViewer.avatar,
       viewedAt: Date.now(),
     });
     story.viewsCount = (story.viewsCount || 0) + 1;
@@ -5681,6 +6296,11 @@ app.post('/api/stories/:id/like', requireAuth, storyInteractionLimiter, asyncHan
   const { userId: claimedUserId, name, username, avatar } = req.body || {};
   const userId = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
   if (!userId) return;
+
+  const likeAvatarCheck = validateOptionalAvatarField(avatar);
+  if (likeAvatarCheck.ok === false) {
+    return res.status(likeAvatarCheck.status).json({ error: likeAvatarCheck.error });
+  }
 
   if (isDatabaseConfigured()) {
     const story = await getStoryHydratedByIdDb(id);
@@ -5720,11 +6340,12 @@ app.post('/api/stories/:id/like', requireAuth, storyInteractionLimiter, asyncHan
   if (v) {
     v.liked = !hasLiked;
   } else if (userId !== story.authorId) {
+    const trustedLiker = resolveTrustedUserProfile(dir, auth.username, auth.username);
     story.viewers.unshift({
       userId,
-      name: String(dir?.name || name || auth.username).slice(0, 60),
-      username: String(dir?.username || username || auth.username).slice(0, 40),
-      avatar: String(dir?.avatar || avatar || '').slice(0, 500),
+      name: trustedLiker.name,
+      username: trustedLiker.username,
+      avatar: trustedLiker.avatar,
       viewedAt: Date.now(),
       liked: !hasLiked,
     });
@@ -5747,6 +6368,11 @@ app.post('/api/stories/:id/react', requireAuth, storyInteractionLimiter, asyncHa
   if (!userId) return;
   const cleanEmoji = typeof emoji === 'string' ? emoji.trim().slice(0, 16) : '';
   if (!cleanEmoji) return res.status(400).json({ error: 'Valid reaction emoji is required.' });
+
+  const reactAvatarCheck = validateOptionalAvatarField(avatar);
+  if (reactAvatarCheck.ok === false) {
+    return res.status(reactAvatarCheck.status).json({ error: reactAvatarCheck.error });
+  }
 
   if (isDatabaseConfigured()) {
     const story = await getStoryHydratedByIdDb(id);
@@ -5779,11 +6405,12 @@ app.post('/api/stories/:id/react', requireAuth, storyInteractionLimiter, asyncHa
   const v = story.viewers.find((entry: any) => entry.userId === userId);
   if (v) v.reactedEmoji = cleanEmoji;
   else if (userId !== story.authorId) {
+    const trustedReactor = resolveTrustedUserProfile(dir, auth.username, auth.username);
     story.viewers.unshift({
       userId,
-      name: String(dir?.name || name || auth.username).slice(0, 60),
-      username: String(dir?.username || username || auth.username).slice(0, 40),
-      avatar: String(dir?.avatar || avatar || '').slice(0, 500),
+      name: trustedReactor.name,
+      username: trustedReactor.username,
+      avatar: trustedReactor.avatar,
       viewedAt: Date.now(),
       reactedEmoji: cleanEmoji,
     });
@@ -5852,6 +6479,11 @@ app.post('/api/stories/:id/question', requireAuth, storyInteractionLimiter, asyn
   const cleanAnswer = typeof answer === 'string' ? answer.trim().slice(0, 240) : '';
   if (!cleanAnswer) return res.status(400).json({ error: 'Answer cannot be empty.' });
 
+  const questionAvatarCheck = validateOptionalAvatarField(avatar);
+  if (questionAvatarCheck.ok === false) {
+    return res.status(questionAvatarCheck.status).json({ error: questionAvatarCheck.error });
+  }
+
   if (isDatabaseConfigured()) {
     const story = await getStoryHydratedByIdDb(id);
     if (!story) return res.status(404).json({ error: 'Story not found.' });
@@ -5860,12 +6492,13 @@ app.post('/api/stories/:id/question', requireAuth, storyInteractionLimiter, asyn
     }
     const dir = await findUserById(userId);
     const auth = (req as AuthenticatedRequest).auth!;
+    const trustedResponder = resolveTrustedUserProfile(dir, auth.username, auth.username);
     const responseEntry = {
       id: `qres-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       userId,
-      name: String(dir?.name || name || auth.username).slice(0, 60),
-      username: String(dir?.username || username || auth.username).slice(0, 40),
-      avatar: String(dir?.avatar_url || avatar || '').slice(0, 500),
+      name: trustedResponder.name,
+      username: trustedResponder.username,
+      avatar: trustedResponder.avatar,
       answer: cleanAnswer,
       createdAt: Date.now(),
     };
@@ -5889,13 +6522,14 @@ app.post('/api/stories/:id/question', requireAuth, storyInteractionLimiter, asyn
 
   const dir = serverUserDirectory.get(userId);
   const auth = (req as AuthenticatedRequest).auth!;
+  const trustedResponderMem = resolveTrustedUserProfile(dir, auth.username, auth.username);
   sticker.responses = sticker.responses || [];
   sticker.responses.unshift({
     id: `qres-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     userId,
-    name: String(dir?.name || name || auth.username).slice(0, 60),
-    username: String(dir?.username || username || auth.username).slice(0, 40),
-    avatar: String(dir?.avatar || avatar || '').slice(0, 500),
+    name: trustedResponderMem.name,
+    username: trustedResponderMem.username,
+    avatar: trustedResponderMem.avatar,
     answer: cleanAnswer,
     createdAt: Date.now(),
   });
@@ -5994,6 +6628,11 @@ app.post('/api/stories/:id/reply', requireAuth, messagesSendLimiter, asyncHandle
   const cleanText = typeof replyText === 'string' ? replyText.trim().slice(0, 1000) : '';
   if (!cleanText) return res.status(400).json({ error: 'Reply cannot be empty.' });
 
+  const replyAvatarCheck = validateOptionalAvatarField(senderAvatar);
+  if (replyAvatarCheck.ok === false) {
+    return res.status(replyAvatarCheck.status).json({ error: replyAvatarCheck.error });
+  }
+
   if (isDatabaseConfigured()) {
     const story = await getStoryHydratedByIdDb(id);
     if (!story) return res.status(404).json({ error: 'Story not found.' });
@@ -6040,13 +6679,14 @@ app.post('/api/stories/:id/reply', requireAuth, messagesSendLimiter, asyncHandle
       memberIds: replyMemberIds,
     };
 
+    const trustedReplySender = resolveTrustedUserProfile(senderRow, auth.username, auth.username);
     const msg = {
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       conversationId: convId,
       senderId: uid,
-      senderName: String(senderRow?.name || senderName || auth.username).slice(0, 60),
-      senderUsername: String(senderRow?.username || senderUsername || auth.username).slice(0, 40),
-      senderAvatar: String(senderRow?.avatar_url || senderAvatar || '').slice(0, 500),
+      senderName: trustedReplySender.name,
+      senderUsername: trustedReplySender.username,
+      senderAvatar: trustedReplySender.avatar,
       text: cleanText,
       timestamp: Date.now(),
       status: 'sent' as const,
@@ -6144,6 +6784,7 @@ app.post('/api/stories/:id/reply', requireAuth, messagesSendLimiter, asyncHandle
   });
   if (!conv) {
     const dir = serverUserDirectory.get(story.authorId);
+    const trustedStoryAuthor = resolveTrustedUserProfile(dir, 'creator', story.authorName || 'Creator');
     conv = {
       id: `conv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type: 'direct',
@@ -6151,10 +6792,10 @@ app.post('/api/stories/:id/reply', requireAuth, messagesSendLimiter, asyncHandle
       participants: [
         {
           id: story.authorId,
-          name: story.authorName || dir?.name || 'Creator',
-          username: story.authorUsername || dir?.username || 'creator',
-          avatar: story.authorAvatar || dir?.avatar || '',
-          isVerified: story.authorVerified,
+          name: trustedStoryAuthor.name,
+          username: trustedStoryAuthor.username,
+          avatar: trustedStoryAuthor.avatar,
+          isVerified: trustedStoryAuthor.isVerified,
           isOnline: isUserVisiblyOnline(story.authorId),
         },
       ],
@@ -6165,13 +6806,14 @@ app.post('/api/stories/:id/reply', requireAuth, messagesSendLimiter, asyncHandle
     serverConversations.unshift(conv);
   }
 
+  const trustedReplySenderMem = resolveTrustedUserProfile(senderDir, auth.username, auth.username);
   const msg = {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     conversationId: conv.id,
     senderId: uid,
-    senderName: String(senderDir?.name || senderName || auth.username).slice(0, 60),
-    senderUsername: String(senderDir?.username || senderUsername || auth.username).slice(0, 40),
-    senderAvatar: String(senderDir?.avatar || senderAvatar || '').slice(0, 500),
+    senderName: trustedReplySenderMem.name,
+    senderUsername: trustedReplySenderMem.username,
+    senderAvatar: trustedReplySenderMem.avatar,
     text: cleanText,
     timestamp: Date.now(),
     status: 'sent',
@@ -7649,7 +8291,8 @@ async function sendTransactionalEmail(params: {
 
 // 1. Send Email Verification Code (public for signup verification; rate-limited + CSPRNG + hashed at rest)
 app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(async (req, res) => {
-  const { email, userName } = req.body || {};
+  const { email, userName, purpose: rawPurpose } = req.body || {};
+  const purpose = normalizeEmailVerificationPurpose(rawPurpose);
   const { token: sessionToken } = extractAuthCredentials(req);
   const verifiedSession = await verifySessionTokenAsync(sessionToken);
   const boundUserId = verifiedSession?.userId;
@@ -7660,18 +8303,31 @@ app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(as
   }
 
   const useDb = isDatabaseConfigured();
-
-  // Reject already-registered email addresses early for signup verification.
   const existingCred = useDb
     ? await findAuthCredentialByIdentifier(cleanEmail)
     : findCredentialByIdentifier(cleanEmail);
   const existingOwnerId = useDb
     ? (existingCred as any)?.user_id
     : (existingCred as any)?.userId;
-  if (existingCred && (!boundUserId || existingOwnerId !== boundUserId)) {
-    return res.status(409).json({
-      error: 'An account with that email address already exists. Please sign in instead.',
-    });
+
+  if (purpose === 'signup') {
+    // Reject already-registered email addresses early for signup verification.
+    if (existingCred && (!boundUserId || existingOwnerId !== boundUserId)) {
+      return res.status(409).json({
+        error: 'An account with that email address already exists. Please sign in instead.',
+      });
+    }
+  } else if (purpose === 'password_reset') {
+    // Prevent email enumeration: return generic success without sending if no account exists.
+    if (!existingCred) {
+      return res.json({
+        success: true,
+        message: 'If an account matches that email, a reset code has been sent.',
+        email: cleanEmail,
+        purpose,
+        smtpSent: true,
+      });
+    }
   }
 
   let code = '';
@@ -7685,7 +8341,8 @@ app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(as
     try {
       const created = await createEmailVerificationChallengeDb({
         email: cleanEmail,
-        userId: boundUserId ?? null,
+        purpose,
+        userId: purpose === 'password_reset' ? existingOwnerId ?? null : boundUserId ?? null,
         codeHash: material.codeHash,
         codeSalt: material.salt,
         expiresAt: material.expiresAt,
@@ -7693,16 +8350,24 @@ app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(as
       });
       dbChallengeId = created.id;
     } catch (err: any) {
-      if (err?.code === '42P01') {
-        logEvent('error', 'email_verifications_table_missing', { route: '/api/email/send-verification' });
+      if (isSchemaUpgradeRequiredError(err)) {
+        logEvent('error', 'email_verifications_schema_missing', { route: '/api/email/send-verification', purpose });
         return res.status(503).json({
-          error: 'Email verification service is temporarily unavailable. Please try again later.',
+          error: purpose === 'password_reset'
+            ? 'Password reset requires database migration 006.'
+            : 'Email verification service is temporarily unavailable. Please try again later.',
+          code: err?.code === '42703' ? 'schema_upgrade_required' : undefined,
         });
       }
       throw err;
     }
   } else {
-    const created = createEmailVerificationChallenge(cleanEmail, boundUserId);
+    const created = createEmailVerificationChallenge(
+      cleanEmail,
+      purpose === 'password_reset' ? existingOwnerId : boundUserId,
+      Date.now(),
+      purpose
+    );
     code = created.code;
     expiresAt = created.expiresAt;
   }
@@ -7755,7 +8420,7 @@ app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(as
     if (useDb && dbChallengeId) {
       await deletePendingEmailVerificationChallengeDb(dbChallengeId).catch(() => {});
     } else {
-      deleteEmailVerificationChallenge(cleanEmail);
+      deleteEmailVerificationChallenge(cleanEmail, purpose);
     }
     return res.status(503).json({
       error: 'Email verification service is temporarily unavailable. Please try again later.',
@@ -7783,7 +8448,8 @@ app.post('/api/email/send-verification', emailSendVerifyLimiter, asyncHandler(as
 
 // 2. Verify Email Code (single-use, expiring, 5-attempt lockout, timing-safe HMAC check)
 app.post('/api/email/verify-code', emailVerifyCodeLimiter, asyncHandler(async (req, res) => {
-  const { email, code } = req.body || {};
+  const { email, code, purpose: rawPurpose } = req.body || {};
+  const purpose = normalizeEmailVerificationPurpose(rawPurpose);
   const cleanEmail = normalizeAndValidateEmail(email);
   if (!cleanEmail || code === undefined || code === null || !String(code).trim()) {
     return res.status(400).json({ error: 'Email and verification code are required.' });
@@ -7793,18 +8459,21 @@ app.post('/api/email/verify-code', emailVerifyCodeLimiter, asyncHandler(async (r
   let result;
   if (useDb) {
     try {
-      result = await verifyEmailVerificationCodeDb(cleanEmail, String(code));
+      result = await verifyEmailVerificationCodeDb(cleanEmail, String(code), Date.now(), undefined, purpose);
     } catch (err: any) {
-      if (err?.code === '42P01') {
-        logEvent('error', 'email_verifications_table_missing', { route: '/api/email/verify-code' });
+      if (isSchemaUpgradeRequiredError(err)) {
+        logEvent('error', 'email_verifications_schema_missing', { route: '/api/email/verify-code', purpose });
         return res.status(503).json({
-          error: 'Email verification service is temporarily unavailable. Please try again later.',
+          error: purpose === 'password_reset'
+            ? 'Password reset requires database migration 006.'
+            : 'Email verification service is temporarily unavailable. Please try again later.',
+          code: err?.code === '42703' ? 'schema_upgrade_required' : undefined,
         });
       }
       throw err;
     }
   } else {
-    result = verifyEmailVerificationCode(cleanEmail, String(code));
+    result = verifyEmailVerificationCode(cleanEmail, String(code), Date.now(), purpose);
   }
 
   if (result.ok === false) {
@@ -7990,6 +8659,868 @@ app.get('/api/email/logs', requireAuth, asyncHandler(async (req, res) => {
   });
 }));
 
+// ================= STAGE 5: NOTIFICATIONS, POSTS, WEBTOON STATE & ACHIEVEMENTS =================
+
+function sendSchemaUpgrade503(res: express.Response) {
+  return res.status(503).json({
+    error: 'This feature requires database migration 006.',
+    code: 'schema_upgrade_required',
+  });
+}
+
+function isInQuietHoursNow(priv: Partial<ServerUserPrivacy>): boolean {
+  if (!priv.quietHoursEnabled) return false;
+  const parseMins = (t?: string) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+    if (!m) return null;
+    return Number(m[1]) * 60 + Number(m[2]);
+  };
+  const start = parseMins(priv.quietHoursStart);
+  const end = parseMins(priv.quietHoursEnd);
+  if (start === null || end === null) return false;
+  const now = new Date();
+  const cur = now.getHours() * 60 + now.getMinutes();
+  return start <= end ? cur >= start && cur < end : cur >= start || cur < end;
+}
+
+const NOTIF_PREF_MAP: Record<string, string> = {
+  like: 'likes',
+  comment: 'comments',
+  follow: 'follows',
+  message: 'messages',
+  streak: 'streaks',
+  achievement: 'achievements',
+  new_episode: 'newEpisodes',
+  repost: 'likes',
+};
+
+async function emitNotification(params: {
+  recipientId: string;
+  actorId?: string | null;
+  type: 'like' | 'comment' | 'follow' | 'message' | 'streak' | 'achievement' | 'new_episode' | 'repost' | 'system';
+  title: string;
+  body: string;
+  targetType?: string;
+  targetId?: string;
+  metadata?: Record<string, any>;
+}): Promise<void> {
+  if (!params.recipientId || (params.actorId && params.actorId === params.recipientId)) return;
+  try {
+    const priv = isDatabaseConfigured()
+      ? await getUserPrivacyState(params.recipientId).catch(() => null)
+      : getOrCreateUserPrivacy(params.recipientId);
+    if (priv && params.actorId && Array.isArray(priv.blockedUserIds) && priv.blockedUserIds.includes(params.actorId)) {
+      return;
+    }
+    const prefKey = NOTIF_PREF_MAP[params.type];
+    if (priv && prefKey && priv.notificationPrefs && priv.notificationPrefs[prefKey] === false) {
+      return;
+    }
+    if (priv && params.type === 'streak' && priv.readingStreakNotifs === false) {
+      return;
+    }
+    if (priv && isInQuietHoursNow(priv) && params.type !== 'system') {
+      return;
+    }
+    const id = `notif-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const createdAt = Date.now();
+    if (isDatabaseConfigured()) {
+      await createNotificationDb({
+        id,
+        recipientId: params.recipientId,
+        actorId: params.actorId ?? null,
+        notifType: params.type,
+        title: params.title.slice(0, 120),
+        body: params.body.slice(0, 300),
+        targetType: params.targetType ?? null,
+        targetId: params.targetId ?? null,
+        metadata: params.metadata,
+      }).catch(() => {});
+    } else {
+      const actorDir = params.actorId ? serverUserDirectory.get(params.actorId) : undefined;
+      const list = serverNotificationsByUser.get(params.recipientId) || [];
+      list.unshift({
+        id,
+        recipientId: params.recipientId,
+        actorId: params.actorId || undefined,
+        actorName: actorDir?.name,
+        actorUsername: actorDir?.username,
+        actorAvatar: actorDir?.avatar,
+        type: params.type,
+        title: params.title.slice(0, 120),
+        body: params.body.slice(0, 300),
+        targetType: params.targetType,
+        targetId: params.targetId,
+        metadata: params.metadata || {},
+        isRead: false,
+        createdAt,
+      });
+      if (list.length > 100) list.length = 100;
+      serverNotificationsByUser.set(params.recipientId, list);
+      saveSocialDb();
+    }
+    broadcastSocialEvent(
+      {
+        type: 'notif:new',
+        notification: {
+          id,
+          recipientId: params.recipientId,
+          actorId: params.actorId || undefined,
+          type: params.type,
+          title: params.title.slice(0, 120),
+          body: params.body.slice(0, 300),
+          targetType: params.targetType,
+          targetId: params.targetId,
+          metadata: params.metadata || {},
+          isRead: false,
+          createdAt,
+        },
+      },
+      [params.recipientId]
+    );
+  } catch {
+    // Non-fatal notification delivery failure
+  }
+}
+
+app.get('/api/notifications', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  if (isDatabaseConfigured()) {
+    try {
+      const notifications = await getNotificationsForUserDb(auth.userId, 60);
+      const unreadCount = notifications.filter((n) => !n.isRead).length;
+      return res.json({ success: true, notifications, unreadCount });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const notifications = (serverNotificationsByUser.get(auth.userId) || []).slice(0, 60);
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  res.json({ success: true, notifications, unreadCount });
+}));
+
+app.post('/api/notifications/read', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String).filter(Boolean).slice(0, 200) : undefined;
+  if (isDatabaseConfigured()) {
+    try {
+      const updated = await markNotificationsReadDb(auth.userId, ids);
+      return res.json({ success: true, updated });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const list = serverNotificationsByUser.get(auth.userId) || [];
+  let updated = 0;
+  const idSet = ids && ids.length > 0 ? new Set(ids) : null;
+  for (const n of list) {
+    if (!n.isRead && (!idSet || idSet.has(n.id))) {
+      n.isRead = true;
+      n.readAt = Date.now();
+      updated++;
+    }
+  }
+  if (updated > 0) saveSocialDb();
+  res.json({ success: true, updated });
+}));
+
+// Posts CRUD & Engagement
+function hydrateJsonPost(post: any, viewerId: string) {
+  const rxMap = serverPostReactions.get(post.id) || new Map<string, string>();
+  const reactionCounts: Record<string, number> = {};
+  for (const emoji of rxMap.values()) {
+    reactionCounts[emoji] = (reactionCounts[emoji] || 0) + 1;
+  }
+  const comments = (serverPostComments.get(post.id) || []).map((c: any) => {
+    const likesSet = serverPostCommentLikes.get(c.id) || new Set<string>();
+    return { ...c, likes: likesSet.size, isLiked: likesSet.has(viewerId) };
+  });
+  const bmSet = serverPostBookmarks.get(viewerId) || new Set<string>();
+  const rpSet = serverPostReposts.get(post.id) || new Set<string>();
+  const pvMap = serverPostPollVotes.get(post.id) || new Map<string, string>();
+  const pollVoteCounts: Record<string, number> = {};
+  for (const optId of pvMap.values()) {
+    pollVoteCounts[optId] = (pollVoteCounts[optId] || 0) + 1;
+  }
+  const authorDir = serverUserDirectory.get(post.authorId);
+  return {
+    ...post,
+    author: {
+      id: post.authorId,
+      name: authorDir?.name || post.authorName || 'Creator',
+      username: authorDir?.username || post.authorUsername || post.authorId,
+      avatar: authorDir?.avatar || '',
+      isVerified: Boolean(authorDir?.isVerified),
+    },
+    reactionCounts,
+    myReaction: rxMap.get(viewerId),
+    likes: rxMap.size,
+    comments,
+    isBookmarked: bmSet.has(post.id),
+    repostCount: rpSet.size,
+    isReposted: rpSet.has(viewerId),
+    pollVoteCounts,
+    myPollVoteOptionId: pvMap.get(viewerId),
+  };
+}
+
+app.get('/api/posts', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 40));
+  if (isDatabaseConfigured()) {
+    try {
+      const posts = await listPostsDb(auth.userId, limit);
+      return res.json({ success: true, posts });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const posts = Array.from(serverPosts.values())
+    .filter((p) => p.visibility === 'public' || p.authorId === auth.userId)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit)
+    .map((p) => hydrateJsonPost(p, auth.userId));
+  res.json({ success: true, posts });
+}));
+
+app.post('/api/posts', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 2000) : '';
+  const rawMedia = Array.isArray(req.body?.mediaUrls) ? req.body.mediaUrls.slice(0, 6) : [];
+  const mediaUrls: string[] = [];
+  for (const m of rawMedia) {
+    const check = validateAndSanitizeAvatar(m);
+    if (check.ok === true && check.avatar) mediaUrls.push(check.avatar);
+  }
+  const tags = Array.isArray(req.body?.tags)
+    ? req.body.tags.map((t: any) => String(t).trim().slice(0, 32)).filter(Boolean).slice(0, 8)
+    : [];
+  const visibility = req.body?.visibility === 'subscribers' || req.body?.visibility === 'private'
+    ? req.body.visibility
+    : 'public';
+  const poll = req.body?.poll && typeof req.body.poll === 'object' ? req.body.poll : null;
+  if (!text && mediaUrls.length === 0 && !poll) {
+    return res.status(400).json({ error: 'Post content cannot be empty.' });
+  }
+  const id = `post-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  if (isDatabaseConfigured()) {
+    try {
+      const row = await createPostDb({ id, authorId: auth.userId, text, mediaUrls, poll, tags, visibility });
+      return res.status(201).json({ success: true, post: { ...row, authorId: auth.userId, createdAt: new Date(row.created_at).getTime() } });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const post = { id, authorId: auth.userId, text, mediaUrls, poll, tags, visibility, createdAt: Date.now() };
+  serverPosts.set(id, post);
+  saveSocialDb();
+  res.status(201).json({ success: true, post: hydrateJsonPost(post, auth.userId) });
+}));
+
+app.delete('/api/posts/:postId', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const postId = String(req.params.postId || '').trim();
+  const isAdmin = await isLiveOwnerAdmin(auth);
+  if (isDatabaseConfigured()) {
+    try {
+      const deleted = await deletePostDb(postId, auth.userId, isAdmin);
+      if (!deleted) return res.status(404).json({ error: 'Post not found or forbidden.' });
+      return res.json({ success: true });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const existing = serverPosts.get(postId);
+  if (!existing) return res.status(404).json({ error: 'Post not found.' });
+  if (existing.authorId !== auth.userId && !isAdmin) {
+    return res.status(403).json({ error: 'Forbidden.' });
+  }
+  serverPosts.delete(postId);
+  serverPostReactions.delete(postId);
+  serverPostComments.delete(postId);
+  serverPostPollVotes.delete(postId);
+  saveSocialDb();
+  res.json({ success: true });
+}));
+
+app.post('/api/posts/:postId/react', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const postId = String(req.params.postId || '').trim();
+  const emoji = String(req.body?.emoji || '❤️').trim().slice(0, 16);
+  if (!emoji) return res.status(400).json({ error: 'Emoji is required.' });
+  if (isDatabaseConfigured()) {
+    try {
+      const result = await reactPostDb(postId, auth.userId, emoji);
+      if (!result.authorId) return res.status(404).json({ error: 'Post not found.' });
+      if (result.myReaction) {
+        void emitNotification({
+          recipientId: result.authorId,
+          actorId: auth.userId,
+          type: 'like',
+          title: 'New reaction',
+          body: `reacted ${emoji} to your post`,
+          targetType: 'post',
+          targetId: postId,
+        });
+      }
+      return res.json({ success: true, myReaction: result.myReaction, reactionCounts: result.reactionCounts });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const post = serverPosts.get(postId);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+  const map = serverPostReactions.get(postId) || new Map<string, string>();
+  const myReaction = map.get(auth.userId) === emoji ? null : emoji;
+  if (myReaction) map.set(auth.userId, myReaction);
+  else map.delete(auth.userId);
+  serverPostReactions.set(postId, map);
+  saveSocialDb();
+  const reactionCounts: Record<string, number> = {};
+  for (const e of map.values()) reactionCounts[e] = (reactionCounts[e] || 0) + 1;
+  if (myReaction) {
+    void emitNotification({
+      recipientId: post.authorId,
+      actorId: auth.userId,
+      type: 'like',
+      title: 'New reaction',
+      body: `reacted ${emoji} to your post`,
+      targetType: 'post',
+      targetId: postId,
+    });
+  }
+  res.json({ success: true, myReaction, reactionCounts });
+}));
+
+app.post('/api/posts/:postId/comment', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const postId = String(req.params.postId || '').trim();
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 1000) : '';
+  const parentId = typeof req.body?.parentId === 'string' && req.body.parentId.trim() ? req.body.parentId.trim() : null;
+  if (!text) return res.status(400).json({ error: 'Comment text is required.' });
+  const id = `pcm-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  if (isDatabaseConfigured()) {
+    try {
+      const result = await createPostCommentDb({ id, postId, authorId: auth.userId, text, parentId });
+      if (!result) return res.status(404).json({ error: 'Post not found.' });
+      void emitNotification({
+        recipientId: result.postAuthorId,
+        actorId: auth.userId,
+        type: 'comment',
+        title: 'New comment',
+        body: text.slice(0, 120),
+        targetType: 'post',
+        targetId: postId,
+      });
+      return res.status(201).json({ success: true, comment: { id, postId, authorId: auth.userId, parentId: parentId || undefined, text, likes: 0, isLiked: false, createdAt: Date.now() } });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const post = serverPosts.get(postId);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+  const authorDir = serverUserDirectory.get(auth.userId);
+  const comment = {
+    id,
+    postId,
+    authorId: auth.userId,
+    authorName: authorDir?.name || auth.username,
+    authorUsername: authorDir?.username || auth.username,
+    authorAvatar: authorDir?.avatar || '',
+    parentId: parentId || undefined,
+    text,
+    likes: 0,
+    isLiked: false,
+    createdAt: Date.now(),
+  };
+  const list = serverPostComments.get(postId) || [];
+  list.push(comment);
+  serverPostComments.set(postId, list);
+  saveSocialDb();
+  void emitNotification({
+    recipientId: post.authorId,
+    actorId: auth.userId,
+    type: 'comment',
+    title: 'New comment',
+    body: text.slice(0, 120),
+    targetType: 'post',
+    targetId: postId,
+  });
+  res.status(201).json({ success: true, comment });
+}));
+
+app.post('/api/posts/comments/:commentId/like', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const commentId = String(req.params.commentId || '').trim();
+  if (isDatabaseConfigured()) {
+    try {
+      const result = await togglePostCommentLikeDb(commentId, auth.userId);
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const set = serverPostCommentLikes.get(commentId) || new Set<string>();
+  const isLiked = !set.has(auth.userId);
+  if (isLiked) set.add(auth.userId);
+  else set.delete(auth.userId);
+  serverPostCommentLikes.set(commentId, set);
+  saveSocialDb();
+  res.json({ success: true, isLiked, likes: set.size });
+}));
+
+app.post('/api/posts/:postId/bookmark', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const postId = String(req.params.postId || '').trim();
+  if (isDatabaseConfigured()) {
+    try {
+      const isBookmarked = await togglePostBookmarkDb(postId, auth.userId);
+      return res.json({ success: true, isBookmarked });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const set = serverPostBookmarks.get(auth.userId) || new Set<string>();
+  const isBookmarked = !set.has(postId);
+  if (isBookmarked) set.add(postId);
+  else set.delete(postId);
+  serverPostBookmarks.set(auth.userId, set);
+  saveSocialDb();
+  res.json({ success: true, isBookmarked });
+}));
+
+app.post('/api/posts/:postId/repost', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const postId = String(req.params.postId || '').trim();
+  if (isDatabaseConfigured()) {
+    try {
+      const result = await togglePostRepostDb(postId, auth.userId);
+      if (!result.postAuthorId) return res.status(404).json({ error: 'Post not found.' });
+      if (result.isReposted) {
+        void emitNotification({
+          recipientId: result.postAuthorId,
+          actorId: auth.userId,
+          type: 'repost',
+          title: 'Reposted',
+          body: 'reposted your post',
+          targetType: 'post',
+          targetId: postId,
+        });
+      }
+      return res.json({ success: true, isReposted: result.isReposted, repostCount: result.repostCount });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const post = serverPosts.get(postId);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+  const set = serverPostReposts.get(postId) || new Set<string>();
+  const isReposted = !set.has(auth.userId);
+  if (isReposted) set.add(auth.userId);
+  else set.delete(auth.userId);
+  serverPostReposts.set(postId, set);
+  saveSocialDb();
+  res.json({ success: true, isReposted, repostCount: set.size });
+}));
+
+app.post('/api/posts/:postId/poll-vote', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const postId = String(req.params.postId || '').trim();
+  const optionId = String(req.body?.optionId || '').trim().slice(0, 80);
+  if (!optionId) return res.status(400).json({ error: 'optionId is required.' });
+  if (isDatabaseConfigured()) {
+    try {
+      const result = await votePostPollDb(postId, auth.userId, optionId);
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const map = serverPostPollVotes.get(postId) || new Map<string, string>();
+  map.set(auth.userId, optionId);
+  serverPostPollVotes.set(postId, map);
+  saveSocialDb();
+  const pollVoteCounts: Record<string, number> = {};
+  for (const o of map.values()) pollVoteCounts[o] = (pollVoteCounts[o] || 0) + 1;
+  res.json({ success: true, myPollVoteOptionId: optionId, pollVoteCounts });
+}));
+
+// Webtoon Subscriptions, Likes, Ratings, Progress & Episode Comments
+app.get('/api/webtoons/my-state', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  if (isDatabaseConfigured()) {
+    const state = await getWebtoonStateForUserDb(auth.userId);
+    return res.json({ success: true, ...state });
+  }
+  const ratingsObj: Record<string, number> = {};
+  for (const [k, v] of (serverWebtoonRatings.get(auth.userId) || new Map()).entries()) ratingsObj[k] = v;
+  const progressObj: Record<string, any> = {};
+  for (const [k, v] of (serverReadingProgress.get(auth.userId) || new Map()).entries()) progressObj[k] = v;
+  res.json({
+    success: true,
+    subscribedSeriesIds: Array.from(serverWebtoonSubs.get(auth.userId) || []),
+    likedSeriesIds: Array.from(serverWebtoonLikes.get(auth.userId) || []),
+    ratings: ratingsObj,
+    progress: progressObj,
+  });
+}));
+
+app.post('/api/webtoons/:seriesId/subscribe', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const seriesId = String(req.params.seriesId || '').trim().slice(0, 120);
+  const desired = typeof req.body?.subscribed === 'boolean' ? req.body.subscribed : undefined;
+  if (!seriesId) return res.status(400).json({ error: 'Invalid seriesId.' });
+  if (isDatabaseConfigured()) {
+    const subscribed = await setWebtoonSubscriptionDb(auth.userId, seriesId, desired);
+    return res.json({ success: true, seriesId, subscribed });
+  }
+  const set = serverWebtoonSubs.get(auth.userId) || new Set<string>();
+  const subscribed = typeof desired === 'boolean' ? desired : !set.has(seriesId);
+  if (subscribed) set.add(seriesId);
+  else set.delete(seriesId);
+  serverWebtoonSubs.set(auth.userId, set);
+  saveSocialDb();
+  res.json({ success: true, seriesId, subscribed });
+}));
+
+app.post('/api/webtoons/:seriesId/like', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const seriesId = String(req.params.seriesId || '').trim().slice(0, 120);
+  const desired = typeof req.body?.liked === 'boolean' ? req.body.liked : undefined;
+  if (!seriesId) return res.status(400).json({ error: 'Invalid seriesId.' });
+  if (isDatabaseConfigured()) {
+    const liked = await setWebtoonLikeDb(auth.userId, seriesId, desired);
+    return res.json({ success: true, seriesId, liked });
+  }
+  const set = serverWebtoonLikes.get(auth.userId) || new Set<string>();
+  const liked = typeof desired === 'boolean' ? desired : !set.has(seriesId);
+  if (liked) set.add(seriesId);
+  else set.delete(seriesId);
+  serverWebtoonLikes.set(auth.userId, set);
+  saveSocialDb();
+  res.json({ success: true, seriesId, liked });
+}));
+
+app.post('/api/webtoons/:seriesId/rating', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const seriesId = String(req.params.seriesId || '').trim().slice(0, 120);
+  const score = Math.round(Number(req.body?.score));
+  if (!seriesId || !Number.isFinite(score) || score < 1 || score > 5) {
+    return res.status(400).json({ error: 'Rating must be an integer between 1 and 5.' });
+  }
+  if (isDatabaseConfigured()) {
+    try {
+      const result = await upsertSeriesRatingDb(auth.userId, seriesId, score);
+      return res.json({ success: true, seriesId, ...result });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const map = serverWebtoonRatings.get(auth.userId) || new Map<string, number>();
+  map.set(seriesId, score);
+  serverWebtoonRatings.set(auth.userId, map);
+  saveSocialDb();
+  res.json({ success: true, seriesId, score, averageScore: score, ratingCount: 1 });
+}));
+
+app.post('/api/webtoons/:seriesId/progress', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const seriesId = String(req.params.seriesId || '').trim().slice(0, 120);
+  const chapterId = String(req.body?.chapterId || '').trim().slice(0, 120);
+  const chapterNumber = Math.max(1, Math.floor(Number(req.body?.chapterNumber) || 1));
+  const progressPct = Math.max(0, Math.min(100, Number(req.body?.progressPct) || 0));
+  const scrollY = Math.max(0, Math.floor(Number(req.body?.scrollY) || 0));
+  const completed = Boolean(req.body?.completed);
+  if (!seriesId || !chapterId) {
+    return res.status(400).json({ error: 'seriesId and chapterId are required.' });
+  }
+  if (isDatabaseConfigured()) {
+    try {
+      await upsertReadingProgressDb({ userId: auth.userId, seriesId, chapterId, chapterNumber, progressPct, scrollY, completed });
+      return res.json({ success: true, seriesId, chapterId, chapterNumber, progressPct, scrollY, completed });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const map = serverReadingProgress.get(auth.userId) || new Map<string, any>();
+  const entry = { chapterId, chapterNumber, progressPct, scrollY, completed, updatedAt: Date.now() };
+  map.set(seriesId, entry);
+  serverReadingProgress.set(auth.userId, map);
+  saveSocialDb();
+  res.json({ success: true, seriesId, ...entry });
+}));
+
+app.get('/api/webtoons/:seriesId/chapters/:chapterId/comments', asyncHandler(async (req, res) => {
+  const seriesId = String(req.params.seriesId || '').trim().slice(0, 120);
+  const chapterId = String(req.params.chapterId || '').trim().slice(0, 120);
+  const { token } = extractAuthCredentials(req);
+  const session = await verifySessionTokenAsync(token);
+  if (isDatabaseConfigured()) {
+    try {
+      const comments = await listEpisodeCommentsDb(seriesId, chapterId, session?.userId);
+      return res.json({ success: true, comments });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const key = `${seriesId}:${chapterId}`;
+  const comments = (serverEpisodeComments.get(key) || []).map((c: any) => {
+    const likesSet = serverEpisodeCommentLikes.get(c.id) || new Set<string>();
+    return { ...c, likes: likesSet.size, isLiked: Boolean(session && likesSet.has(session.userId)) };
+  });
+  res.json({ success: true, comments });
+}));
+
+app.post('/api/webtoons/:seriesId/chapters/:chapterId/comments', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const seriesId = String(req.params.seriesId || '').trim().slice(0, 120);
+  const chapterId = String(req.params.chapterId || '').trim().slice(0, 120);
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 1000) : '';
+  if (!seriesId || !chapterId || !text) {
+    return res.status(400).json({ error: 'Comment text is required.' });
+  }
+  const id = `epc-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  if (isDatabaseConfigured()) {
+    try {
+      await createEpisodeCommentDb({ id, seriesId, chapterId, authorId: auth.userId, text });
+      const dir = await findUserById(auth.userId);
+      return res.status(201).json({
+        success: true,
+        comment: {
+          id,
+          seriesId,
+          chapterId,
+          authorId: auth.userId,
+          authorName: dir?.name || auth.username,
+          authorUsername: dir?.username || auth.username,
+          authorAvatar: dir?.avatar_url || '',
+          text,
+          likes: 0,
+          isLiked: false,
+          createdAt: Date.now(),
+        },
+      });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const dir = serverUserDirectory.get(auth.userId);
+  const comment = {
+    id,
+    seriesId,
+    chapterId,
+    authorId: auth.userId,
+    authorName: dir?.name || auth.username,
+    authorUsername: dir?.username || auth.username,
+    authorAvatar: dir?.avatar || '',
+    text,
+    likes: 0,
+    isLiked: false,
+    createdAt: Date.now(),
+  };
+  const key = `${seriesId}:${chapterId}`;
+  const list = serverEpisodeComments.get(key) || [];
+  list.unshift(comment);
+  serverEpisodeComments.set(key, list);
+  saveSocialDb();
+  res.status(201).json({ success: true, comment });
+}));
+
+app.post('/api/webtoons/comments/:commentId/like', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const commentId = String(req.params.commentId || '').trim();
+  if (isDatabaseConfigured()) {
+    try {
+      const result = await toggleEpisodeCommentLikeDb(commentId, auth.userId);
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const set = serverEpisodeCommentLikes.get(commentId) || new Set<string>();
+  const isLiked = !set.has(auth.userId);
+  if (isLiked) set.add(auth.userId);
+  else set.delete(auth.userId);
+  serverEpisodeCommentLikes.set(commentId, set);
+  saveSocialDb();
+  res.json({ success: true, isLiked, likes: set.size });
+}));
+
+// Server-Evaluated Achievements (exact 21 definitions)
+const ACHIEVEMENT_DEFINITIONS: Array<{ id: string; max: number; evaluate: (m: any) => number }> = [
+  { id: 'wrecker', max: 1, evaluate: () => 0 },
+  { id: 'three_stars', max: 3, evaluate: () => 0 },
+  { id: 'early_access', max: 1, evaluate: (m) => (m.postsCount > 0 ? 1 : 0) },
+  { id: 'first_fan', max: 1, evaluate: (m) => (m.followersCount > 0 ? 1 : 0) },
+  { id: 'devoted', max: 7, evaluate: (m) => Math.max(m.currentStreak, m.longestStreak) },
+  { id: 'veteran', max: 30, evaluate: (m) => Math.max(m.currentStreak, m.longestStreak) },
+  { id: 'author', max: 10, evaluate: (m) => m.postsCount },
+  { id: 'prolific', max: 100, evaluate: (m) => m.postsCount },
+  { id: 'reading_champion', max: 50, evaluate: (m) => m.episodesCompleted },
+  { id: 'first_chapter', max: 1, evaluate: (m) => m.episodesCompleted },
+  { id: 'dedicated_reader', max: 7, evaluate: (m) => Math.max(m.currentStreak, m.longestStreak) },
+  { id: 'midnight_reader', max: 1, evaluate: (m) => (m.hasNightRead ? 1 : 0) },
+  { id: 'bookworm', max: 50, evaluate: (m) => m.episodesCompleted },
+  { id: 'story_master', max: 10, evaluate: (m) => Math.floor(m.episodesCompleted / 5) },
+  { id: 'early_reader', max: 1, evaluate: (m) => (m.episodesCompleted > 0 || m.seriesSubscribedCount > 0 ? 1 : 0) },
+  { id: 'speed_demon', max: 15, evaluate: (m) => m.episodesCompleted },
+  { id: 'community_voice', max: 25, evaluate: (m) => m.postCommentsCount + m.episodeCommentsCount },
+  { id: 'creator_patron', max: 15, evaluate: (m) => m.seriesSubscribedCount + m.followingCount },
+  { id: 'genre_explorer', max: 6, evaluate: (m) => Math.min(6, m.seriesSubscribedCount + m.ratingsCount) },
+  { id: 'marathon_hundred', max: 100, evaluate: (m) => Math.floor((m.totalReadingSeconds || 0) / 3600) },
+  { id: 'night_owl_ultra', max: 5, evaluate: (m) => (m.hasNightRead ? 1 : 0) },
+];
+
+app.get('/api/achievements', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const uid = auth.userId;
+  if (isDatabaseConfigured()) {
+    try {
+      const [metrics, existing] = await Promise.all([
+        getUserAchievementMetricsDb(uid),
+        getUserAchievementsDb(uid),
+      ]);
+      const earnedIds = ACHIEVEMENT_DEFINITIONS.filter((d) => d.evaluate(metrics) >= d.max).map((d) => d.id);
+      const newlyUnlocked = await upsertUserAchievementsDb(uid, earnedIds);
+      for (const achId of newlyUnlocked) {
+        void emitNotification({
+          recipientId: uid,
+          type: 'achievement',
+          title: 'Achievement Unlocked',
+          body: `You unlocked ${achId.replace(/_/g, ' ')}!`,
+          targetType: 'achievement',
+          targetId: achId,
+        });
+      }
+      const updatedRows = newlyUnlocked.length > 0 ? await getUserAchievementsDb(uid) : existing;
+      const byId = new Map(updatedRows.map((r) => [r.achievementId, r]));
+      const achievements = ACHIEVEMENT_DEFINITIONS.map((d) => {
+        const current = Math.min(d.max, Math.max(0, d.evaluate(metrics)));
+        const row = byId.get(d.id);
+        return {
+          id: d.id,
+          isUnlocked: Boolean(row) || current >= d.max,
+          unlockedAt: row?.unlockedAt,
+          isPinned: Boolean(row?.isPinned),
+          pinOrder: row?.pinOrder ?? null,
+          progress: { current, max: d.max },
+        };
+      });
+      return res.json({
+        success: true,
+        totalDefinitions: ACHIEVEMENT_DEFINITIONS.length,
+        unlockedCount: achievements.filter((a) => a.isUnlocked).length,
+        pinnedIds: updatedRows.filter((r) => r.isPinned).map((r) => r.achievementId),
+        achievements,
+      });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+
+  // JSON fallback evaluation
+  let postsCount = 0;
+  for (const p of serverPosts.values()) if (p.authorId === uid) postsCount++;
+  let postCommentsCount = 0;
+  for (const list of serverPostComments.values()) {
+    for (const c of list) if (c.authorId === uid) postCommentsCount++;
+  }
+  let episodeCommentsCount = 0;
+  for (const list of serverEpisodeComments.values()) {
+    for (const c of list) if (c.authorId === uid) episodeCommentsCount++;
+  }
+  const streak = serverUserReadingStreaks.get(uid);
+  const priv = getOrCreateUserPrivacy(uid);
+  const metrics = {
+    followersCount: 0,
+    followingCount: priv.followingIds.length,
+    postsCount,
+    postCommentsCount,
+    episodeCommentsCount,
+    storiesCount: serverStories.filter((s) => s.authorId === uid).length,
+    seriesSubscribedCount: (serverWebtoonSubs.get(uid) || new Set()).size,
+    seriesLikedCount: (serverWebtoonLikes.get(uid) || new Set()).size,
+    ratingsCount: (serverWebtoonRatings.get(uid) || new Map()).size,
+    episodesCompleted: streak?.totalEpisodesCompleted || 0,
+    currentStreak: streak?.currentStreak || 0,
+    longestStreak: streak?.longestStreak || 0,
+    totalReadingSeconds: streak?.totalReadingSeconds || 0,
+    hasNightRead: false,
+  };
+  const state = serverUserAchievements.get(uid) || { unlocked: {}, pinned: [] };
+  let changed = false;
+  for (const d of ACHIEVEMENT_DEFINITIONS) {
+    if (d.evaluate(metrics) >= d.max && !state.unlocked[d.id]) {
+      state.unlocked[d.id] = Date.now();
+      changed = true;
+    }
+  }
+  if (changed) {
+    serverUserAchievements.set(uid, state);
+    saveSocialDb();
+  }
+  const achievements = ACHIEVEMENT_DEFINITIONS.map((d) => {
+    const current = Math.min(d.max, Math.max(0, d.evaluate(metrics)));
+    const unlockedAt = state.unlocked[d.id];
+    const pinIdx = state.pinned.indexOf(d.id);
+    return {
+      id: d.id,
+      isUnlocked: Boolean(unlockedAt) || current >= d.max,
+      unlockedAt,
+      isPinned: pinIdx >= 0,
+      pinOrder: pinIdx >= 0 ? pinIdx + 1 : null,
+      progress: { current, max: d.max },
+    };
+  });
+  res.json({
+    success: true,
+    totalDefinitions: ACHIEVEMENT_DEFINITIONS.length,
+    unlockedCount: achievements.filter((a) => a.isUnlocked).length,
+    pinnedIds: state.pinned,
+    achievements,
+  });
+}));
+
+app.post('/api/achievements/showcase', requireAuth, asyncHandler(async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const rawIds: string[] = Array.isArray(req.body?.achievementIds)
+    ? req.body.achievementIds.map((v: unknown) => String(v || '')).filter(Boolean).slice(0, 6)
+    : [];
+  const validDefIds = new Set(ACHIEVEMENT_DEFINITIONS.map((d) => d.id));
+  const cleanIds: string[] = Array.from(new Set(rawIds.filter((id) => validDefIds.has(id)))).slice(0, 6);
+  if (isDatabaseConfigured()) {
+    try {
+      const pinnedIds = await setAchievementShowcaseDb(auth.userId, cleanIds);
+      return res.json({ success: true, pinnedIds });
+    } catch (err: any) {
+      if (isSchemaUpgradeRequiredError(err)) return sendSchemaUpgrade503(res);
+      throw err;
+    }
+  }
+  const state = serverUserAchievements.get(auth.userId) || { unlocked: {}, pinned: [] };
+  state.pinned = cleanIds.filter((id) => Boolean(state.unlocked[id]));
+  serverUserAchievements.set(auth.userId, state);
+  saveSocialDb();
+  res.json({ success: true, pinnedIds: state.pinned });
+}));
+
 async function start() {
   if (isDatabaseConfigured()) {
     if (process.env.NODE_ENV === 'production' && USING_EPHEMERAL_SESSION_SECRET) {
@@ -8033,6 +9564,7 @@ async function start() {
         throw err;
       }
     }
+    startImageKitDeletionWorker();
   } else {
     logEvent('info', 'json_fallback_startup', {
       dbConfigured: false,
@@ -8164,6 +9696,7 @@ async function gracefulShutdown(signal: string) {
 
   try {
     clearInterval(wsSessionSweepTimer);
+    await stopImageKitDeletionWorker();
     for (const client of wss.clients) {
       try {
         client.close(1001, 'Server shutting down');

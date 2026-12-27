@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Flag,
   Footprints,
+  Gamepad2,
   Heart,
   Info,
   Link2,
@@ -37,30 +38,36 @@ import {
 import {
   INITIAL_ACHIEVEMENTS,
   INITIAL_COMPLETED_STORIES,
-  INITIAL_CURRENTLY_READING,
   INITIAL_SAVED_STORIES,
 } from '../data/achievementsData';
 import { INITIAL_CREATORS } from '../data/socialMockData';
-import {
-  ALL_WEBTOONS,
-  WebtoonItem,
-  getCanonicalWebtoonId,
-  resolveWebtoonById,
-} from '../data/webtoonData';
-import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
+import { WebtoonItem, getCanonicalWebtoonId } from '../data/webtoonData';
+import { toLegacyWebtoonItem } from '../utils/webtoonCatalogApi';
+import { useWebtoonCatalog } from '../utils/useWebtoonCatalog';
+import { formatLocalizedNumber, formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { getAuthoredWebtoons, resolvePublicUser } from '../utils/profileResolver';
 import {
   formatReadingDuration,
   loadReadingStreakState,
 } from '../utils/streaks';
-import { ensureAuthSession, hasAuthenticatedSession, socialApi } from '../utils/socialSync';
+import {
+  IS_PRODUCTION_BUILD,
+  ensureAuthSession,
+  hasAuthenticatedSession,
+  socialApi,
+} from '../utils/socialSync';
 import { triggerHaptic } from '../utils/telegram';
 import {
-  getLikedWebtoonItems,
+  CHAPTER_COMMENTS_KEY,
+  getLikedWebtoonItemsFromCatalog,
+  getWebtoonPrefsStorageKey,
   isWebtoonLiked,
   isWebtoonSubscribed,
   loadLikedWebtoons,
+  loadPinnedAchievementIds,
+  savePinnedAchievementIds,
 } from '../utils/webtoonInteractions';
+import { safeStorage } from '../utils/storage';
 import { EmojiText } from './AppleEmoji';
 import { BackButton } from './BackButton';
 import { EnmmoeLogo } from './EnmmoeLogo';
@@ -76,11 +83,12 @@ import { AchievementShowcaseModal } from './AchievementShowcaseModal';
 import { ProfilePrivacyModal } from './ProfilePrivacyModal';
 import { ReportModal } from './ReportModal';
 import { HighlightEditorModal, StoryArchiveModal } from './StoryHighlightsModal';
+import { ChunkErrorBoundary, lazyWithRetry } from './ChunkErrorBoundary';
 
-const SettingsView = React.lazy(() =>
-  import('./SettingsView').then((m) => ({ default: m.SettingsView }))
-);
-const UserProfileModal = React.lazy(() =>
+const loadSettingsView = () =>
+  import('./SettingsView').then((m) => ({ default: m.SettingsView }));
+const SettingsView = lazyWithRetry(loadSettingsView);
+const UserProfileModal = lazyWithRetry(() =>
   import('./UserProfileModal').then((m) => ({ default: m.UserProfileModal }))
 );
 import { WebtoonReaderModal, getAllReadingProgress } from './WebtoonReaderModal';
@@ -92,6 +100,7 @@ import {
   Dialog,
   EmptyState,
   ProgressBar,
+  SkeletonBox,
   SmartImage,
   VerifiedBadge,
   useToast,
@@ -155,27 +164,19 @@ export interface ProfileViewProps {
   isLoadingPosts?: boolean;
   postsError?: string | null;
   isActive?: boolean;
+  onOpenGame?: () => void;
 }
 
-function formatRelativePostTime(timestamp?: number): string {
-  if (!timestamp || !Number.isFinite(timestamp)) return 'Just now';
-  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (diffSec < 60) return 'Just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}d`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
-}
+const PRODUCTION_ACHIEVEMENTS_CATALOG: AchievementItem[] = INITIAL_ACHIEVEMENTS.map((ach) => ({
+  ...ach,
+  isUnlocked: false,
+  unlockedDate: undefined,
+  progress: ach.progress ? { ...ach.progress, current: 0 } : undefined,
+}));
 
-export const ProfileView: React.FC<ProfileViewProps> = ({
+export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
   currentUser,
-  creators = INITIAL_CREATORS,
+  creators = IS_PRODUCTION_BUILD ? [] : INITIAL_CREATORS,
   profileUser,
   posts = [],
   onOpenSettings,
@@ -209,6 +210,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   isLoadingPosts = false,
   postsError = null,
   isActive,
+  onOpenGame,
 }) => {
   const { language, t } = useLanguage();
   const { showToast } = useToast();
@@ -217,6 +219,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const isOtherUser = Boolean(
     profileUser && profileUser.id && profileUser.id !== currentUser.id
+  );
+
+  const { data: liveCatalogSeries } = useWebtoonCatalog({ limit: 100 });
+  const liveWebtoonItems = useMemo(
+    () => liveCatalogSeries.map((s) => toLegacyWebtoonItem(s)),
+    [liveCatalogSeries]
+  );
+  const liveWebtoonById = useMemo(
+    () => new Map(liveWebtoonItems.map((w) => [w.id, w])),
+    [liveWebtoonItems]
   );
 
   const displayUser: User = useMemo(
@@ -228,10 +240,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             currentUser,
             creators,
             posts: safePosts,
-            webtoons: ALL_WEBTOONS,
+            webtoons: liveWebtoonItems,
           })
         : currentUser,
-    [isOtherUser, profileUser, currentUser, creators, safePosts]
+    [isOtherUser, profileUser, currentUser, creators, safePosts, liveWebtoonItems]
   );
 
   const isFollowed = isOtherUser
@@ -432,30 +444,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [selectedStatusIcon, setSelectedStatusIcon] = useState<string>(() => {
     const raw = currentUser.premiumStatusIcon;
     if (raw === '⭐️') return 'star';
-    if (raw) return raw;
-    return currentUser.isPremium ? 'star' : currentUser.isVerified ? 'verified' : 'none';
+    if (raw && raw !== 'verified') return raw;
+    return currentUser.isPremium ? 'star' : 'none';
   });
 
-  const [pinnedAchievementIds, setPinnedAchievementIds] = useState<string[]>(() =>
-    isOtherUser
-      ? displayUser.showcasedAchievementIds || []
-      : currentUser.showcasedAchievementIds || [
-          'author',
-          'midnight_reader',
-          'bookworm',
-          'first_chapter',
-        ]
-  );
+  const [pinnedAchievementIds, setPinnedAchievementIds] = useState<string[]>(() => {
+    if (isOtherUser) {
+      return displayUser.showcasedAchievementIds || [];
+    }
+    if (currentUser.showcasedAchievementIds && currentUser.showcasedAchievementIds.length > 0) {
+      return currentUser.showcasedAchievementIds;
+    }
+    return loadPinnedAchievementIds(currentUser.id);
+  });
 
-  const [achievements] = useState<AchievementItem[]>(INITIAL_ACHIEVEMENTS);
-  const [completedStories] = useState<ReadingStoryItem[]>(INITIAL_COMPLETED_STORIES);
-  const [savedStories] = useState<ReadingStoryItem[]>(INITIAL_SAVED_STORIES);
+  const [completedStories] = useState<ReadingStoryItem[]>(() =>
+    IS_PRODUCTION_BUILD ? [] : INITIAL_COMPLETED_STORIES
+  );
+  const [savedStories] = useState<ReadingStoryItem[]>(() =>
+    IS_PRODUCTION_BUILD ? [] : INITIAL_SAVED_STORIES
+  );
 
   useEffect(() => {
     if (isActive) {
       setProgressTick((prev) => prev + 1);
     }
-  }, [isActive]);
+  }, [isActive, currentUser.id]);
 
   useEffect(() => {
     const restored = nav?.getViewState<{
@@ -469,73 +483,47 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setPinnedAchievementIds(
       isOtherUser
         ? displayUser.showcasedAchievementIds || []
-        : displayUser.showcasedAchievementIds || [
-            'author',
-            'midnight_reader',
-            'bookworm',
-            'first_chapter',
-          ]
+        : displayUser.showcasedAchievementIds && displayUser.showcasedAchievementIds.length > 0
+        ? displayUser.showcasedAchievementIds
+        : loadPinnedAchievementIds(currentUser.id)
     );
-  }, [displayUser.id, isOtherUser]);
+  }, [displayUser.id, displayUser.showcasedAchievementIds, isOtherUser, currentUser.id]);
 
   useEffect(() => {
     nav?.saveViewState(`profile:${displayUser.id}`, { activeTab, libraryTab });
   }, [nav, displayUser.id, activeTab, libraryTab]);
 
-  // Merge static currently-reading list with live persisted reader progress (strictly scoped to own profile)
+  // Resolve persisted account-scoped reader progress strictly against the live catalog
   const currentlyReading = useMemo<ReadingStoryItem[]>(() => {
     if (isOtherUser) return [];
-    const progressMap = getAllReadingProgress();
+    const progressMap = getAllReadingProgress(currentUser.id);
     const baseMap = new Map<string, ReadingStoryItem>();
-
-    INITIAL_CURRENTLY_READING.forEach((item) => {
-      const canonicalId = getCanonicalWebtoonId(item.webtoonId);
-      const live = progressMap[canonicalId] || progressMap[item.webtoonId];
-      baseMap.set(canonicalId, {
-        ...item,
-        webtoonId: canonicalId,
-        currentEpisode: live?.episodeNumber ?? item.currentEpisode,
-        lastReadDate: live?.updatedAt ? 'Recently' : item.lastReadDate,
-      });
-    });
 
     Object.entries(progressMap).forEach(([webtoonId, prog]) => {
       const canonicalId = getCanonicalWebtoonId(webtoonId);
-      const w = resolveWebtoonById(canonicalId);
-      if (!w) return;
+      const w = liveWebtoonById.get(webtoonId) || liveWebtoonById.get(canonicalId);
+      if (!w || w.totalEpisodes <= 0) return;
       const pct = Math.min(
         100,
         Math.round((prog.episodeNumber / Math.max(1, w.totalEpisodes)) * 100)
       );
-      const existing = baseMap.get(canonicalId);
-      if (existing) {
-        if (prog.updatedAt) {
-          baseMap.set(canonicalId, {
-            ...existing,
-            currentEpisode: prog.episodeNumber,
-            progressPercentage: pct,
-            lastReadDate: 'Recently',
-          });
-        }
-      } else {
-        baseMap.set(canonicalId, {
-          id: `live-${w.id}`,
-          webtoonId: w.id,
-          title: w.title,
-          author: w.author,
-          coverImage: w.coverImage,
-          currentEpisode: prog.episodeNumber,
-          totalEpisodes: w.totalEpisodes,
-          progressPercentage: pct,
-          lastReadDate: 'Recently',
-          genre: w.genre,
-          status: pct >= 100 ? 'completed' : 'currently_reading',
-        });
-      }
+      baseMap.set(w.id, {
+        id: `live-${w.id}`,
+        webtoonId: w.id,
+        title: w.title,
+        author: w.author,
+        coverImage: w.coverImage,
+        currentEpisode: prog.episodeNumber,
+        totalEpisodes: w.totalEpisodes,
+        progressPercentage: pct,
+        lastReadDate: t('recently', 'Recently'),
+        genre: w.genre,
+        status: pct >= 100 ? 'completed' : 'currently_reading',
+      });
     });
 
     return Array.from(baseMap.values());
-  }, [isOtherUser, progressTick]);
+  }, [isOtherUser, currentUser.id, progressTick, liveWebtoonById, t]);
 
   const userPosts = useMemo(
     () =>
@@ -564,8 +552,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   );
 
   const otherAuthoredSeries = useMemo(
-    () => (isOtherUser ? getAuthoredWebtoons(displayUser, ALL_WEBTOONS) : []),
-    [isOtherUser, displayUser]
+    () => (isOtherUser ? getAuthoredWebtoons(displayUser, liveWebtoonItems) : []),
+    [isOtherUser, displayUser, liveWebtoonItems]
   );
 
   const selectedPost = useMemo(
@@ -589,7 +577,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       onOpenBook(canonicalId, episodeNumber);
       return;
     }
-    const found = resolveWebtoonById(canonicalId) || ALL_WEBTOONS[0];
+    const found = liveWebtoonById.get(webtoonId) || liveWebtoonById.get(canonicalId);
+    if (!found) {
+      showToast(t('series_unavailable_title', 'Series unavailable'), { type: 'info' });
+      return;
+    }
     setActiveReadingWebtoon({ webtoon: found, episode: episodeNumber });
   };
 
@@ -624,10 +616,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return Array.from(map.values());
   }, [isOtherUser, completedStories, currentlyReading]);
 
-  const savedPostsList = useMemo(
-    () => (isOtherUser ? [] : safePosts.filter((p) => Boolean(p.isSaved))),
-    [isOtherUser, safePosts]
-  );
+  const savedPostsList = useMemo(() => {
+    if (isOtherUser) return [];
+    const savedSet = new Set(currentUser.savedPostIds || []);
+    return safePosts.filter((p) => Boolean(p.isSaved) || savedSet.has(p.id));
+  }, [isOtherUser, safePosts, currentUser.savedPostIds]);
   const scopedSavedStories = isOtherUser ? [] : savedStories;
   const totalSavedCount = scopedSavedStories.length + savedPostsList.length;
 
@@ -646,12 +639,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       );
   const totalSeriesCount = continueReadingItems.length + completedList.length;
   const effectiveLikedWebtoons = useMemo(
-    () => (isOtherUser ? {} : likedWebtoons ?? loadLikedWebtoons()),
-    [isOtherUser, likedWebtoons, progressTick]
+    () => (isOtherUser ? {} : likedWebtoons ?? loadLikedWebtoons(currentUser.id)),
+    [isOtherUser, likedWebtoons, currentUser.id, progressTick]
   );
   const likedSeriesItems = useMemo(
-    () => (isOtherUser ? [] : getLikedWebtoonItems(effectiveLikedWebtoons)),
-    [isOtherUser, effectiveLikedWebtoons]
+    () =>
+      isOtherUser
+        ? []
+        : getLikedWebtoonItemsFromCatalog(effectiveLikedWebtoons, liveWebtoonItems),
+    [isOtherUser, effectiveLikedWebtoons, liveWebtoonItems]
   );
   const likedPostsList = useMemo(
     () => (isOtherUser ? [] : safePosts.filter((p) => Boolean(p.userReaction))),
@@ -661,7 +657,149 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     ? displayUser.likesCount ?? 0
     : likedSeriesItems.length + likedPostsList.length;
 
-  const earnedAchievements = achievements.filter((a) => a.isUnlocked);
+  const achievements = useMemo<AchievementItem[]>(() => {
+    if (isOtherUser) {
+      return PRODUCTION_ACHIEVEMENTS_CATALOG;
+    }
+
+    const activeStreak = currentUser.readingStreak || localReadingStreak;
+    const activeReadingDays = Object.keys(activeStreak?.dailyCompletedKeys || {}).length;
+    const longestStreak = activeStreak?.longestStreak || 0;
+    const streakDays = Math.max(longestStreak, activeReadingDays);
+    const completedCount = completedList.length;
+    const postsCount = Math.max(userPosts.length, currentUser.postsCount || 0);
+    const followingCountReal = (currentUser.followingIds || []).length;
+    const hoursRead = Math.floor(readingSeconds / 3600);
+    const readingProgressMap = getAllReadingProgress(currentUser.id);
+    const hasAnyReadProgress = Object.keys(readingProgressMap).length > 0;
+
+    const genresSet = new Set<string>();
+    [...currentlyReading, ...completedList].forEach((item) => {
+      if (item.genre && (item.status === 'completed' || item.currentEpisode >= 5)) {
+        genresSet.add(item.genre);
+      }
+    });
+    const genresRead5Plus = genresSet.size;
+
+    const commentsKey = getWebtoonPrefsStorageKey(CHAPTER_COMMENTS_KEY, currentUser.id);
+    const commentsMap = commentsKey
+      ? safeStorage.getJSON<Record<string, unknown[]>>(commentsKey, {})
+      : {};
+    const userCommentsCount = Object.values(commentsMap).reduce(
+      (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
+      0
+    );
+    const communityInteractions =
+      userCommentsCount + likedPostsList.length + likedSeriesItems.length;
+
+    const hasPostReactionFromOthers = userPosts.some(
+      (p) => (p.likesCount || 0) > (p.userReaction ? 1 : 0)
+    );
+
+    return PRODUCTION_ACHIEVEMENTS_CATALOG.map((ach) => {
+      let current = 0;
+      let isUnlocked = false;
+
+      switch (ach.id) {
+        case 'first_chapter':
+          current = totalEpisodesRead >= 1 || hasAnyReadProgress ? 1 : 0;
+          isUnlocked = current >= 1;
+          break;
+        case 'dedicated_reader':
+          current = Math.min(activeReadingDays, 7);
+          isUnlocked = current >= 7;
+          break;
+        case 'devoted':
+          current = Math.min(streakDays, 7);
+          isUnlocked = current >= 7;
+          break;
+        case 'veteran':
+          current = Math.min(streakDays, 30);
+          isUnlocked = current >= 30;
+          break;
+        case 'reading_champion':
+          current = Math.min(streakDays, 14);
+          isUnlocked = totalEpisodesRead >= 50 && current >= 14;
+          break;
+        case 'bookworm':
+          current = Math.min(totalEpisodesRead, 50);
+          isUnlocked = current >= 50;
+          break;
+        case 'story_master':
+          current = Math.min(completedCount, 10);
+          isUnlocked = current >= 10;
+          break;
+        case 'marathon_hundred':
+          current = Math.min(hoursRead, 100);
+          isUnlocked = current >= 100;
+          break;
+        case 'author':
+          current = Math.min(postsCount, 10);
+          isUnlocked = current >= 10;
+          break;
+        case 'prolific':
+          current = Math.min(postsCount, 100);
+          isUnlocked = current >= 100;
+          break;
+        case 'creator_patron':
+          current = Math.min(followingCountReal, 15);
+          isUnlocked = current >= 15;
+          break;
+        case 'genre_explorer':
+          current = Math.min(genresRead5Plus, 6);
+          isUnlocked = current >= 6;
+          break;
+        case 'community_voice':
+          current = Math.min(communityInteractions, 25);
+          isUnlocked = current >= 25;
+          break;
+        case 'first_fan':
+          current = hasPostReactionFromOthers ? 1 : 0;
+          isUnlocked = current >= 1;
+          break;
+        default:
+          current = 0;
+          isUnlocked = false;
+          break;
+      }
+
+      return {
+        ...ach,
+        isUnlocked,
+        unlockedDate: undefined,
+        progress: ach.progress ? { ...ach.progress, current } : undefined,
+      };
+    });
+  }, [
+    isOtherUser,
+    currentUser.id,
+    currentUser.readingStreak,
+    currentUser.postsCount,
+    currentUser.followingIds,
+    localReadingStreak,
+    completedList,
+    currentlyReading,
+    userPosts,
+    readingSeconds,
+    totalEpisodesRead,
+    likedPostsList.length,
+    likedSeriesItems.length,
+    progressTick,
+  ]);
+
+  const earnedAchievements = useMemo(
+    () => achievements.filter((a) => a.isUnlocked),
+    [achievements]
+  );
+  const validPinnedAchievementIds = useMemo(
+    () =>
+      isOtherUser
+        ? pinnedAchievementIds
+        : pinnedAchievementIds.filter((id) =>
+            earnedAchievements.some((a) => a.id === id)
+          ),
+    [isOtherUser, pinnedAchievementIds, earnedAchievements]
+  );
   const publicShowcasedBadges = useMemo(() => {
     if (!isOtherUser) return [];
     const showcasedIds = displayUser.showcasedAchievementIds || [];
@@ -703,25 +841,54 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   if (showSettingsPage) {
     return (
-      <React.Suspense
-        fallback={
-          <div className="min-h-full bg-[#F2F2F7] dark:bg-black flex items-center justify-center p-8 text-[14px] text-[#8E8E93]">
-            Loading settings...
-          </div>
-        }
+      <ChunkErrorBoundary
+        fallbackTitle={t('settings_title', 'Settings')}
+        onRetry={() => SettingsView.reset()}
+        onDismiss={() => setShowSettingsPage(false)}
+        className="min-h-full bg-[#F2F2F7] dark:bg-black"
       >
-        <SettingsView
-          currentUser={currentUser}
-          creators={creators}
-          posts={safePosts}
-          onBack={() => setShowSettingsPage(false)}
-          onUpdateUser={(updated) => onUpdateUser?.(updated)}
-          onToggleBlockUser={onToggleBlockUser}
-          onToggleSavePost={onToggleSave}
-          onDeleteAccount={onDeleteAccount}
-          onOpenEditProfile={onOpenEditProfile}
-        />
-      </React.Suspense>
+        <React.Suspense
+          fallback={
+            <div className="min-h-full w-full bg-[#F2F2F7] dark:bg-black pt-safe" aria-busy="true">
+              <div className="h-[48px] px-4 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E]">
+                <SkeletonBox className="h-5 w-14 rounded-md" />
+                <SkeletonBox className="h-5 w-24 rounded-md" />
+                <div className="w-14" />
+              </div>
+              <div className="max-w-2xl mx-auto px-4 py-5 space-y-5">
+                <div className="rounded-2xl bg-white dark:bg-[#1C1C1E] p-3.5 space-y-3.5">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <SkeletonBox className="w-7 h-7 rounded-[7px] shrink-0" />
+                      <SkeletonBox className="h-4 flex-1 max-w-[180px] rounded-md" />
+                    </div>
+                  ))}
+                </div>
+                <div className="rounded-2xl bg-white dark:bg-[#1C1C1E] p-3.5 space-y-3.5">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <SkeletonBox className="w-7 h-7 rounded-[7px] shrink-0" />
+                      <SkeletonBox className="h-4 flex-1 max-w-[160px] rounded-md" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          }
+        >
+          <SettingsView
+            currentUser={currentUser}
+            creators={creators}
+            posts={safePosts}
+            onBack={() => setShowSettingsPage(false)}
+            onUpdateUser={(updated) => onUpdateUser?.(updated)}
+            onToggleBlockUser={onToggleBlockUser}
+            onToggleSavePost={onToggleSave}
+            onDeleteAccount={onDeleteAccount}
+            onOpenEditProfile={onOpenEditProfile}
+          />
+        </React.Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
@@ -747,7 +914,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Unified Instagram-Style Borderless Top Bar */}
       <header
         id="profile-top-bar"
-        className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe"
+        className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-md pt-safe"
       >
         {isOtherUser || showBackButton ? (
           <div className="max-w-3xl mx-auto h-[48px] px-4 flex items-center justify-between gap-2">
@@ -762,6 +929,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <HamburgerButton
                   id="profile-top-more-button"
                   ariaLabel={t('settings_title', 'Settings')}
+                  onPointerEnter={() => { loadSettingsView().catch(() => {}); }}
+                  onTouchStart={() => { loadSettingsView().catch(() => {}); }}
+                  onFocus={() => { loadSettingsView().catch(() => {}); }}
                   onClick={() => {
                     if (onOpenSettings) onOpenSettings();
                     else setShowSettingsPage(true);
@@ -795,6 +965,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </h1>
 
             <div className="flex items-center justify-end gap-1 shrink-0">
+              {onOpenGame && (
+                <button
+                  id="profile-top-game-btn"
+                  type="button"
+                  onClick={onOpenGame}
+                  aria-label={t('open_game', 'Play Mini Game')}
+                  title={t('open_game', 'Play Mini Game')}
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
+                >
+                  <Gamepad2 className="w-[21px] h-[21px]" strokeWidth={1.9} />
+                </button>
+              )}
               <button
                 id="profile-top-views-btn"
                 type="button"
@@ -804,13 +986,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 }}
                 aria-label={t('profile_views', 'Profile Views')}
                 title={t('profile_views', 'Profile Views')}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
               >
-                <Footprints className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
+                <Footprints className="w-[21px] h-[21px]" strokeWidth={1.9} />
               </button>
               <HamburgerButton
                 id="profile-top-more-button"
                 ariaLabel={t('settings_title', 'Settings')}
+                onPointerEnter={() => { loadSettingsView().catch(() => {}); }}
+                onTouchStart={() => { loadSettingsView().catch(() => {}); }}
+                onFocus={() => { loadSettingsView().catch(() => {}); }}
                 onClick={() => {
                   if (onOpenSettings) onOpenSettings();
                   else setShowSettingsPage(true);
@@ -874,7 +1059,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     }
                     setFollowSheetMode('followers');
                   }}
-                  className="min-w-0 text-left cursor-pointer ios-press bg-transparent border-0 p-0"
+                  className="min-w-0 text-start cursor-pointer ios-press bg-transparent border-0 p-0"
                 >
                   <span className="text-[16px] sm:text-[18px] font-semibold block leading-tight truncate">
                     {formatLocalizedNumber(displayUser.followersCount ?? 0, language)}
@@ -897,7 +1082,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     }
                     setFollowSheetMode('following');
                   }}
-                  className="min-w-0 text-left cursor-pointer ios-press bg-transparent border-0 p-0"
+                  className="min-w-0 text-start cursor-pointer ios-press bg-transparent border-0 p-0"
                 >
                   <span className="text-[16px] sm:text-[18px] font-semibold block leading-tight truncate">
                     {formatLocalizedNumber(
@@ -921,7 +1106,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       setLibraryTab('likes');
                     }
                   }}
-                  className={`min-w-0 text-left bg-transparent border-0 p-0 ${
+                  className={`min-w-0 text-start bg-transparent border-0 p-0 ${
                     !isOtherUser ? 'cursor-pointer ios-press' : 'cursor-default'
                   }`}
                 >
@@ -1005,7 +1190,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onSendMessage?.(displayUser.id);
                   }}
                 >
-                  {canMessage ? t('nav_messages', 'Message') : 'Messages Off'}
+                  {canMessage ? t('nav_messages', 'Message') : t('messages_off', 'Messages Off')}
                 </Button>
               </div>
             )
@@ -1027,7 +1212,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="min-w-0"
                 onClick={() => setShowPremiumModal(true)}
               >
-                Premium
+                {t('account_type_premium', 'Premium')}
               </Button>
             </div>
           )}
@@ -1037,7 +1222,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {isOtherUser && isBlocked ? (
           <div id="profile-blocked-notice" className="px-4 pt-6">
             <EmptyState
-              icon={<ShieldBan className="w-6 h-6" />}
+              icon={<ShieldBan className="w-7 h-7" />}
               title={`@${displayUser.username} is blocked`}
               description="You won't see posts or messages from this account while it's blocked."
             />
@@ -1045,14 +1230,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         ) : isOtherUser && isPrivateLocked ? (
           <div id="profile-private-notice" className="px-4 pt-6">
             <EmptyState
-              icon={<Lock className="w-6 h-6" />}
+              icon={<Lock className="w-7 h-7" />}
               title={t('private_account_title', 'This Account is Private')}
               description={`Subscribe to @${displayUser.username} to see their posts and public activity.`}
             />
           </div>
         ) : (
           <>
-            <div className="px-4 pt-1 pb-2 sticky top-[48px] z-20 bg-white/95 dark:bg-black/95 backdrop-blur-xl">
+            <div className="px-4 pt-1 pb-2 sticky top-[48px] z-20 bg-white/95 dark:bg-black/95 backdrop-blur-md">
               <div
                 role="tablist"
                 aria-label={t('profile_sections', 'Profile sections')}
@@ -1117,13 +1302,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 ) : postsError ? (
                   <EmptyState
-                    icon={<AlertCircle className="w-6 h-6" />}
+                    icon={<AlertCircle className="w-7 h-7" />}
                     title={t('unable_to_load_posts', 'Unable to load posts')}
                     description={postsError}
                   />
                 ) : userPosts.length === 0 ? (
                   <EmptyState
-                    icon={<BookOpen className="w-6 h-6" />}
+                    icon={<BookOpen className="w-7 h-7" />}
                     title={t('no_posts_yet', 'No posts yet')}
                     description={
                       isOtherUser
@@ -1165,7 +1350,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 @{post.authorUsername || displayUser.username}
                               </span>
                               <span className="text-[13px] text-[#8E8E93]">
-                                · {formatRelativePostTime(post.createdAt)}
+                                · {formatLocalizedTime(post.createdAt, language)}
                               </span>
                             </div>
                           </div>
@@ -1219,7 +1404,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               <div className="p-3 space-y-0.5">
                                 <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
                                   <span>{post.linkPreview.siteName || 'enmmoe'}</span>
-                                  <ExternalLink className="w-3 h-3" />
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
                                 </p>
                                 <p className="text-[15px] font-semibold text-black dark:text-white line-clamp-1">
                                   {post.linkPreview.title}
@@ -1252,7 +1437,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       }`}
                                     >
                                       <span className="truncate">{opt.text}</span>
-                                      <span className="tabular-nums text-[#8E8E93] ml-2">
+                                      <span className="tabular-nums text-[#8E8E93] ms-2">
                                         {pct}%
                                       </span>
                                     </button>
@@ -1262,8 +1447,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </div>
                           )}
 
-                          <div className="flex items-center justify-between pt-0.5 -ml-1.5 text-[13px] text-[#8E8E93]">
-                            <div className="flex items-center gap-5">
+                          <div className="flex items-center justify-between pt-0.5 -ms-2 text-[13px] text-[#8E8E93]">
+                            <div className="flex items-center gap-3">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1271,11 +1456,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   onReactPost?.(post.id, 'love');
                                 }}
                                 aria-label={t('like_post', 'Like post')}
-                                className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
+                                className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
                                   isLiked ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
-                                <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
+                                <Heart className={`w-[18px] h-[18px] ${isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
                                 <span className="tabular-nums">{post.likesCount}</span>
                               </button>
 
@@ -1286,9 +1471,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   onOpenComments?.(post.id);
                                 }}
                                 aria-label={t('comments', 'Comments')}
-                                className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
+                                className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                               >
-                                <MessageCircle className="w-4 h-4" />
+                                <MessageCircle className="w-[18px] h-[18px]" />
                                 <span className="tabular-nums">{post.commentsCount}</span>
                               </button>
 
@@ -1299,11 +1484,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   onToggleRepost?.(post.id);
                                 }}
                                 aria-label={post.isReposted ? t('remove_repost', 'Remove repost') : t('repost', 'Repost')}
-                                className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
+                                className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
                                   post.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
-                                <Repeat2 className="w-4 h-4" />
+                                <Repeat2 className="w-[18px] h-[18px]" />
                                 <span className="tabular-nums">{post.sharesCount}</span>
                               </button>
                             </div>
@@ -1315,13 +1500,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 onToggleSave?.(post.id);
                               }}
                               aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
-                              className={`min-w-[34px] min-h-[34px] flex items-center justify-center cursor-pointer ios-press ${
+                              className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
                                 post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                               }`}
                             >
-                              <Bookmark
-                                className={`w-4 h-4 ${post.isSaved ? 'fill-current' : ''}`}
-                              />
+                              <Bookmark className={`w-[18px] h-[18px] ${post.isSaved ? 'fill-current' : ''}`} />
                             </button>
                           </div>
                         </article>
@@ -1335,13 +1518,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div id="profile-library-section" className="px-4 pt-2 space-y-4">
                   {displayUser.isReadingActivityPublic === false ? (
                     <EmptyState
-                      icon={<Lock className="w-6 h-6" />}
+                      icon={<Lock className="w-7 h-7" />}
                       title={t('library_is_private', 'Library is Private')}
                       description={`@${displayUser.username}'s library activity is private.`}
                     />
                   ) : otherAuthoredSeries.length === 0 ? (
                     <EmptyState
-                      icon={<BookOpen className="w-6 h-6" />}
+                      icon={<BookOpen className="w-7 h-7" />}
                       title={t('no_public_library', 'No public library items yet')}
                       description={`Public library items shared by ${displayUser.name} will appear here.`}
                     />
@@ -1387,12 +1570,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               ? '1 series'
                               : `${continueReadingItems.length} series`,
                           thumbnail: continueReadingItems[0]?.coverImage || '',
-                          icon: <Clock className="w-3.5 h-3.5" aria-hidden="true" />,
-                          emptyIcon: <Clock className="w-6 h-6" aria-hidden="true" />,
+                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Clock className="w-3.5 h-3.5" /></span>,
+                          emptyIcon: <Clock className="w-7 h-7 text-[#8E8E93]" />,
                         },
                         {
                           id: 'saved' as const,
-                          title: 'Favourite',
+                          title: t('favourite', 'Favourite'),
                           count: totalSavedCount,
                           countLabel:
                             totalSavedCount === 1 ? '1 item' : `${totalSavedCount} items`,
@@ -1400,8 +1583,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             savedStories[0]?.coverImage ||
                             savedPostsList.find((p) => p.mediaUrls?.length)?.mediaUrls?.[0] ||
                             '',
-                          icon: <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />,
-                          emptyIcon: <Bookmark className="w-6 h-6" aria-hidden="true" />,
+                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Bookmark className="w-3.5 h-3.5" /></span>,
+                          emptyIcon: <Bookmark className="w-7 h-7 text-[#8E8E93]" />,
                         },
                         {
                           id: 'completed' as const,
@@ -1412,8 +1595,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               ? '1 series'
                               : `${completedList.length} series`,
                           thumbnail: completedList[0]?.coverImage || '',
-                          icon: <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />,
-                          emptyIcon: <CheckCircle2 className="w-6 h-6" aria-hidden="true" />,
+                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><CheckCircle2 className="w-3.5 h-3.5" /></span>,
+                          emptyIcon: <CheckCircle2 className="w-7 h-7 text-[#8E8E93]" />,
                         },
                         {
                           id: 'likes' as const,
@@ -1425,8 +1608,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             likedSeriesItems[0]?.coverImage ||
                             likedPostsList.find((p) => p.mediaUrls?.length)?.mediaUrls?.[0] ||
                             '',
-                          icon: <Heart className="w-3.5 h-3.5 fill-current" aria-hidden="true" />,
-                          emptyIcon: <Heart className="w-6 h-6" aria-hidden="true" />,
+                          icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Heart className="w-3.5 h-3.5 fill-current" /></span>,
+                          emptyIcon: <Heart className="w-7 h-7 text-[#8E8E93]" />,
                         },
                       ] as const
                     ).map((collection) => (
@@ -1435,7 +1618,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         id={`profile-library-tab-${collection.id}`}
                         type="button"
                         onClick={() => setLibraryTab(collection.id)}
-                        className="w-full flex items-center gap-4 text-left cursor-pointer ios-press bg-transparent border-0 p-0 group"
+                        className="w-full flex items-center gap-4 text-start cursor-pointer ios-press bg-transparent border-0 p-0 group"
                       >
                         <div className="w-[116px] sm:w-[128px] shrink-0">
                           <div
@@ -1452,12 +1635,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   className="object-cover object-[center_18%]"
                                 />
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
-                                <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 backdrop-blur-sm text-white flex items-center justify-center">
+                                <span className="absolute bottom-1.5 end-1.5 inline-flex items-center justify-center">
                                   {collection.icon}
                                 </span>
                               </>
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center text-[#8E8E93]">
+                              <div className="w-full h-full flex items-center justify-center">
                                 {collection.emptyIcon}
                               </div>
                             )}
@@ -1474,7 +1657,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         </div>
 
                         <ChevronRight
-                          className="w-[18px] h-[18px] text-[#C7C7CC] dark:text-[#48484A] shrink-0"
+                          className="w-[18px] h-[18px] text-[#C7C7CC] dark:text-[#48484A] shrink-0 rtl:rotate-180"
                           aria-hidden="true"
                         />
                       </button>
@@ -1521,7 +1704,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     {libraryTab === 'continue' ? (
                       continueReadingItems.length === 0 ? (
                         <EmptyState
-                          icon={<Clock className="w-6 h-6" />}
+                          icon={<Clock className="w-7 h-7" />}
                           title={t('no_series_in_progress', 'No series in progress')}
                           description={t('series_start_reading_hint', 'Series you start reading will appear here.')}
                         />
@@ -1555,7 +1738,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     ) : libraryTab === 'saved' ? (
                       savedStories.length === 0 && savedPostsList.length === 0 ? (
                         <EmptyState
-                          icon={<Bookmark className="w-6 h-6" />}
+                          icon={<Bookmark className="w-7 h-7" />}
                           title={t('nothing_saved_yet', 'Nothing saved yet')}
                           description="Series and posts you save will appear here."
                         />
@@ -1586,7 +1769,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-[14px] font-semibold text-black dark:text-white truncate">
                                       {post.authorName}
-                                      <span className="text-[#8E8E93] font-normal ml-1.5">
+                                      <span className="text-[#8E8E93] font-normal ms-1.5">
                                         @{post.authorUsername}
                                       </span>
                                     </span>
@@ -1597,9 +1780,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                         onToggleSave?.(post.id);
                                       }}
                                       aria-label={t('remove_bookmark', 'Remove bookmark')}
-                                      className="inline-flex items-center gap-1 text-[13px] text-[#0A84FF] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
+                                      className="min-w-[44px] min-h-[44px] inline-flex items-center justify-end gap-1 text-[13px] text-[#0A84FF] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
                                     >
-                                      <Bookmark className="w-3.5 h-3.5 fill-current" />
+                                      <Bookmark className="w-4 h-4 fill-current text-[#0A84FF]" />
                                     </button>
                                   </div>
                                   {post.content && (
@@ -1616,9 +1799,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     ) : libraryTab === 'completed' ? (
                       completedList.length === 0 ? (
                         <EmptyState
-                          icon={<CheckCircle2 className="w-6 h-6" />}
+                          icon={<CheckCircle2 className="w-7 h-7" />}
                           title={t('no_completed_series', 'No completed series yet')}
-                          description="Series you finish reading will appear here."
+                          description={t('completed_series_appear_here', 'Series you finish reading will appear here.')}
                         />
                       ) : (
                         <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3.5 gap-y-5">
@@ -1626,7 +1809,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             <BookCover
                               key={item.id}
                               title={item.title}
-                              subtitle="Completed"
+                              subtitle={t('completed', 'Completed')}
                               coverImage={item.coverImage}
                               progressPercent={100}
                               onClick={() => handleOpenReader(item.webtoonId, 1)}
@@ -1636,9 +1819,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       )
                     ) : likedSeriesItems.length === 0 && likedPostsList.length === 0 ? (
                       <EmptyState
-                        icon={<Heart className="w-6 h-6" />}
+                        icon={<Heart className="w-7 h-7" />}
                         title={t('no_likes_yet', 'No likes yet')}
-                        description="Series and posts you like will appear here."
+                        description={t('likes_appear_here', 'Series and posts you like will appear here.')}
                       />
                     ) : (
                       <div id="profile-likes-list" className="space-y-6">
@@ -1648,7 +1831,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               <BookCover
                                 key={series.id}
                                 title={series.title}
-                                subtitle={`${series.genre} · ${series.totalEpisodes} Eps`}
+                                subtitle={
+                                  series.totalEpisodes === 0
+                                    ? `${series.genre} · ${t('coming_soon', 'Coming Soon')}`
+                                    : `${series.genre} · ${series.totalEpisodes} ${t('eps_short', 'Eps')}`
+                                }
                                 coverImage={series.coverImage}
                                 onClick={() => handleOpenReader(series.id, 1)}
                               />
@@ -1667,7 +1854,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[14px] font-semibold text-black dark:text-white truncate">
                                     {post.authorName}
-                                    <span className="text-[#8E8E93] font-normal ml-1.5">
+                                    <span className="text-[#8E8E93] font-normal ms-1.5">
                                       @{post.authorUsername}
                                     </span>
                                   </span>
@@ -1678,9 +1865,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       onReactPost?.(post.id, post.userReaction || 'love');
                                     }}
                                     aria-label={t('remove_like', 'Remove like')}
-                                    className="inline-flex items-center gap-1 text-[13px] text-[#FF3B30] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
+                                    className="min-h-[44px] inline-flex items-center gap-1 text-[13px] text-[#FF3B30] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
                                   >
-                                    <Heart className="w-3.5 h-3.5 fill-current" />
+                                    <Heart className="w-3.5 h-3.5 fill-current text-[#FF3B30]" />
                                     <span className="tabular-nums">{post.likesCount}</span>
                                   </button>
                                 </div>
@@ -1715,13 +1902,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 ) : postsError ? (
                   <EmptyState
-                    icon={<AlertCircle className="w-6 h-6" />}
+                    icon={<AlertCircle className="w-7 h-7" />}
                     title={t('unable_to_load_reposts', 'Unable to load reposts')}
                     description={postsError}
                   />
                 ) : repostedPosts.length === 0 ? (
                   <EmptyState
-                    icon={<Repeat2 className="w-6 h-6" />}
+                    icon={<Repeat2 className="w-7 h-7" />}
                     title={t('no_reposts_yet', 'No reposts yet')}
                     description={
                       isOtherUser
@@ -1747,7 +1934,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </div>
                           )}
                           <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#8E8E93]">
-                            <Repeat2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <Repeat2 className="w-3.5 h-3.5 text-[#8E8E93]" />
                             <span>
                               {isOtherUser
                                 ? t('user_reposted', '{name} reposted', { name: displayUser.name })
@@ -1786,7 +1973,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   isVerified: post.authorVerified,
                                 });
                               }}
-                              className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left cursor-pointer bg-transparent border-0 p-0"
+                              className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-start cursor-pointer bg-transparent border-0 p-0"
                             >
                               <span className="text-[14px] font-semibold text-black dark:text-white truncate">
                                 {post.authorName}
@@ -1796,7 +1983,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 @{post.authorUsername}
                               </span>
                               <span className="text-[13px] text-[#8E8E93]">
-                                · {formatRelativePostTime(post.createdAt)}
+                                · {formatLocalizedTime(post.createdAt, language)}
                               </span>
                             </button>
                           </div>
@@ -1850,7 +2037,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               <div className="p-3 space-y-0.5">
                                 <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
                                   <span>{post.linkPreview.siteName || 'enmmoe'}</span>
-                                  <ExternalLink className="w-3 h-3" />
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
                                 </p>
                                 <p className="text-[15px] font-semibold text-black dark:text-white line-clamp-1">
                                   {post.linkPreview.title}
@@ -1883,7 +2070,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                       }`}
                                     >
                                       <span className="truncate">{opt.text}</span>
-                                      <span className="tabular-nums text-[#8E8E93] ml-2">
+                                      <span className="tabular-nums text-[#8E8E93] ms-2">
                                         {pct}%
                                       </span>
                                     </button>
@@ -1893,8 +2080,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </div>
                           )}
 
-                          <div className="flex items-center justify-between pt-0.5 -ml-1.5 text-[13px] text-[#8E8E93]">
-                            <div className="flex items-center gap-5">
+                          <div className="flex items-center justify-between pt-0.5 -ms-2 text-[13px] text-[#8E8E93]">
+                            <div className="flex items-center gap-3">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1902,11 +2089,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   onReactPost?.(post.id, 'love');
                                 }}
                                 aria-label={t('like_post', 'Like post')}
-                                className={`min-h-[34px] px-1.5 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
+                                className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 cursor-pointer ios-press ${
                                   isLiked ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
-                                <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
+                                <Heart className={`w-[18px] h-[18px] ${isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
                                 <span className="tabular-nums">{post.likesCount}</span>
                               </button>
 
@@ -1917,9 +2104,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   onOpenComments?.(post.id);
                                 }}
                                 aria-label={t('comments', 'Comments')}
-                                className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
+                                className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                               >
-                                <MessageCircle className="w-4 h-4" />
+                                <MessageCircle className="w-[18px] h-[18px]" />
                                 <span className="tabular-nums">{post.commentsCount}</span>
                               </button>
 
@@ -1930,9 +2117,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                   onToggleRepost?.(post.id);
                                 }}
                                 aria-label={t('remove_repost', 'Remove repost')}
-                                className="min-h-[34px] px-1.5 inline-flex items-center gap-1.5 text-[#0A84FF] font-semibold cursor-pointer ios-press"
+                                className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[#0A84FF] font-semibold cursor-pointer ios-press"
                               >
-                                <Repeat2 className="w-4 h-4" />
+                                <Repeat2 className="w-[18px] h-[18px]" />
                                 <span className="tabular-nums">{post.sharesCount}</span>
                               </button>
                             </div>
@@ -1943,14 +2130,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 e.stopPropagation();
                                 onToggleSave?.(post.id);
                               }}
-                              aria-label={post.isSaved ? 'Remove bookmark' : 'Save post'}
-                              className={`min-w-[34px] min-h-[34px] flex items-center justify-center cursor-pointer ios-press ${
+                              aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
+                              className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
                                 post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                               }`}
                             >
-                              <Bookmark
-                                className={`w-4 h-4 ${post.isSaved ? 'fill-current' : ''}`}
-                              />
+                              <Bookmark className={`w-[18px] h-[18px] ${post.isSaved ? 'fill-current' : ''}`} />
                             </button>
                           </div>
                         </article>
@@ -1964,13 +2149,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div id="profile-achievements-section" className="px-4 pt-3 space-y-5">
                 {displayUser.isAchievementsPublic === false ? (
                   <EmptyState
-                    icon={<Lock className="w-6 h-6" />}
+                    icon={<Lock className="w-7 h-7" />}
                     title={t('achievements_private', 'Achievements are Private')}
                     description={`@${displayUser.username}'s achievements are private.`}
                   />
                 ) : publicShowcasedBadges.length === 0 && !displayUser.achievementsCount ? (
                   <EmptyState
-                    icon={<BookOpen className="w-6 h-6" />}
+                    icon={<BookOpen className="w-7 h-7" />}
                     title={t('no_public_achievements', 'No public achievements yet')}
                     description={`Badges showcased by ${displayUser.name} will appear here.`}
                   />
@@ -1982,12 +2167,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <div className="flex items-baseline justify-between">
                             <h3 className="text-[18px] font-semibold">{t('progress', 'Progress')}</h3>
                             <span className="text-[14px] font-semibold text-[#0A84FF] tabular-nums">
-                              {displayUser.achievementsCount} unlocked
+                              {displayUser.achievementsCount} {t('unlocked_label', 'unlocked')}
                             </span>
                           </div>
                           <ProgressBar
                             value={displayUser.achievementsCount}
-                            max={57}
+                            max={achievements.length}
                             heightClass="h-1.5"
                           />
                         </div>
@@ -2044,10 +2229,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <div className="flex items-baseline justify-between">
                     <h3 className="text-[18px] font-semibold">{t('progress', 'Progress')}</h3>
                     <span className="text-[14px] font-semibold text-[#0A84FF] tabular-nums">
-                      {earnedAchievements.length} / 57 unlocked
+                      {earnedAchievements.length} / {achievements.length} {t('unlocked_label', 'unlocked')}
                     </span>
                   </div>
-                  <ProgressBar value={earnedAchievements.length} max={57} heightClass="h-1.5" />
+                  <ProgressBar value={earnedAchievements.length} max={achievements.length} heightClass="h-1.5" />
 
                   <div className="grid grid-cols-2 gap-4 pt-2 tabular-nums">
                     <div>
@@ -2071,27 +2256,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <div>
                       <h3 className="text-[18px] font-semibold">{t('badges', 'Badges')}</h3>
                       <p className="text-[13px] text-[#8E8E93]">
-                        {pinnedAchievementIds.length} pinned to showcase
+                        {validPinnedAchievementIds.length} {t('pinned_to_showcase', 'pinned to showcase')}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowAchievementsModal(true)}
-                      className="text-[15px] font-medium text-[#0A84FF] cursor-pointer ios-press"
+                      className="min-h-[44px] px-2 -me-2 inline-flex items-center text-[15px] font-medium text-[#0A84FF] cursor-pointer ios-press"
                     >
-                      See All
+                      {t('see_all', 'See All')}
                     </button>
                   </div>
 
                   <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
                     {achievements.slice(0, 6).map((ach) => {
-                      const isPinned = pinnedAchievementIds.includes(ach.id);
+                      const isPinned = validPinnedAchievementIds.includes(ach.id);
                       return (
                         <button
                           key={ach.id}
                           type="button"
                           onClick={() => setShowAchievementsModal(true)}
-                          className={`w-full py-3 flex items-center justify-between gap-3.5 text-left cursor-pointer ios-press ${
+                          className={`w-full py-3 flex items-center justify-between gap-3.5 text-start cursor-pointer ios-press ${
                             !ach.isUnlocked ? 'opacity-65' : ''
                           }`}
                         >
@@ -2127,10 +2312,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             }`}
                           >
                             {ach.isUnlocked ? (
-                              isPinned ? 'Pinned' : 'Unlocked'
+                              isPinned ? t('pinned', 'Pinned') : t('unlocked_cap', 'Unlocked')
                             ) : (
                               <>
-                                <Lock className="w-3.5 h-3.5" />
+                                <Lock className="w-3 h-3 text-[#8E8E93]" />
                                 <span>{t('locked', 'Locked')}</span>
                               </>
                             )}
@@ -2143,9 +2328,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                 {/* Quiet Account Summary */}
                 <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
-                  <div className="py-3 flex items-center justify-between">
+                  <div className="py-3 flex items-center justify-between gap-4">
                     <span className="text-[#8E8E93]">{t('top_genres', 'Top Genres')}</span>
-                    <span className="font-medium text-right">{t('genres_sample_list', 'Fantasy · Sci-Fi · Action')}</span>
+                    <span className="font-medium text-end">
+                      {(() => {
+                        const realGenres = Array.from(
+                          new Set(
+                            [...currentlyReading, ...completedList, ...likedSeriesItems]
+                              .map((s) => s.genre)
+                              .filter(Boolean)
+                          )
+                        ).slice(0, 3);
+                        if (realGenres.length > 0) return realGenres.join(' · ');
+                        return IS_PRODUCTION_BUILD
+                          ? '—'
+                          : t('genres_sample_list', 'Fantasy · Sci-Fi · Action');
+                      })()}
+                    </span>
                   </div>
                   <div className="py-3 flex items-center justify-between">
                     <span className="text-[#8E8E93]">{t('reading_time', 'Reading Time')}</span>
@@ -2156,10 +2355,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       {formatReadingDuration(readingSeconds)}
                     </span>
                   </div>
-                  <div className="py-3 flex items-center justify-between">
-                    <span className="text-[#8E8E93]">{t('joined', 'Joined')}</span>
-                    <span className="font-medium">{displayUser.joinDate || 'March 2024'}</span>
-                  </div>
+                  {(displayUser.joinDate || !IS_PRODUCTION_BUILD) && (
+                    <div className="py-3 flex items-center justify-between">
+                      <span className="text-[#8E8E93]">{t('joined', 'Joined')}</span>
+                      <span className="font-medium">{displayUser.joinDate || 'March 2024'}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2171,13 +2372,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <AchievementShowcaseModal
         isOpen={showAchievementsModal}
         achievements={achievements}
-        pinnedAchievementIds={pinnedAchievementIds}
+        pinnedAchievementIds={validPinnedAchievementIds}
         onTogglePinAchievement={(id) => {
-          setPinnedAchievementIds((prev) => {
-            const next = prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id].slice(-4);
-            onUpdateUser?.({ showcasedAchievementIds: next });
-            return next;
-          });
+          if (!earnedAchievements.some((a) => a.id === id)) return;
+          const next = validPinnedAchievementIds.includes(id)
+            ? validPinnedAchievementIds.filter((i) => i !== id)
+            : [...validPinnedAchievementIds, id].slice(-4);
+          setPinnedAchievementIds(next);
+          savePinnedAchievementIds(next, currentUser.id);
+          onUpdateUser?.({ showcasedAchievementIds: next });
         }}
         onClose={() => setShowAchievementsModal(false)}
       />
@@ -2242,7 +2445,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="px-4 py-2 divide-y divide-black/[0.06] dark:divide-white/[0.08]">
           {followListUsers.length === 0 ? (
             <EmptyState
-              icon={<Users className="w-6 h-6" />}
+              icon={<Users className="w-7 h-7" />}
               title={
                 followSheetMode === 'following' ? 'No subscriptions yet' : 'No subscribers yet'
               }
@@ -2273,7 +2476,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         setInspectUser(creator);
                       }
                     }}
-                    className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                    className="flex items-center gap-3 min-w-0 flex-1 text-start cursor-pointer"
                   >
                     <Avatar src={creator.avatar} name={creator.name} size="md" />
                     <div className="min-w-0">
@@ -2319,33 +2522,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       <AnimatePresence>
         {inspectUser && (
-          <React.Suspense fallback={null}>
-            <UserProfileModal
-              isOpen={!!inspectUser}
-              user={inspectUser}
-              currentUser={currentUser}
-              creators={creators}
-              posts={safePosts}
-              isFollowing={(currentUser.followingIds || []).includes(inspectUser.id)}
-              onToggleFollow={(id) => onToggleFollow?.(id)}
-              onSendMessage={(targetId) => {
-                setInspectUser(null);
-                onSendMessage?.(targetId);
-              }}
-              onOpenEditProfile={onOpenEditProfile}
-              onOpenBadgeInfo={() => setShowBadgesExplanation(true)}
-              onOpenUserProfile={onOpenUserProfile}
-              onOpenStoryReader={(bookId, ep) => {
-                setInspectUser(null);
-                handleOpenReader(bookId, ep);
-              }}
-              onUpdateUser={onUpdateUser}
-              onToggleBlockUser={onToggleBlockUser}
-              onOpenReportModal={onOpenReportModal}
-              onReportAccount={onReportAccount}
-              onClose={() => setInspectUser(null)}
-            />
-          </React.Suspense>
+          <ChunkErrorBoundary
+            fallbackTitle={t('nav_profile', 'Profile')}
+            onRetry={() => UserProfileModal.reset()}
+            onDismiss={() => setInspectUser(null)}
+            className="fixed inset-0 z-50 bg-white dark:bg-black"
+          >
+            <React.Suspense fallback={null}>
+              <UserProfileModal
+                isOpen={!!inspectUser}
+                user={inspectUser}
+                currentUser={currentUser}
+                creators={creators}
+                posts={safePosts}
+                isFollowing={(currentUser.followingIds || []).includes(inspectUser.id)}
+                onToggleFollow={(id) => onToggleFollow?.(id)}
+                onSendMessage={(targetId) => {
+                  setInspectUser(null);
+                  onSendMessage?.(targetId);
+                }}
+                onOpenEditProfile={onOpenEditProfile}
+                onOpenBadgeInfo={() => setShowBadgesExplanation(true)}
+                onOpenUserProfile={onOpenUserProfile}
+                onOpenStoryReader={(bookId, ep) => {
+                  setInspectUser(null);
+                  handleOpenReader(bookId, ep);
+                }}
+                onUpdateUser={onUpdateUser}
+                onToggleBlockUser={onToggleBlockUser}
+                onOpenReportModal={onOpenReportModal}
+                onReportAccount={onReportAccount}
+                onClose={() => setInspectUser(null)}
+              />
+            </React.Suspense>
+          </ChunkErrorBoundary>
         )}
       </AnimatePresence>
 
@@ -2353,6 +2563,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <WebtoonReaderModal
           webtoon={activeReadingWebtoon.webtoon}
           initialEpisodeNumber={activeReadingWebtoon.episode}
+          currentUser={currentUser}
+          creators={creators}
           onClose={() => {
             setActiveReadingWebtoon(null);
             setProgressTick((prev) => prev + 1);
@@ -2360,7 +2572,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           isSubscribed={isWebtoonSubscribed(
             subscribedWebtoons,
             activeReadingWebtoon.webtoon.id,
-            Boolean(activeReadingWebtoon.webtoon.isSubscribed)
+            false
           )}
           isLiked={isWebtoonLiked(
             effectiveLikedWebtoons,
@@ -2384,32 +2596,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <h4 className="text-[20px] font-bold tracking-tight truncate">
                   {currentUser.name}
                 </h4>
-                {selectedStatusIcon === 'verified' ? (
-                  <BlueVerifiedBadge size={18} />
-                ) : selectedStatusIcon !== 'none' ? (
-                  <TelegramPremiumStar size={18} />
-                ) : null}
+                {currentUser.isVerified && <BlueVerifiedBadge size={18} />}
+                {selectedStatusIcon !== 'none' && <TelegramPremiumStar size={18} />}
               </div>
               <p className="text-[14px] text-[#8E8E93] mt-0.5">
                 {selectedStatusIcon === 'none'
-                  ? 'Standard account'
-                  : selectedStatusIcon === 'verified'
-                  ? 'Verified profile badge'
-                  : 'Premium status active'}
+                  ? t('standard_account_desc', 'Standard account')
+                  : t('premium_status_active', 'Premium status active')}
               </p>
             </div>
           </div>
 
           <div className="space-y-2.5">
             <p className="text-[13px] font-medium text-[#8E8E93]">
-              Profile Badge
+              {t('profile_badge', 'Profile Badge')}
             </p>
-            <div className="grid grid-cols-4 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
+            <div className="grid grid-cols-3 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
               {[
-                { icon: 'verified', label: 'Verified' },
-                { icon: 'star', label: 'Star' },
-                { icon: 'premium', label: 'Premium' },
-                { icon: 'none', label: 'None' },
+                { icon: 'star', label: t('badge_star', 'Star') },
+                { icon: 'premium', label: t('account_type_premium', 'Premium') },
+                { icon: 'none', label: t('none', 'None') },
               ].map((opt) => {
                 const selected = selectedStatusIcon === opt.icon;
                 return (
@@ -2417,7 +2623,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     key={opt.icon}
                     type="button"
                     onClick={() => setSelectedStatusIcon(opt.icon)}
-                    className={`min-h-[40px] rounded-lg text-[13px] font-semibold transition-all cursor-pointer ${
+                    className={`min-h-[44px] rounded-lg text-[13px] font-semibold transition-all cursor-pointer ${
                       selected
                         ? 'bg-white dark:bg-[#1C1C1E] text-[#0A84FF] shadow-xs'
                         : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
@@ -2428,6 +2634,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 );
               })}
             </div>
+            {currentUser.isVerified && (
+              <p className="text-[12px] text-[#8E8E93]">
+                {t('verified_badge_server_managed', 'Verified status is granted and managed automatically by enmmoe.')}
+              </p>
+            )}
           </div>
 
           <Button
@@ -2436,16 +2647,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             fullWidth
             onClick={() => {
               onUpdateUser?.({
-                isVerified: selectedStatusIcon === 'verified',
                 isPremium: selectedStatusIcon !== 'none',
                 premiumStatusIcon:
                   selectedStatusIcon === 'none' ? undefined : selectedStatusIcon,
               });
-              showToast('Premium status updated', { type: 'success' });
+              showToast(t('premium_status_updated', 'Premium status updated'), { type: 'success' });
               setShowPremiumModal(false);
             }}
           >
-            Save Settings
+            {t('save_settings', 'Save Settings')}
           </Button>
         </div>
       </BottomSheet>
@@ -2473,7 +2683,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     });
                   }
                 }}
-                className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer bg-transparent border-0 p-0"
+                className="flex items-center gap-3 min-w-0 flex-1 text-start cursor-pointer bg-transparent border-0 p-0"
               >
                 <Avatar src={selectedPost.authorAvatar} name={selectedPost.authorName} size="md" />
                 <div className="min-w-0">
@@ -2484,7 +2694,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     {selectedPost.authorVerified && <VerifiedBadge size={14} />}
                   </div>
                   <p className="text-[13px] text-[#8E8E93] truncate">
-                    @{selectedPost.authorUsername} · {formatRelativePostTime(selectedPost.createdAt)}
+                    @{selectedPost.authorUsername} · {formatLocalizedTime(selectedPost.createdAt, language)}
                   </p>
                 </div>
               </button>
@@ -2530,7 +2740,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="p-3 space-y-0.5">
                   <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
                     <span>{selectedPost.linkPreview.siteName || 'enmmoe'}</span>
-                    <ExternalLink className="w-3 h-3" />
+                    <ExternalLink className="w-3 h-3 shrink-0" />
                   </p>
                   <p className="text-[15px] font-semibold text-black dark:text-white">
                     {selectedPost.linkPreview.title}
@@ -2582,11 +2792,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     selectedPost.userReaction ? 'text-[#0A84FF] font-semibold' : ''
                   }`}
                 >
-                  <Heart
-                    className={`w-[18px] h-[18px] ${
-                      selectedPost.userReaction ? 'fill-current' : ''
-                    }`}
-                  />
+                  <Heart className={`w-[18px] h-[18px] ${selectedPost.userReaction ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
                   <span className="tabular-nums">{selectedPost.likesCount}</span>
                 </button>
 
@@ -2625,9 +2831,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   selectedPost.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                 }`}
               >
-                <Bookmark
-                  className={`w-[18px] h-[18px] ${selectedPost.isSaved ? 'fill-current' : ''}`}
-                />
+                <Bookmark className={`w-[18px] h-[18px] ${selectedPost.isSaved ? 'fill-current' : ''}`} />
               </button>
             </div>
           </div>
@@ -2672,7 +2876,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden text-[15px]">
                   <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                     <span className="text-[#8E8E93]">{t('account_status', 'Status')}</span>
-                    <span className="font-medium text-right">
+                    <span className="font-medium text-end">
                       {displayUser.isVerified
                         ? t('verified_creator', 'Verified Creator')
                         : t('standard_account', 'Public Account')}
@@ -2681,13 +2885,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {displayUser.joinDate && (
                     <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                       <span className="text-[#8E8E93]">{t('date_joined', 'Date Joined')}</span>
-                      <span className="font-medium text-right">{displayUser.joinDate}</span>
+                      <span className="font-medium text-end">{displayUser.joinDate}</span>
                     </div>
                   )}
                   {displayUser.location && (
                     <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                       <span className="text-[#8E8E93]">{t('location', 'Account Based In')}</span>
-                      <span className="font-medium text-right">{displayUser.location}</span>
+                      <span className="font-medium text-end">{displayUser.location}</span>
                     </div>
                   )}
                   <div className="px-4 py-3.5 flex items-center justify-between gap-3">
@@ -2716,7 +2920,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         setIsOtherProfileMenuOpen(false);
                         onSendMessage(displayUser.id);
                       }}
-                      className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                      className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       <MessageCircle className="w-5 h-5 text-[#0A84FF] shrink-0" />
                       <span className="font-medium">{t('send_message', 'Send Message')}</span>
@@ -2732,10 +2936,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         onToggleFollow(displayUser.id);
                         setIsOtherProfileMenuOpen(false);
                       }}
-                      className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                      className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       {isFollowed ? (
-                        <UserMinus className="w-5 h-5 text-black dark:text-white shrink-0" />
+                        <UserMinus className="w-5 h-5 text-[#FF3B30] shrink-0" />
                       ) : (
                         <UserPlus className="w-5 h-5 text-[#0A84FF] shrink-0" />
                       )}
@@ -2766,14 +2970,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         );
                         setIsOtherProfileMenuOpen(false);
                       }}
-                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <Star
-                          className={`w-5 h-5 shrink-0 ${
-                            isInCloseFriends ? 'text-[#0A84FF] fill-[#0A84FF]' : 'text-[#0A84FF]'
-                          }`}
-                        />
+                        <Star className={`w-5 h-5 shrink-0 ${isInCloseFriends ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#8E8E93]'}`} />
                         <span className="font-medium truncate">
                           {isInCloseFriends
                             ? t('remove_close_friends', 'Remove from Close Friends')
@@ -2802,10 +3002,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         );
                         setIsOtherProfileMenuOpen(false);
                       }}
-                      className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                      className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       {isStoryMuted ? (
-                        <Volume2 className="w-5 h-5 text-[#0A84FF] shrink-0" />
+                        <Volume2 className="w-5 h-5 text-[#8E8E93] shrink-0" />
                       ) : (
                         <VolumeX className="w-5 h-5 text-[#8E8E93] shrink-0" />
                       )}
@@ -2822,9 +3022,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     type="button"
                     role="menuitem"
                     onClick={handleCopyProfileLink}
-                    className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                    className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
-                    <Link2 className="w-5 h-5 text-[#0A84FF] shrink-0" />
+                    <Link2 className="w-5 h-5 text-[#8E8E93] shrink-0" />
                     <span className="font-medium">{t('copy_profile_url', 'Copy Profile URL')}</span>
                   </button>
 
@@ -2833,15 +3033,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     type="button"
                     role="menuitem"
                     onClick={() => setIsOtherAccountInfoOpen(true)}
-                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Info className="w-5 h-5 text-[#0A84FF] shrink-0" />
+                      <Info className="w-5 h-5 text-[#8E8E93] shrink-0" />
                       <span className="font-medium">
                         {t('about_this_account', 'About This Account')}
                       </span>
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
                   </button>
                 </div>
 
@@ -2859,11 +3059,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         setIsBlockConfirmOpen(true);
                       }
                     }}
-                    className={`w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer ${
+                    className={`w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer ${
                       isBlocked ? 'text-[#0A84FF]' : 'text-[#FF3B30]'
                     }`}
                   >
-                    <Ban className="w-5 h-5 shrink-0" />
+                    <Ban className={`w-5 h-5 shrink-0 ${isBlocked ? 'text-[#0A84FF]' : 'text-[#FF3B30]'}`} />
                     <span className="font-semibold">
                       {isBlocked
                         ? `${t('unblock', 'Unblock')} @${cleanUsername}`
@@ -2883,9 +3083,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         setLocalReportTargetId(displayUser.id);
                       }
                     }}
-                    className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[16px] text-[#FF3B30] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
+                    className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-[#FF3B30] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
-                    <Flag className="w-5 h-5 shrink-0" />
+                    <Flag className="w-5 h-5 text-[#FF3B30] shrink-0" />
                     <span className="font-semibold">
                       {t('report_account', 'Report')} @{cleanUsername}
                     </span>
@@ -2920,4 +3120,4 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
     </div>
   );
-};
+});

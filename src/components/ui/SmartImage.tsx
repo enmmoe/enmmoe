@@ -1,6 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ImageOff, RefreshCw } from 'lucide-react';
 import { useLanguage } from '../../utils/i18n';
+import {
+  appendRetryCacheBuster,
+  getActiveImageQualityTier,
+  getOptimizedImageUrl,
+  type ImageKitTransformVariant,
+  type ImageQualityTier,
+} from '../../utils/imagekit';
 
 export interface SmartImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'placeholder'> {
   src: string;
@@ -10,9 +17,12 @@ export interface SmartImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageE
   fallbackText?: string;
   showRetryOnError?: boolean;
   preserveNaturalAspect?: boolean;
+  imageVariant?: ImageKitTransformVariant;
+  imagekitEndpoint?: string;
+  containerStyle?: React.CSSProperties;
 }
 
-export const SmartImage: React.FC<SmartImageProps> = ({
+export const SmartImage: React.FC<SmartImageProps> = React.memo(({
   src,
   alt,
   className = '',
@@ -21,24 +31,62 @@ export const SmartImage: React.FC<SmartImageProps> = ({
   fallbackText,
   showRetryOnError = false,
   preserveNaturalAspect = false,
+  imageVariant,
+  imagekitEndpoint,
+  containerStyle,
   loading = 'lazy',
   decoding = 'async',
   ...rest
 }) => {
   const { t } = useLanguage();
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(src ? 'loading' : 'error');
   const [retryCount, setRetryCount] = useState(0);
+  const [qualityTier, setQualityTier] = useState<ImageQualityTier>(() => getActiveImageQualityTier());
 
   useEffect(() => {
-    setStatus(src ? 'loading' : 'error');
-  }, [src, retryCount]);
+    const syncQuality = () => setQualityTier(getActiveImageQualityTier());
+    window.addEventListener('enmmoe:media-prefs-changed', syncQuality);
+    return () => window.removeEventListener('enmmoe:media-prefs-changed', syncQuality);
+  }, []);
 
-  const effectiveSrc = retryCount > 0 && src
-    ? `${src}${src.includes('?') ? '&' : '?'}retry=${retryCount}`
-    : src;
+  useLayoutEffect(() => {
+    setRetryCount(0);
+  }, [src]);
+
+  const optimizedSrc = useMemo(
+    () =>
+      getOptimizedImageUrl(src, {
+        variant: imageVariant,
+        endpoint: imagekitEndpoint,
+        quality: qualityTier,
+      }),
+    [src, imageVariant, imagekitEndpoint, qualityTier]
+  );
+
+  const effectiveSrc = useMemo(
+    () => appendRetryCacheBuster(optimizedSrc, retryCount),
+    [optimizedSrc, retryCount]
+  );
+
+  useLayoutEffect(() => {
+    if (!effectiveSrc) {
+      setStatus('error');
+      return;
+    }
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setStatus('loaded');
+    } else {
+      setStatus('loading');
+    }
+  }, [effectiveSrc]);
+
+  const hasReservedAspect = Boolean(containerStyle?.aspectRatio);
 
   return (
     <div
+      style={containerStyle}
       className={`relative overflow-hidden ${
         preserveNaturalAspect ? 'bg-transparent' : 'bg-[#F2F2F7] dark:bg-[#1C1C1E]'
       } ${aspectClassName} ${containerClassName}`}
@@ -47,7 +95,9 @@ export const SmartImage: React.FC<SmartImageProps> = ({
       {status === 'loading' && (
         <div
           aria-hidden="true"
-          className={`ios-skeleton ${preserveNaturalAspect ? 'min-h-[320px] w-full' : 'absolute inset-0'}`}
+          className={`ios-skeleton ${
+            preserveNaturalAspect && !hasReservedAspect ? 'min-h-[320px] w-full' : 'absolute inset-0'
+          }`}
         />
       )}
 
@@ -58,7 +108,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
             preserveNaturalAspect ? 'min-h-[240px] w-full py-10' : 'absolute inset-0'
           } flex flex-col items-center justify-center gap-2 p-3 text-center bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93]`}
         >
-          <ImageOff className="w-5 h-5 stroke-[1.6] opacity-75" />
+          <ImageOff className="w-6 h-6 text-[#8E8E93]" />
           {fallbackText && (
             <span className="text-[12px] font-medium line-clamp-2 max-w-[160px]">{fallbackText}</span>
           )}
@@ -69,15 +119,16 @@ export const SmartImage: React.FC<SmartImageProps> = ({
                 e.stopPropagation();
                 setRetryCount((c) => c + 1);
               }}
-              className="mt-1 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] text-[12px] font-medium text-[#0A84FF] active:scale-95 transition-transform cursor-pointer"
+              className="mt-1 min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] text-[13px] font-medium text-[#0A84FF] active:scale-95 transition-transform cursor-pointer"
             >
-              <RefreshCw className="w-3 h-3" />
+              <RefreshCw className="w-3.5 h-3.5" />
               <span>{t('retry', 'Retry')}</span>
             </button>
           )}
         </div>
       ) : (
         <img
+          ref={imgRef}
           src={effectiveSrc}
           alt={alt}
           referrerPolicy="no-referrer"
@@ -87,7 +138,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
           onError={() => setStatus('error')}
           className={`${
             preserveNaturalAspect ? 'w-full h-auto block' : 'w-full h-full object-cover'
-          } transition-opacity duration-300 ease-out ${
+          } transition-opacity duration-200 ease-out ${
             status === 'loaded' ? 'opacity-100' : 'opacity-0 absolute inset-0'
           } ${className}`}
           {...rest}
@@ -95,4 +146,4 @@ export const SmartImage: React.FC<SmartImageProps> = ({
       )}
     </div>
   );
-};
+});

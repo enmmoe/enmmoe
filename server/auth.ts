@@ -25,6 +25,8 @@ export interface AuthSession {
   userId: string;
   username: string;
   role: 'user' | 'admin';
+  deviceLabel?: string | null;
+  lastSeenAt?: number;
   issuedAt: number;
   expiresAt: number;
 }
@@ -61,13 +63,49 @@ export const SESSION_REFRESH_THRESHOLD_MS = Math.floor(SESSION_TTL_MS / 2); // 3
 export const authCredentialsByUserId = new Map<string, AuthUserCredential>();
 export const activeSessionsByJti = new Map<string, AuthSession>();
 
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 128;
+
+export function validatePasswordLength(
+  password: unknown,
+  options?: { minLength?: number; maxLength?: number }
+): { ok: true; password: string } | { ok: false; error: string } {
+  const minLength = options?.minLength ?? MIN_PASSWORD_LENGTH;
+  const maxLength = options?.maxLength ?? MAX_PASSWORD_LENGTH;
+  if (typeof password !== 'string') {
+    return { ok: false, error: 'Password is required.' };
+  }
+  if (password.length < minLength) {
+    return {
+      ok: false,
+      error:
+        minLength === 1
+          ? 'Password is required.'
+          : `Password must be at least ${minLength} characters.`,
+    };
+  }
+  if (password.length > maxLength) {
+    return {
+      ok: false,
+      error: `Password must be at most ${maxLength} characters.`,
+    };
+  }
+  return { ok: true, password };
+}
+
 export function hashPassword(password: string, existingSalt?: string): { hash: string; salt: string } {
+  if (typeof password !== 'string' || password.length > MAX_PASSWORD_LENGTH) {
+    throw new Error(`Password must be at most ${MAX_PASSWORD_LENGTH} characters.`);
+  }
   const salt = existingSalt || crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return { hash, salt };
 }
 
 export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
+  if (typeof password !== 'string' || password.length === 0 || password.length > MAX_PASSWORD_LENGTH) {
+    return false;
+  }
   try {
     const derived = crypto.scryptSync(password, salt, 64);
     const expected = Buffer.from(expectedHash, 'hex');
@@ -121,6 +159,7 @@ function createSignedSessionRecord(params: {
   userId: string;
   username: string;
   role?: 'user' | 'admin';
+  deviceLabel?: string | null;
 }): { token: string; session: AuthSession } {
   const now = Date.now();
   const jti = crypto.randomBytes(18).toString('hex');
@@ -129,6 +168,8 @@ function createSignedSessionRecord(params: {
     userId: params.userId,
     username: params.username,
     role: params.role || 'user',
+    deviceLabel: params.deviceLabel ?? null,
+    lastSeenAt: now,
     issuedAt: now,
     expiresAt: now + SESSION_TTL_MS,
   };
@@ -175,6 +216,7 @@ export function issueSessionToken(params: {
   userId: string;
   username: string;
   role?: 'user' | 'admin';
+  deviceLabel?: string | null;
 }): { token: string; session: AuthSession } {
   const { token, session } = createSignedSessionRecord(params);
   activeSessionsByJti.set(session.jti, session);
@@ -253,6 +295,39 @@ export async function revokeSessionAsync(jti: string): Promise<void> {
   } else {
     activeSessionsByJti.delete(jti);
   }
+}
+
+export function listUserSessionsMemory(userId: string): AuthSession[] {
+  const now = Date.now();
+  const list: AuthSession[] = [];
+  for (const session of activeSessionsByJti.values()) {
+    if (session.userId === userId && session.expiresAt > now) {
+      list.push(session);
+    }
+  }
+  return list.sort((a, b) => (b.lastSeenAt || b.issuedAt) - (a.lastSeenAt || a.issuedAt));
+}
+
+export function revokeOtherUserSessionsMemory(userId: string, keepJti: string): string[] {
+  const revoked: string[] = [];
+  for (const [jti, session] of activeSessionsByJti.entries()) {
+    if (session.userId === userId && jti !== keepJti) {
+      activeSessionsByJti.delete(jti);
+      revoked.push(jti);
+    }
+  }
+  return revoked;
+}
+
+export function revokeAllUserSessionsMemory(userId: string): string[] {
+  const revoked: string[] = [];
+  for (const [jti, session] of activeSessionsByJti.entries()) {
+    if (session.userId === userId) {
+      activeSessionsByJti.delete(jti);
+      revoked.push(jti);
+    }
+  }
+  return revoked;
 }
 
 export function isSecureCookieRequest(req: express.Request): boolean {

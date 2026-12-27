@@ -33,6 +33,7 @@ interface NavigationContextValue {
   openBook: (bookId: string, initialEpisodeNumber?: number) => void;
   openChapter: (chapterId: string, bookId?: string, episodeNumber?: number) => void;
   openSettings: () => void;
+  openStudio: (seriesId?: string, chapterId?: string) => void;
   goBack: () => void;
   setScrollContainerRef: (el: HTMLElement | null) => void;
   saveCurrentScroll: () => void;
@@ -367,13 +368,17 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const openChapter = useCallback(
     (chapterId: string, bookId?: string, episodeNumber?: number) => {
+      const cleanBookId = bookId?.trim();
+      const cleanChapterId = chapterId.trim();
       navigate({
-        key: `chapter-${chapterId}`,
+        key: cleanBookId ? `chapter-${cleanBookId}-${cleanChapterId}` : `chapter-${cleanChapterId}`,
         type: 'chapter',
-        chapterId,
-        bookId,
+        chapterId: cleanChapterId,
+        bookId: cleanBookId,
         episodeNumber,
-        path: `/chapter/${chapterId}`,
+        path: cleanBookId
+          ? `/book/${encodeURIComponent(cleanBookId)}/chapter/${encodeURIComponent(cleanChapterId)}`
+          : `/chapter/${encodeURIComponent(cleanChapterId)}`,
         title: 'Chapter',
       });
     },
@@ -383,6 +388,37 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const openSettings = useCallback(() => {
     navigate({ key: 'settings', type: 'settings', path: '/settings', title: 'Settings' });
   }, [navigate]);
+
+  const openStudio = useCallback(
+    (seriesId?: string, chapterId?: string) => {
+      const slugRe = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
+      const rawSeriesId = seriesId?.trim();
+      const cleanSeriesId = rawSeriesId && slugRe.test(rawSeriesId) ? rawSeriesId : undefined;
+      const rawChapterId = chapterId?.trim();
+      const cleanChapterId =
+        cleanSeriesId && rawChapterId && slugRe.test(rawChapterId) ? rawChapterId : undefined;
+      const path =
+        cleanSeriesId && cleanChapterId
+          ? `/studio/series/${encodeURIComponent(cleanSeriesId)}/chapter/${encodeURIComponent(cleanChapterId)}`
+          : cleanSeriesId
+          ? `/studio/series/${encodeURIComponent(cleanSeriesId)}`
+          : '/studio';
+      navigate({
+        key:
+          cleanSeriesId && cleanChapterId
+            ? `studio-${cleanSeriesId}-${cleanChapterId}`
+            : cleanSeriesId
+            ? `studio-${cleanSeriesId}`
+            : 'studio',
+        type: 'studio',
+        seriesId: cleanSeriesId,
+        chapterId: cleanChapterId,
+        path,
+        title: 'Publishing Studio',
+      });
+    },
+    [navigate]
+  );
 
   // Compute active bottom navigation tab based on current screen
   let activeTab: 'home' | 'discover' | 'pulse' | 'messages' | 'profile' = 'home';
@@ -419,6 +455,7 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         openBook,
         openChapter,
         openSettings,
+        openStudio,
         goBack,
         setScrollContainerRef,
         saveCurrentScroll,

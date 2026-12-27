@@ -80,18 +80,16 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             {(title || effectiveCloseButton || headerRight) && (
               <div className={`px-4 ${dismissible ? 'py-1.5' : 'pt-4 pb-1.5'} flex items-center justify-between shrink-0`}>
                 <h3 className="text-[18px] font-semibold truncate">{title}</h3>
-                <div className="flex items-center gap-1 -mr-1.5">
+                <div className="flex items-center gap-1 -me-1.5">
                   {headerRight}
                   {effectiveCloseButton && (
                     <button
                       type="button"
                       onClick={onClose}
                       aria-label={t('close', 'Close')}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center ios-press cursor-pointer bg-transparent border-0"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ios-press cursor-pointer bg-transparent border-0"
                     >
-                      <span className="w-8 h-8 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93] hover:text-black dark:hover:text-white flex items-center justify-center">
-                        <X className="w-4 h-4 stroke-[2.2]" />
-                      </span>
+                      <X className="w-5 h-5" />
                     </button>
                   )}
                 </div>
@@ -155,10 +153,10 @@ export const Dialog: React.FC<DialogProps> = ({
             {description && (
               <p className="text-[14px] text-[#8E8E93] mt-1.5 leading-snug">{description}</p>
             )}
-            {children && <div className="mt-3 text-left">{children}</div>}
+            {children && <div className="mt-3 text-start">{children}</div>}
           </div>
 
-          <div className="grid grid-cols-2 border-t border-black/[0.08] dark:border-white/[0.1] divide-x divide-black/[0.08] dark:divide-white/[0.1]">
+          <div className="grid grid-cols-2 border-t border-black/[0.08] dark:border-white/[0.1] divide-x rtl:divide-x-reverse divide-black/[0.08] dark:divide-white/[0.1]">
             <button
               type="button"
               onClick={onClose}

@@ -35,6 +35,8 @@ import {
   sanitizeExternalUrl,
 } from '../utils/storyMedia';
 import { useLanguage } from '../utils/i18n';
+import { loadMediaPrefs, shouldAutoplayVideo } from '../utils/streaks';
+import { safeStorage } from '../utils/storage';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import { BackButton } from './BackButton';
 import { Avatar, BottomSheet, Button, Dialog, VerifiedBadge, useToast } from './ui';
@@ -144,7 +146,15 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   const [slideIndex, setSlideIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [isMutedVideo, setIsMutedVideo] = useState(true);
+  const [isMutedVideo, setIsMutedVideo] = useState<boolean>(() => {
+    const mediaPrefs = loadMediaPrefs();
+    if (mediaPrefs.storyAudioDefault === 'unmuted') return false;
+    if (mediaPrefs.storyAudioDefault === 'remember') {
+      return safeStorage.getItem('enmmoe_story_audio_last_muted') !== '0';
+    }
+    return true;
+  });
+  const allowVideoAutoplay = shouldAutoplayVideo();
   const [mediaStatus, setMediaStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   // Swipe-down-to-close gesture state
@@ -276,7 +286,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
     if (currentStory.mediaType === 'video') {
       const vid = videoRef.current;
-      if (vid && vid.paused) {
+      if (vid && vid.paused && allowVideoAutoplay) {
         vid.play().catch(() => {});
       }
       const interval = setInterval(() => {
@@ -317,9 +327,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return;
-    if (isPaused || isSheetOpen) vid.pause();
+    if (isPaused || isSheetOpen || !allowVideoAutoplay) vid.pause();
     else vid.play().catch(() => {});
-  }, [isPaused, isSheetOpen]);
+  }, [isPaused, isSheetOpen, allowVideoAutoplay]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -479,7 +489,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               src={currentStory.mediaUrl}
               poster={currentStory.thumbnailUrl}
               playsInline
-              autoPlay
+              autoPlay={allowVideoAutoplay}
               muted={isMutedVideo}
               onLoadedData={() => setMediaStatus('ready')}
               onError={() => setMediaStatus('error')}
@@ -508,7 +518,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
           {mediaStatus === 'error' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-white/75 gap-2">
-              <AlertCircle className="w-8 h-8 text-[#8E8E93]" />
+              <AlertCircle className="w-10 h-10 text-[#FF3B30]" />
               <p className="text-[14px]">{t('could_not_load_story_media', 'Could not load this story media')}</p>
             </div>
           )}
@@ -588,7 +598,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
               {st.type === 'location' && (
                 <div className="px-3.5 py-1.5 rounded-xl bg-black/70 backdrop-blur-md border border-white/15 text-white text-[13px] font-semibold flex items-center gap-1.5 shadow-lg">
-                  <MapPin className="w-3.5 h-3.5 text-[#0A84FF]" />
+                  <MapPin className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                   <span>{st.label}</span>
                 </div>
               )}
@@ -600,7 +610,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   rel="noopener noreferrer"
                   className="px-4 py-2 rounded-xl bg-white text-black text-[13px] font-semibold flex items-center gap-1.5 shadow-lg ios-press"
                 >
-                  <LinkIcon className="w-3.5 h-3.5 text-[#0A84FF]" />
+                  <LinkIcon className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                   <span>{st.label || 'Open Link'}</span>
                 </a>
               )}
@@ -629,7 +639,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                       isReminded ? 'bg-[#0A84FF] text-white' : 'bg-white/15 text-white'
                     }`}
                   >
-                    <Bell className="w-3 h-3" />
+                    <Bell className="w-3.5 h-3.5 text-[#FF9500] shrink-0" />
                     <span>{isReminded ? t('reminded', 'Reminded') : t('remind_me', 'Remind Me')}</span>
                   </button>
                 </div>
@@ -827,12 +837,16 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setIsMutedVideo((m) => !m);
+                    setIsMutedVideo((m) => {
+                      const nextMuted = !m;
+                      safeStorage.setItem('enmmoe_story_audio_last_muted', nextMuted ? '1' : '0');
+                      return nextMuted;
+                    });
                   }}
-                  aria-label={isMutedVideo ? 'Unmute video' : 'Mute video'}
-                  className="w-9 h-9 rounded-full bg-black/45 text-white flex items-center justify-center cursor-pointer"
+                  aria-label={isMutedVideo ? t('unmute_video', 'Unmute video') : t('mute_video', 'Mute video')}
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press"
                 >
-                  {isMutedVideo ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                  <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md">{isMutedVideo ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}</span>
                 </button>
               )}
 
@@ -844,9 +858,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   setShowMenuSheet(true);
                 }}
                 aria-label={t('story_options', 'Story Options')}
-                className="w-9 h-9 rounded-full bg-black/45 text-white flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press"
               >
-                <MoreHorizontal className="w-5 h-5" />
+                <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md"><MoreHorizontal className="w-4 h-4" /></span>
               </button>
             </div>
           </div>
@@ -856,7 +870,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         <div className="relative z-25 px-4 pb-2 pointer-events-none">
           {currentStory.musicTitle && (
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-black/55 backdrop-blur-md rounded-full text-white text-[12px] font-medium mb-2.5">
-              <Music2 className="w-3.5 h-3.5 text-[#0A84FF]" />
+              <Music2 className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {currentStory.musicArtist} — {currentStory.musicTitle}
               </span>
@@ -921,7 +935,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 onClick={() => setShowViewersSheet(true)}
                 className="h-11 px-4 rounded-full bg-white/15 backdrop-blur-md text-white text-[14px] font-semibold flex items-center gap-2 cursor-pointer ios-press"
               >
-                <Eye className="w-4 h-4 text-[#0A84FF]" />
+                <Eye className="w-4 h-4 shrink-0" />
                 <span>
                   {currentStory.viewsCount ?? currentStory.viewers?.length ?? 0} {t('views', 'views')}
                 </span>
@@ -934,7 +948,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     onClick={() => onAddToHighlight(currentStory)}
                     className="h-11 px-3.5 rounded-full bg-white/15 backdrop-blur-md text-white text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
                   >
-                    <Bookmark className="w-4 h-4" />
+                    <Bookmark className="w-4 h-4 shrink-0" />
                     <span>{t('highlight', 'Highlight')}</span>
                   </button>
                 )}
@@ -944,9 +958,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     type="button"
                     onClick={() => onShareStory(currentStory)}
                     aria-label={t('share_story', 'Share Story')}
-                    className="w-11 h-11 rounded-full bg-white/15 backdrop-blur-md text-white flex items-center justify-center cursor-pointer ios-press"
+                    className="w-11 h-11 flex items-center justify-center cursor-pointer ios-press"
                   >
-                    <Share2 className="w-4 h-4" />
+                    <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md"><Share2 className="w-4 h-4" /></span>
                   </button>
                 )}
               </div>
@@ -1006,11 +1020,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   aria-label={isLiked ? t('unlike_story', 'Unlike story') : t('like_story', 'Like story')}
                   className="min-w-[44px] h-11 px-3 rounded-full bg-white/15 text-white flex items-center justify-center gap-1.5 cursor-pointer ios-press shrink-0"
                 >
-                  <Heart
-                    className={`w-[19px] h-[19px] ${
-                      isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-white'
-                    }`}
-                  />
+                  <Heart className={`w-6 h-6 ${isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-white'}`} />
                   {likesCount > 0 && (
                     <span className="text-[13px] font-medium tabular-nums">{likesCount}</span>
                   )}
@@ -1021,9 +1031,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     type="button"
                     onClick={() => onShareStory(currentStory)}
                     aria-label={t('share_story_to_chat', 'Share story to chat')}
-                    className="w-11 h-11 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer ios-press shrink-0"
+                    className="w-11 h-11 flex items-center justify-center cursor-pointer ios-press shrink-0"
                   >
-                    <Share2 className="w-[18px] h-[18px]" />
+                    <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md"><Share2 className="w-4 h-4" /></span>
                   </button>
                 )}
               </div>
@@ -1168,7 +1178,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] cursor-pointer"
                 >
                   <span className="font-medium">{t('add_to_highlight', 'Add to Profile Highlight')}</span>
-                  <Bookmark className="w-5 h-5 text-[#0A84FF]" />
+                  <Bookmark className="w-5 h-5 text-[#8E8E93] shrink-0" />
                 </button>
               )}
 
@@ -1181,7 +1191,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] font-semibold text-[#FF3B30] cursor-pointer"
               >
                 <span>{t('delete_story', 'Delete Story')}</span>
-                <Trash2 className="w-5 h-5" />
+                <Trash2 className="w-5 h-5 text-[#FF3B30] shrink-0" />
               </button>
             </>
           ) : (
@@ -1197,7 +1207,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] cursor-pointer"
               >
                 <span>{t('settings_mute', 'Mute')} · {currentStory.authorName.split(' ')[0]}</span>
-                <EyeOff className="w-5 h-5 text-[#8E8E93]" />
+                <EyeOff className="w-5 h-5 text-[#8E8E93] shrink-0" />
               </button>
 
               <button
@@ -1209,7 +1219,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] font-semibold text-[#FF3B30] cursor-pointer"
               >
                 <span>{t('report_story', 'Report Story')}</span>
-                <Flag className="w-5 h-5" />
+                <Flag className="w-5 h-5 text-[#FF3B30] shrink-0" />
               </button>
             </>
           )}

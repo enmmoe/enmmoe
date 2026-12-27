@@ -130,12 +130,11 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         {/* Content Type Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 rounded-[14px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
           {[
-            { id: 'post', label: t('create_post', 'Post'), icon: ImageIcon },
-            { id: 'story', label: t('create_story', 'Story'), icon: Sparkles },
-            { id: 'poll', label: t('create_poll', 'Poll'), icon: BarChart2 },
-            { id: 'link', label: t('create_link', 'Link'), icon: LinkIcon },
+            { id: 'post', label: t('create_post', 'Post'), icon: ImageIcon, },
+            { id: 'story', label: t('create_story', 'Story'), icon: Sparkles, },
+            { id: 'poll', label: t('create_poll', 'Poll'), icon: BarChart2, },
+            { id: 'link', label: t('create_link', 'Link'), icon: LinkIcon, },
           ].map((tab) => {
-            const Icon = tab.icon;
             const isActive = contentType === tab.id;
             return (
               <button
@@ -155,7 +154,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                     : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <tab.icon className="w-4 h-4 shrink-0" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -214,7 +213,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                     onClick={() => handleRemovePollOption(i)}
                     className="w-9 h-9 rounded-xl flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-4 h-4 text-[#FF3B30]" />
                   </button>
                 )}
               </div>
@@ -224,9 +223,9 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddPollOption}
-                className="text-[14px] font-medium text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer pt-1"
+                className="text-[14px] font-medium text-[#0A84FF] inline-flex items-center gap-1.5 cursor-pointer pt-1"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-3.5 h-3.5" />
                 <span>{t('add_option_plain', 'Add Option')}</span>
               </button>
             )}
@@ -282,7 +281,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         {/* Location & Hashtags */}
         <div className="space-y-2.5">
           <div className="flex items-center gap-2.5 px-3.5 h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-            <MapPin className="w-4 h-4 text-[#0A84FF] shrink-0" />
+            <MapPin className="w-4 h-4 text-[#FF9500] shrink-0" />
             <input
               type="text"
               value={location}

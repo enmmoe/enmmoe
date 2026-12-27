@@ -21,7 +21,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
   onTogglePinAchievement,
 }) => {
   const { t } = useLanguage();
-  const totalMax = 57;
+  const totalMax = Math.max(1, achievements.length);
   const earnedCount = achievements.filter((a) => a.isUnlocked).length;
 
   return (
@@ -55,18 +55,18 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                 }`}
               >
                 <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                  <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] overflow-hidden shrink-0 flex items-center justify-center p-1.5">
-                    {ach.imageUrl ? (
+                  {ach.imageUrl ? (
+                    <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] overflow-hidden shrink-0 flex items-center justify-center p-1.5">
                       <SmartImage
                         src={ach.imageUrl}
                         alt={ach.name}
                         aspectClassName="w-full h-full"
                         className={`object-contain ${!ach.isUnlocked ? 'grayscale opacity-60' : ''}`}
                       />
-                    ) : (
-                      <Trophy className="w-5 h-5 text-[#0A84FF]" />
-                    )}
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center text-[#8E8E93] shrink-0"><Trophy className="w-6 h-6" /></div>
+                  )}
 
                   <div className="min-w-0 flex-1">
                     <h3 className="text-[16px] font-semibold truncate text-black dark:text-white">
@@ -83,12 +83,12 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                     <button
                       type="button"
                       onClick={() => onTogglePinAchievement(ach.id)}
-                      aria-label={isPinned ? 'Unpin achievement' : 'Pin achievement'}
-                      className={`min-h-[36px] px-2.5 text-[13px] font-semibold cursor-pointer ios-press ${
+                      aria-label={isPinned ? t('unpin_achievement', 'Unpin achievement') : t('pin_achievement', 'Pin achievement')}
+                      className={`min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center text-[13px] font-semibold cursor-pointer ios-press ${
                         isPinned ? 'text-[#0A84FF]' : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
                       }`}
                     >
-                      {isPinned ? 'Pinned' : 'Pin'}
+                      {isPinned ? t('pinned', 'Pinned') : t('pin', 'Pin')}
                     </button>
                   )}
 
@@ -97,9 +97,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                       <Check className="w-3.5 h-3.5 stroke-[2.8]" />
                     </span>
                   ) : (
-                    <span className="w-6 h-6 flex items-center justify-center text-[#8E8E93] shrink-0">
-                      <Lock className="w-4 h-4" />
-                    </span>
+                    <Lock className="w-4 h-4 text-[#8E8E93] shrink-0" />
                   )}
                 </div>
               </div>

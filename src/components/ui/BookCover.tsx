@@ -31,6 +31,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
       <SmartImage
         src={coverImage}
         alt={title}
+        imageVariant="cover"
         aspectClassName="w-full h-full"
         className="object-cover object-[center_14%] transition-transform duration-300 ease-out group-hover:scale-[1.03]"
         fallbackText={title}

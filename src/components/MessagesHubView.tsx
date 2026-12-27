@@ -54,6 +54,7 @@ import {
   User,
 } from '../types';
 import { INITIAL_CREATORS } from '../data/socialMockData';
+import { IS_PRODUCTION_BUILD } from '../utils/socialSync';
 import { formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { translateMessageText } from '../utils/translator';
 import { triggerHaptic } from '../utils/telegram';
@@ -103,6 +104,25 @@ import { BackButton } from './BackButton';
 import { HamburgerButton } from './HamburgerButton';
 import { EnmmoeLogo } from './EnmmoeLogo';
 import { useBackLayer } from '../navigation/NavigationContext';
+
+const DirectPlaneIcon: React.FC<{ className?: string; strokeWidth?: number }> = ({
+  className = "w-[18px] h-[18px]",
+  strokeWidth = 2,
+}) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M5.85 4.65H18.1C19.75 4.65 20.62 6.45 19.7 7.82C17.85 10.62 15.65 14.55 13.85 18.22C13.05 19.85 10.75 19.65 10.28 17.9L9.45 13.15C9.32 12.42 8.95 11.75 8.38 11.25L4.52 7.85C3.42 6.88 4.12 4.65 5.85 4.65Z" />
+    <path d="M9.6 12.05L14.2 8.6" />
+  </svg>
+);
 
 interface MessagesHubViewProps {
   currentUser: User;
@@ -368,10 +388,10 @@ const CHAT_THEMES = [
   },
 ];
 
-export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
+export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
   currentUser,
   conversations,
-  creators = INITIAL_CREATORS,
+  creators = IS_PRODUCTION_BUILD ? [] : INITIAL_CREATORS,
   stories = [],
   activeConversationId,
   onSelectConversation,
@@ -1735,7 +1755,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
           {/* Header: Official Left Logo + Right Compose Action */}
           <header
             id="messages-top-bar"
-            className="sticky top-0 z-30 bg-white/95 dark:bg-black/95 backdrop-blur-2xl pt-safe shrink-0"
+            className="sticky top-0 z-30 bg-white/95 dark:bg-black/95 backdrop-blur-md pt-safe shrink-0"
           >
             <div className="h-[48px] px-4 flex items-center justify-between gap-3">
               <h1
@@ -1760,7 +1780,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   title={t('new_message', 'New Message')}
                   className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-black dark:text-white transition-opacity hover:opacity-70 ios-press cursor-pointer"
                 >
-                  <SquarePen className="w-[22px] h-[22px] stroke-[1.85]" />
+                  <SquarePen className="w-[21px] h-[21px]" strokeWidth={1.9} />
                 </button>
               </div>
             </div>
@@ -1810,7 +1830,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     : 'font-medium text-[#8E8E93] hover:text-black dark:hover:text-white'
                 }`}
               >
-                <SlidersHorizontal className="w-[15px] h-[15px] stroke-[2] shrink-0" />
+                <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span>{t('filters', 'Filters')}</span>
                 {inboxFilter !== 'all' && (
                   <span
@@ -1905,27 +1925,27 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       {
                         id: 'all' as const,
                         label: t('filter_all_messages', 'All messages'),
-                        icon: <Inbox className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                        icon: <Inbox className="w-4 h-4 text-[#8E8E93] shrink-0" />,
                       },
                       {
                         id: 'unread' as const,
                         label: t('filter_unread', 'Unread'),
-                        icon: <MessageCircle className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                        icon: <MessageCircle className="w-4 h-4 text-[#8E8E93] shrink-0" />,
                       },
                       {
                         id: 'unanswered' as const,
                         label: t('filter_unanswered', 'Unanswered'),
-                        icon: <Reply className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                        icon: <Reply className="w-4 h-4 text-[#8E8E93] shrink-0" />,
                       },
                       {
                         id: 'verified' as const,
                         label: t('filter_verified', 'Verified accounts'),
-                        icon: <BadgeCheck className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                        icon: <BadgeCheck className="w-4 h-4 text-[#0A84FF] shrink-0" />,
                       },
                       {
                         id: 'groups' as const,
                         label: t('filter_groups', 'Groups'),
-                        icon: <Users className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />,
+                        icon: <Users className="w-4 h-4 text-[#8E8E93] shrink-0" />,
                       },
                     ].map((opt) => {
                       const isSelected = inboxFilter === opt.id;
@@ -1944,7 +1964,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           className="w-full px-3.5 py-[9px] flex items-center justify-between gap-2.5 text-[14.5px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
-                            <span className={isSelected ? 'text-[#0A84FF]' : 'text-black dark:text-white'}>
+                            <span className="shrink-0 inline-flex">
                               {opt.icon}
                             </span>
                             <span className={`truncate ${isSelected ? 'font-semibold' : 'font-normal'}`}>
@@ -2243,7 +2263,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
           {isDetailsOpen ? (
             /* -------------------- CONVERSATION DETAILS SUBSCREEN -------------------- */
             <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-white dark:bg-black pb-10">
-              <header className="sticky top-0 z-20 bg-white/95 dark:bg-black/95 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+              <header className="sticky top-0 z-20 bg-white/95 dark:bg-black/95 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
                 <div className="h-12 px-4 flex items-center justify-between gap-2">
                   <div className="min-w-[76px] shrink-0 flex items-center justify-start">
                     <BackButton
@@ -2296,9 +2316,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       }}
                       className="flex flex-col items-center gap-1 cursor-pointer ios-press"
                     >
-                      <div className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center">
-                        <Users className="w-5 h-5 text-[#0A84FF]" />
-                      </div>
+                      <span className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center"><Users className="w-5 h-5 text-black dark:text-white" /></span>
                       <span className="text-[12px] font-medium text-[#8E8E93]">{t('create_group', 'Create Group')}</span>
                     </button>
 
@@ -2308,9 +2326,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       onClick={() => handleOpenUserProfile(partner)}
                       className="flex flex-col items-center gap-1 cursor-pointer ios-press"
                     >
-                      <div className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center">
-                        <UserIcon className="w-5 h-5 text-[#0A84FF]" />
-                      </div>
+                      <span className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center"><UserIcon className="w-5 h-5 text-black dark:text-white" /></span>
                       <span className="text-[12px] font-medium text-[#8E8E93]">{t('nav_profile', 'Profile')}</span>
                     </button>
                   </div>
@@ -2612,7 +2628,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             /* -------------------- CHAT THREAD SCREEN -------------------- */
             <>
               {/* Borderless Sticky Chat Header with Screen-Centered Recipient Identity */}
-              <header className="shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-2xl pt-safe">
+              <header className="shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md pt-safe">
                 <div className="relative h-14 px-4 flex items-center justify-between">
                   {/* Far Left: iOS Left Arrow + Back */}
                   <BackButton
@@ -2792,7 +2808,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       aria-label={t('search_in_conversation', 'Search in conversation')}
                       className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-60 transition-opacity"
                     >
-                      <Search className="w-[20px] h-[20px] stroke-[2]" />
+                      <Search className="w-[21px] h-[21px]" strokeWidth={1.9} />
                     </button>
                     <HamburgerButton
                       id="chat-topbar-tiktok-menu-btn"
@@ -2823,9 +2839,9 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           type="button"
                           onClick={() => setInChatSearchQuery('')}
                           aria-label={t('clear_search', 'Clear search')}
-                          className="p-0.5 text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                          className="inline-flex items-center justify-center hover:opacity-80 cursor-pointer shrink-0 transition-opacity"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <X className="w-3.5 h-3.5 text-[#8E8E93]" />
                         </button>
                       )}
                     </div>
@@ -2900,7 +2916,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         <div className="w-0.5 h-7 rounded-full bg-[#0A84FF] shrink-0" />
                         <div className="min-w-0 flex-1">
                           <p className="text-[11px] font-semibold text-[#0A84FF] flex items-center gap-1 leading-tight">
-                            <Pin className="w-3 h-3 shrink-0" />
+                            <Pin className="w-3 h-3 text-[#0A84FF] shrink-0" />
                             <span>
                               {pinnedMessages.length > 1
                                 ? `Pinned Message (${safeIdx + 1}/${pinnedMessages.length})`
@@ -2925,7 +2941,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                           }}
                           className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer shrink-0"
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-4 h-4 text-[#8E8E93]" />
                         </button>
                       )}
                     </div>
@@ -3421,9 +3437,9 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
                     }
                     aria-label={t('scroll_to_latest', 'Scroll to latest message')}
-                    className="absolute right-4 bottom-3 z-20 w-10 h-10 rounded-full bg-white dark:bg-[#2C2C2E] shadow-md flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
+                    className="absolute right-4 bottom-3 z-20 w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ios-press"
                   >
-                    <ArrowDown className="w-5 h-5" />
+                    <span className="w-9 h-9 rounded-full bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.12] shadow-md flex items-center justify-center text-black dark:text-white"><ArrowDown className="w-4 h-4" /></span>
                   </motion.button>
                 )}
               </AnimatePresence>
@@ -3449,7 +3465,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                     aria-label={t('cancel', 'Cancel')}
                     className="w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer ios-press"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-4 h-4 text-[#8E8E93]" />
                   </button>
                 </div>
               )}
@@ -3463,7 +3479,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                 {isCurrentBlocked ? (
                   <div className="px-4 py-2 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Ban className="w-4 h-4 text-black dark:text-white shrink-0" />
+                      <Ban className="w-4 h-4 text-[#FF3B30] shrink-0" />
                       <span className="text-[14px] font-medium text-black dark:text-white truncate">
                         {t('you_blocked', 'You blocked')} {displayName}
                       </span>
@@ -3491,7 +3507,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       aria-label={t('insert_emoji', 'Insert emoji')}
                       className="w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer ios-press shrink-0"
                     >
-                      <Smile className="w-5 h-5" />
+                      <Smile className="w-[21px] h-[21px] text-[#8E8E93]" />
                     </button>
 
                     <div
@@ -3519,19 +3535,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         aria-label={t('send_message', 'Send message')}
                         className={`w-[32px] h-[32px] rounded-full flex items-center justify-center shrink-0 text-white transition-opacity cursor-pointer ios-press disabled:opacity-35 ${activeThemeConfig.gradient}`}
                       >
-                        <svg
-                          viewBox="0 0 24 24"
-                          className="w-[18px] h-[18px]"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M5.85 4.65H18.1C19.75 4.65 20.62 6.45 19.7 7.82C17.85 10.62 15.65 14.55 13.85 18.22C13.05 19.85 10.75 19.65 10.28 17.9L9.45 13.15C9.32 12.42 8.95 11.75 8.38 11.25L4.52 7.85C3.42 6.88 4.12 4.65 5.85 4.65Z" />
-                          <path d="M9.6 12.05L14.2 8.6" />
-                        </svg>
+                        <DirectPlaneIcon className="w-[18px] h-[18px]" strokeWidth={2} />
                       </button>
                     </div>
                   </form>
@@ -3589,7 +3593,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
             </p>
             {composeCandidates.length === 0 ? (
               <EmptyState
-                icon={<UserPlus className="w-6 h-6" />}
+                icon={<UserPlus className="w-7 h-7" />}
                 title={t('no_matching_people', 'No Matching People')}
                 description=""
               />
@@ -3710,7 +3714,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                   aria-label={t('choose_emoji', 'Choose Emoji')}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer active:scale-95 transition-colors"
                 >
-                  <Plus className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                  <Plus className="w-4 h-4 text-[#8E8E93]" />
                 </button>
               </motion.div>
 
@@ -3747,7 +3751,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       }}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <Reply className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                      <Reply className="w-4 h-4 text-[#8E8E93] shrink-0" />
                       <span className="truncate">{t('reply', 'Reply')}</span>
                     </button>
 
@@ -3759,7 +3763,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       }}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <SmilePlus className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                      <SmilePlus className="w-4 h-4 text-[#8E8E93] shrink-0" />
                       <span className="truncate">{t('add_sticker', 'Add sticker')}</span>
                     </button>
 
@@ -3771,7 +3775,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       }}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <Send className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                      <Send className="w-4 h-4 text-[#8E8E93] shrink-0" />
                       <span className="truncate">{t('forward', 'Forward')}</span>
                     </button>
 
@@ -3780,7 +3784,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       onClick={() => handleCopy(selectedMenuMessage.text)}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <Copy className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                      <Copy className="w-4 h-4 text-[#8E8E93] shrink-0" />
                       <span className="truncate">{t('copy', 'Copy')}</span>
                     </button>
 
@@ -3800,7 +3804,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                         }}
                         className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                       >
-                        <Pin className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                        <Pin className="w-4 h-4 text-[#8E8E93] shrink-0" />
                         <span className="truncate">
                           {selectedMenuMessage.isPinned ? t('unpin', 'Unpin') : t('pin', 'Pin')}
                         </span>
@@ -3812,7 +3816,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       onClick={() => handleTranslate(selectedMenuMessage)}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <Languages className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                      <Languages className="w-4 h-4 text-[#8E8E93] shrink-0" />
                       <span className="truncate">{translateLabel}</span>
                     </button>
 
@@ -3826,7 +3830,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       }}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-left text-[#FF3B30] cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <AlertCircle className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                      <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
                       <span className="truncate">{t('report', 'Report')}</span>
                     </button>
 
@@ -3836,7 +3840,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       className="w-full px-4 py-[9px] flex items-center justify-between text-[15px] leading-tight text-left cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <MoreHorizontal className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                        <MoreHorizontal className="w-4 h-4 text-[#8E8E93] shrink-0" />
                         <span className="truncate">{t('more', 'More')}</span>
                       </span>
                       <ChevronRight className="w-4 h-4 text-[#8E8E93] shrink-0" />
@@ -3849,7 +3853,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       onClick={() => setShowMoreMenuActions(false)}
                       className="w-full px-3.5 py-2 flex items-center gap-2 text-[14px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer border-b border-black/[0.06] dark:border-white/[0.08]"
                     >
-                      <ArrowLeft className="w-4 h-4 shrink-0" />
+                      <ArrowLeft className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                       <span>{t('back', 'Back')}</span>
                     </button>
                     <button
@@ -3861,7 +3865,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
                       }}
                       className="w-full px-4 py-2.5 flex items-center gap-3 text-[15px] leading-tight text-left text-[#FF3B30] cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <Trash2 className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                      <Trash2 className="w-4 h-4 text-[#FF3B30] shrink-0" />
                       <span className="truncate">{t('delete', 'Delete')}</span>
                     </button>
                   </div>
@@ -4691,4 +4695,4 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = ({
       />
     </div>
   );
-};
+});

@@ -1,10 +1,10 @@
-import avatar1 from '../assets/images/enmmoe_avatar_1_1795107200008.jpg';
-import avatar2 from '../assets/images/enmmoe_avatar_2_1795107202541.jpg';
-import avatar3 from '../assets/images/enmmoe_avatar_3_1795107203215.jpg';
-import avatar4 from '../assets/images/enmmoe_avatar_4_1795107203064.jpg';
-import avatar5 from '../assets/images/enmmoe_avatar_5_1795107203265.jpg';
-import avatar6 from '../assets/images/enmmoe_avatar_6_1795107204343.jpg';
-import avatar7 from '../assets/images/enmmoe_avatar_7_1795107203040.jpg';
+import avatar1 from '../assets/images/enmmoe_avatar_1_1795107200008.webp';
+import avatar2 from '../assets/images/enmmoe_avatar_2_1795107202541.webp';
+import avatar3 from '../assets/images/enmmoe_avatar_3_1795107203215.webp';
+import avatar4 from '../assets/images/enmmoe_avatar_4_1795107203064.webp';
+import avatar5 from '../assets/images/enmmoe_avatar_5_1795107203265.webp';
+import avatar6 from '../assets/images/enmmoe_avatar_6_1795107204343.webp';
+import avatar7 from '../assets/images/enmmoe_avatar_7_1795107203040.webp';
 
 export interface EnmmoeAvatarOption {
   id: string;

@@ -1,20 +1,19 @@
 import React from 'react';
 
 export interface IosSettingIconProps {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number | string }>;
   bg: string;
 }
 
 /**
- * Shared Apple Settings-style rounded-square icon badge used across Profile
- * Settings and the individual chat Details menu.
+ * Shared Apple Settings-style solid rounded-square icon badge (28x28, rounded-[7px]).
  */
 export const IosSettingIcon: React.FC<IosSettingIconProps> = ({ icon: Icon, bg }) => (
-  <div
-    className="w-[30px] h-[30px] rounded-[7px] flex items-center justify-center shrink-0 text-white"
-    style={{ backgroundColor: bg }}
+  <span
     aria-hidden="true"
+    className="w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 text-white"
+    style={{ backgroundColor: bg }}
   >
-    <Icon className="w-[17px] h-[17px] stroke-[2]" />
-  </div>
+    <Icon className="w-[17px] h-[17px]" strokeWidth={1.9} />
+  </span>
 );

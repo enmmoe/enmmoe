@@ -4,13 +4,20 @@ import {
   ChatPetStage,
   ChatPetState,
   ChatStreakState,
+  ImageQualityMode,
+  MediaPreferences,
+  NotificationPreferences,
   ReadingStreakState,
+  StoryAudioDefault,
+  VideoAutoplayMode,
 } from '../types';
 import { safeStorage } from './storage';
 
 const READING_STREAK_KEY = 'enmmoe_reading_streak_v1';
 const READING_STREAK_ARCHIVE_KEY = 'enmmoe_reading_streak_migrated_v1';
 const QUIET_PREFS_KEY = 'enmmoe_quiet_and_sensory_prefs_v1';
+const MEDIA_PREFS_KEY = 'enmmoe_media_prefs_v1';
+const NOTIFICATION_PREFS_KEY = 'enmmoe_notification_prefs_v1';
 
 let activeReadingStreakUserId = 'user-me';
 
@@ -60,6 +67,97 @@ export const DEFAULT_QUIET_PREFS: QuietAndSensoryPrefs = {
   showStreakBadges: true,
   textSize: 'default',
 };
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
+  likes: true,
+  comments: true,
+  follows: true,
+  messages: true,
+  streaks: true,
+  achievements: true,
+  newEpisodes: true,
+};
+
+export const DEFAULT_MEDIA_PREFS: MediaPreferences = {
+  imageQuality: 'auto',
+  storyAudioDefault: 'muted',
+  videoAutoplay: 'wifi',
+};
+
+export function normalizeMediaPrefs(raw?: Partial<MediaPreferences> | null): MediaPreferences {
+  const imageQuality: ImageQualityMode =
+    raw?.imageQuality === 'high' || raw?.imageQuality === 'data_saver' ? raw.imageQuality : 'auto';
+  const storyAudioDefault: StoryAudioDefault =
+    raw?.storyAudioDefault === 'unmuted' || raw?.storyAudioDefault === 'remember'
+      ? raw.storyAudioDefault
+      : 'muted';
+  const videoAutoplay: VideoAutoplayMode =
+    raw?.videoAutoplay === 'always' || raw?.videoAutoplay === 'never'
+      ? raw.videoAutoplay
+      : 'wifi';
+  return { imageQuality, storyAudioDefault, videoAutoplay };
+}
+
+export function normalizeNotificationPrefs(
+  raw?: Partial<NotificationPreferences> | null
+): NotificationPreferences {
+  return {
+    likes: raw?.likes !== false,
+    comments: raw?.comments !== false,
+    follows: raw?.follows !== false,
+    messages: raw?.messages !== false,
+    streaks: raw?.streaks !== false,
+    achievements: raw?.achievements !== false,
+    newEpisodes: raw?.newEpisodes !== false,
+  };
+}
+
+export function loadMediaPrefs(): MediaPreferences {
+  const stored = safeStorage.getJSON<Partial<MediaPreferences>>(MEDIA_PREFS_KEY, {});
+  return normalizeMediaPrefs(stored);
+}
+
+export function saveMediaPrefs(partial: Partial<MediaPreferences>): MediaPreferences {
+  const merged = normalizeMediaPrefs({ ...loadMediaPrefs(), ...partial });
+  safeStorage.setJSON(MEDIA_PREFS_KEY, merged);
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('enmmoe:media-prefs-changed', { detail: merged }));
+    }
+  } catch {}
+  return merged;
+}
+
+export function loadNotificationPrefs(): NotificationPreferences {
+  const stored = safeStorage.getJSON<Partial<NotificationPreferences>>(NOTIFICATION_PREFS_KEY, {});
+  return normalizeNotificationPrefs(stored);
+}
+
+export function saveNotificationPrefs(
+  partial: Partial<NotificationPreferences>
+): NotificationPreferences {
+  const merged = normalizeNotificationPrefs({ ...loadNotificationPrefs(), ...partial });
+  safeStorage.setJSON(NOTIFICATION_PREFS_KEY, merged);
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('enmmoe:notif-prefs-changed', { detail: merged }));
+    }
+  } catch {}
+  return merged;
+}
+
+export function shouldAutoplayVideo(mode: VideoAutoplayMode = loadMediaPrefs().videoAutoplay): boolean {
+  if (mode === 'never') return false;
+  if (mode === 'always') return true;
+  if (typeof navigator === 'undefined') return true;
+  const conn = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string; type?: string } }).connection;
+  if (conn?.saveData) return false;
+  if (conn?.type && (conn.type === 'cellular' || conn.type === 'bluetooth')) return false;
+  if (conn?.effectiveType && (conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g')) {
+    return false;
+  }
+  return true;
+}
 
 /**
  * Returns YYYY-MM-DD in local calendar time.

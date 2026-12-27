@@ -7,7 +7,7 @@ import {
   hasAuthenticatedSession,
   socialApi,
 } from '../utils/socialSync';
-import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
+import { formatLocalizedNumber, formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { BackButton } from './BackButton';
 import { Avatar, Button, EmptyState, Toggle, VerifiedBadge } from './ui';
 
@@ -24,34 +24,30 @@ export interface ProfileViewsScreenProps {
   }) => void;
 }
 
-function formatVisitTime(timestamp: number): string {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (diffSec < 60) return '1m';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 30) return `${diffDay}d`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
-}
+// Localized time formatting handled via formatLocalizedTime(timestamp, language)
 
-export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
+export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(({
   currentUser,
   onBack,
   onUpdateUser,
   onOpenUserProfile,
 }) => {
   const { t, isRtl, language } = useLanguage();
-  const [enabled, setEnabled] = useState<boolean>(currentUser.profileViewsEnabled !== false);
-  const [retentionDays, setRetentionDays] = useState<number>(30);
-  const [visitors, setVisitors] = useState<ProfileVisitorItem[]>([]);
-  const [totalVisitors, setTotalVisitors] = useState<number>(0);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const initialCache = socialApi.getCachedProfileViews();
+  const [enabled, setEnabled] = useState<boolean>(
+    initialCache ? Boolean(initialCache.enabled) : currentUser.profileViewsEnabled !== false
+  );
+  const [retentionDays, setRetentionDays] = useState<number>(
+    initialCache && Number(initialCache.retentionDays) > 0 ? Number(initialCache.retentionDays) : 30
+  );
+  const [visitors, setVisitors] = useState<ProfileVisitorItem[]>(
+    initialCache && Array.isArray(initialCache.visitors) ? initialCache.visitors : []
+  );
+  const [totalVisitors, setTotalVisitors] = useState<number>(
+    initialCache && Array.isArray(initialCache.visitors) ? initialCache.visitors.length : 0
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(!initialCache);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(Boolean(initialCache));
   const [isSavingToggle, setIsSavingToggle] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,31 +57,70 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
     }
   }, [currentUser.profileViewsEnabled]);
 
-  const loadViews = useCallback(async () => {
-    setIsLoading(true);
+  const activeUserIdRef = React.useRef<string>(currentUser.id);
+  activeUserIdRef.current = currentUser.id;
+  const latestProfileViewsEnabledRef = React.useRef<boolean | undefined>(
+    currentUser.profileViewsEnabled
+  );
+  latestProfileViewsEnabledRef.current = currentUser.profileViewsEnabled;
+  const hasLoadedOnceRef = React.useRef<boolean>(Boolean(initialCache));
+
+  const loadViews = useCallback(async (options?: { force?: boolean; silent?: boolean }) => {
+    const targetUserId = currentUser.id;
+    const showSpinner = !options?.silent && !hasLoadedOnceRef.current;
+    if (showSpinner) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       if (!hasAuthenticatedSession()) {
-        await ensureAuthSession(currentUser.id);
+        await ensureAuthSession(targetUserId);
+        if (activeUserIdRef.current !== targetUserId) return;
       }
-      const data = await socialApi.getProfileViews();
+      const data = await socialApi.getProfileViews({ force: options?.force });
+      if (activeUserIdRef.current !== targetUserId) return;
       setEnabled(Boolean(data.enabled));
       setRetentionDays(Number(data.retentionDays) > 0 ? Number(data.retentionDays) : 30);
       setTotalVisitors(Array.isArray(data.visitors) ? data.visitors.length : 0);
       setVisitors(Array.isArray(data.visitors) ? data.visitors : []);
+      hasLoadedOnceRef.current = true;
+      setHasLoadedOnce(true);
     } catch {
-      setError(t('profile_views_error', 'Could not load profile visitors.'));
+      if (activeUserIdRef.current !== targetUserId) return;
+      if (!hasLoadedOnceRef.current) {
+        setError(t('profile_views_error', 'Could not load profile visitors.'));
+      }
     } finally {
-      setIsLoading(false);
+      if (showSpinner && activeUserIdRef.current === targetUserId) {
+        setIsLoading(false);
+      }
     }
   }, [currentUser.id, t]);
 
   useEffect(() => {
-    loadViews();
-  }, [loadViews]);
+    const nextCache = socialApi.getCachedProfileViews();
+    hasLoadedOnceRef.current = Boolean(nextCache);
+    setHasLoadedOnce(Boolean(nextCache));
+    setIsLoading(!nextCache);
+    setIsSavingToggle(false);
+    setError(null);
+    if (nextCache) {
+      setEnabled(Boolean(nextCache.enabled));
+      setRetentionDays(Number(nextCache.retentionDays) > 0 ? Number(nextCache.retentionDays) : 30);
+      const list = Array.isArray(nextCache.visitors) ? nextCache.visitors : [];
+      setVisitors(list);
+      setTotalVisitors(list.length);
+    } else {
+      setEnabled(latestProfileViewsEnabledRef.current !== false);
+      setVisitors([]);
+      setTotalVisitors(0);
+    }
+    loadViews({ silent: Boolean(nextCache) });
+  }, [currentUser.id, loadViews]);
 
   const handleToggleHistory = async (nextEnabled: boolean) => {
     if (isSavingToggle) return;
+    const targetUserId = currentUser.id;
     const prevEnabled = enabled;
     setEnabled(nextEnabled);
     setIsSavingToggle(true);
@@ -98,18 +133,24 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
 
     try {
       if (!hasAuthenticatedSession()) {
-        await ensureAuthSession(currentUser.id);
+        await ensureAuthSession(targetUserId);
+        if (activeUserIdRef.current !== targetUserId) return;
       }
-      await socialApi.updatePrivacy(currentUser.id, {
+      await socialApi.updatePrivacy(targetUserId, {
         profileViewsEnabled: nextEnabled,
       });
+      if (activeUserIdRef.current !== targetUserId) return;
+      socialApi.invalidateProfileViewsCache();
       onUpdateUser?.({ profileViewsEnabled: nextEnabled });
-      await loadViews();
+      await loadViews({ force: true, silent: true });
     } catch {
+      if (activeUserIdRef.current !== targetUserId) return;
       setEnabled(prevEnabled);
       setError(t('profile_views_error', 'Could not load profile visitors.'));
     } finally {
-      setIsSavingToggle(false);
+      if (activeUserIdRef.current === targetUserId) {
+        setIsSavingToggle(false);
+      }
     }
   };
 
@@ -127,7 +168,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
       className="min-h-full w-full overflow-x-hidden flex flex-col bg-white dark:bg-black text-black dark:text-white select-none"
     >
       {/* Minimal iOS Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+      <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
         <div className="max-w-2xl mx-auto h-[48px] px-4 flex items-center justify-between gap-2">
           <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton id="profile-views-back-btn" onClick={onBack} />
@@ -189,7 +230,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
             <Button
               variant="secondary"
               size="sm"
-              onClick={loadViews}
+              onClick={() => loadViews({ force: true })}
               className="text-[#0A84FF] font-medium"
             >
               {t('retry', 'Try Again')}
@@ -201,7 +242,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
         {!isLoading && !error && !enabled && (
           <div className="px-4 py-14">
             <EmptyState
-              icon={<EyeOff className="w-6 h-6 text-[#8E8E93]" />}
+              icon={<EyeOff className="w-7 h-7" />}
               title={t('profile_views_off_title', 'Profile Views History is off')}
               description={t(
                 'profile_views_off_desc',
@@ -215,7 +256,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
         {!isLoading && !error && enabled && visitors.length === 0 && (
           <div className="px-4 py-14">
             <EmptyState
-              icon={<Footprints className="w-6 h-6 text-[#8E8E93]" />}
+              icon={<Footprints className="w-7 h-7" />}
               title={t('profile_views_empty_title', 'No profile visitors yet')}
               description={t(
                 'profile_views_empty_desc',
@@ -247,7 +288,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
                       isVerified: visitor.isVerified,
                     })
                   }
-                  className="w-full min-h-[60px] px-4 py-2.5 flex items-center justify-between gap-3 bg-transparent border-0 text-left cursor-pointer active:bg-black/[0.04] dark:active:bg-white/[0.06] transition-colors"
+                  className="w-full min-h-[60px] px-4 py-2.5 flex items-center justify-between gap-3 bg-transparent border-0 text-start cursor-pointer active:bg-black/[0.04] dark:active:bg-white/[0.06] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <Avatar src={visitor.avatar} name={visitor.name} size="sm" />
@@ -264,7 +305,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
                     </div>
                   </div>
                   <span className="text-[13px] text-[#8E8E93] shrink-0 tabular-nums">
-                    {formatVisitTime(visitor.lastViewedAt)}
+                    {formatLocalizedTime(visitor.lastViewedAt, language)}
                   </span>
                 </button>
               );
@@ -274,4 +315,4 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = ({
       </main>
     </div>
   );
-};
+});

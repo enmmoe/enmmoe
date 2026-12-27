@@ -7,6 +7,29 @@ interface EnmmoeIntroProps {
   reduceMotion?: boolean;
 }
 
+const INTRO_SESSION_KEY = 'enmmoe_intro_shown_v1';
+let inMemoryIntroShown = false;
+
+function hasShownIntroThisSession(): boolean {
+  if (inMemoryIntroShown) return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(INTRO_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markIntroShownThisSession(): void {
+  inMemoryIntroShown = true;
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(INTRO_SESSION_KEY, '1');
+  } catch {
+    // ignore storage errors in restricted WebViews/private mode
+  }
+}
+
 export const EnmmoeIntro: React.FC<EnmmoeIntroProps> = ({
   onFinished,
   isDark = false,
@@ -21,8 +44,10 @@ export const EnmmoeIntro: React.FC<EnmmoeIntroProps> = ({
   });
 
   const reducedMotion = propReduceMotion || systemReducedMotion;
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState<boolean>(() => !hasShownIntroThisSession());
   const [fadingOut, setFadingOut] = useState(false);
+  const onFinishedRef = React.useRef(onFinished);
+  onFinishedRef.current = onFinished;
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -36,23 +61,29 @@ export const EnmmoeIntro: React.FC<EnmmoeIntroProps> = ({
   }, []);
 
   useEffect(() => {
-    const holdMs = reducedMotion ? 260 : 1520;
-    const unmountMs = reducedMotion ? 440 : 1860;
+    if (!visible) {
+      onFinishedRef.current?.();
+      return;
+    }
+
+    const holdMs = reducedMotion ? 180 : 650;
+    const unmountMs = reducedMotion ? 320 : 920;
 
     const fadeTimer = window.setTimeout(() => {
       setFadingOut(true);
     }, holdMs);
 
     const doneTimer = window.setTimeout(() => {
+      markIntroShownThisSession();
       setVisible(false);
-      onFinished?.();
+      onFinishedRef.current?.();
     }, unmountMs);
 
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(doneTimer);
     };
-  }, [reducedMotion, onFinished]);
+  }, [visible, reducedMotion]);
 
   if (!visible) return null;
 
@@ -68,8 +99,8 @@ export const EnmmoeIntro: React.FC<EnmmoeIntroProps> = ({
       style={{
         opacity: fadingOut ? 0 : 1,
         transition: reducedMotion
-          ? 'opacity 180ms ease-out'
-          : 'opacity 340ms cubic-bezier(0.16, 1, 0.3, 1)',
+          ? 'opacity 140ms ease-out'
+          : 'opacity 270ms cubic-bezier(0.16, 1, 0.3, 1)',
       }}
       aria-hidden="true"
     >

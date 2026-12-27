@@ -103,13 +103,13 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
   }
 
   const accountTypeLabel = currentUser.isPublisher
-    ? 'Publisher'
+    ? t('account_type_publisher', 'Publisher')
     : currentUser.isAuthor
-    ? 'Creator'
+    ? t('account_type_creator', 'Creator')
     : currentUser.verificationBadge === 'official'
-    ? 'Official'
+    ? t('account_type_official', 'Official')
     : currentUser.isPremium
-    ? 'Premium'
+    ? t('account_type_premium', 'Premium')
     : currentUser.isVerified
     ? t('verified', 'Verified')
     : '';
@@ -129,7 +129,7 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
       className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
     >
       {/* Native iOS Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
         <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
           <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton id="account-info-back-btn" onClick={onBack} />
@@ -151,7 +151,7 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
             id="account-info-email-row"
             type="button"
             onClick={onOpenEmailSheet}
-            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
           >
             <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
               {t('email', 'Email')}
@@ -166,10 +166,13 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
                 {displayEmail || t('add_email', 'Add email')}
               </span>
               {displayEmail && isEmailVerified && (
-                <CheckCircle2
-                  className="w-4 h-4 text-[#0A84FF] shrink-0"
+                <span
+                  role="img"
                   aria-label={t('verified', 'Verified')}
-                />
+                  className="inline-flex shrink-0"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[#0A84FF]" />
+                </span>
               )}
               <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
             </div>
@@ -181,7 +184,7 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
               id="account-info-email-status-row"
               type="button"
               onClick={onOpenEmailSheet}
-              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
             >
               <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
                 {t('email_status', 'Email Status')}
@@ -209,7 +212,7 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
               <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
                 {row.label}
               </span>
-              <span className="text-[15px] text-[#8E8E93] text-right truncate min-w-0">
+              <span className="text-[15px] text-[#8E8E93] text-end truncate min-w-0">
                 {row.value}
               </span>
             </div>

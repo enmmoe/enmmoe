@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Check, Ban } from 'lucide-react';
+import { Ban, Check } from 'lucide-react';
 import { BackButton } from './BackButton';
 import { triggerHaptic } from '../utils/telegram';
 import { useLanguage } from '../utils/i18n';
@@ -387,7 +387,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
                         >
                           {isDefault ? (
                             <div className="flex items-center gap-1">
-                              <Ban className="w-3 h-3 text-white/80" />
+                              <Ban className="w-3.5 h-3.5 text-[#8E8E93]" />
                               <span className="text-[11px] font-medium text-white tracking-tight">
                                 Default
                               </span>

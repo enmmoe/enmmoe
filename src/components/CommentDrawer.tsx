@@ -123,7 +123,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
               comment.isLiked ? 'text-[#0A84FF] font-semibold' : ''
             }`}
           >
-            <Heart className={`w-3.5 h-3.5 ${comment.isLiked ? 'fill-current' : ''}`} />
+            <Heart className={`w-3.5 h-3.5 ${comment.isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
             <span className="tabular-nums">
               {comment.likesCount > 0 ? comment.likesCount : t('like', 'Like')}
             </span>
@@ -206,7 +206,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
           {replyingTo && (
             <div className="flex items-center justify-between px-3 py-1.5 mb-2 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[13px] text-[#8E8E93]">
               <div className="flex items-center gap-1.5">
-                <CornerDownRight className="w-3.5 h-3.5 text-[#0A84FF]" />
+                <CornerDownRight className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                 <span>
                   {t('replying_to', 'Replying to')} <strong className="text-black dark:text-white">@{replyingTo.username}</strong>
                 </span>
@@ -215,9 +215,9 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                 type="button"
                 onClick={() => setReplyingTo(null)}
                 aria-label={t('cancel', 'Cancel')}
-                className="text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                className="inline-flex items-center justify-center hover:opacity-80 cursor-pointer transition-opacity"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5 text-[#8E8E93]" />
               </button>
             </div>
           )}

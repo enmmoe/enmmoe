@@ -100,13 +100,13 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const renderIcon = (type: ToastType) => {
     switch (type) {
       case 'success':
-        return <CheckCircle2 className="w-4 h-4 text-[#0A84FF] shrink-0" />;
+        return <CheckCircle2 className="w-[18px] h-[18px] text-[#0A84FF] shrink-0" />;
       case 'error':
-        return <AlertCircle className="w-4 h-4 text-black dark:text-white shrink-0" />;
+        return <AlertCircle className="w-[18px] h-[18px] text-[#FF3B30] shrink-0" />;
       case 'offline':
-        return <WifiOff className="w-4 h-4 text-[#8E8E93] shrink-0" />;
+        return <WifiOff className="w-[18px] h-[18px] text-[#8E8E93] shrink-0" />;
       default:
-        return <Info className="w-4 h-4 text-[#0A84FF] shrink-0" />;
+        return <Info className="w-[18px] h-[18px] text-[#0A84FF] shrink-0" />;
     }
   };
 
@@ -148,7 +148,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 type="button"
                 onClick={() => dismissToast(toast.id)}
                 aria-label={tr('dismiss_notification', 'Dismiss notification')}
-                className="text-[#8E8E93] hover:text-black dark:hover:text-white p-0.5 rounded-full cursor-pointer shrink-0"
+                className="min-w-[44px] min-h-[44px] -my-2 -me-2 flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white rounded-full cursor-pointer shrink-0 bg-transparent border-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

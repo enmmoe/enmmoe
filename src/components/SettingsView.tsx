@@ -2,17 +2,20 @@ import React, { useState, useEffect } from 'react';
 import {
   AlertCircle,
   Bell,
+  BookOpen,
   Bookmark,
   CheckCircle2,
   ChevronRight,
   Globe,
   HelpCircle,
   Info,
+  KeyRound,
   Lock,
   LogOut,
+  MonitorSmartphone,
   Moon,
-  Send,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   UserCircle2,
   UserMinus,
@@ -28,20 +31,30 @@ import { BlockedAccountsScreen } from './BlockedAccountsScreen';
 import { CloseFriendsScreen } from './CloseFriendsScreen';
 import { ProfilePrivacyModal } from './ProfilePrivacyModal';
 import { EnmmoeFlame } from './EnmmoeFlame';
-import { SocialPost, User } from '../types';
+import { NotificationPreferences, SocialPost, User } from '../types';
 import { SUPPORTED_LANGUAGES, formatLocalizedTime, useLanguage } from '../utils/i18n';
+import { setActiveImageQualityTier } from '../utils/imagekit';
 import {
+  TEXT_SIZE_OPTIONS,
+  TextSizeOption,
+  applyTextSizeToDocument,
   isWithinQuietHours,
+  loadMediaPrefs,
+  loadNotificationPrefs,
   loadQuietPrefs,
+  saveMediaPrefs,
+  saveNotificationPrefs,
   saveQuietPrefs,
 } from '../utils/streaks';
 import {
+  IS_PRODUCTION_BUILD,
   apiFetch,
   authApi,
   ensureAuthSession,
   hasAuthenticatedSession,
   socialApi,
 } from '../utils/socialSync';
+import { fetchStudioStatus } from '../utils/adminCatalogApi';
 import { EmojiText } from './AppleEmoji';
 import { INITIAL_CREATORS } from '../data/socialMockData';
 import {
@@ -64,12 +77,14 @@ interface SettingsViewProps {
   onToggleBlockUser?: (targetUserId: string, block: boolean) => void;
   onToggleSavePost?: (postId: string) => void;
   onDeleteAccount?: () => void;
+  onPermanentAccountDeleted?: () => void;
   onOpenAuthModal?: () => void;
   onLogout?: () => void;
   onOpenEditProfile?: () => void;
+  onOpenStudio?: () => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({
+export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   currentUser,
   creators,
   posts = [],
@@ -78,10 +93,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleBlockUser,
   onToggleSavePost,
   onDeleteAccount,
+  onPermanentAccountDeleted,
   onOpenAuthModal,
   onLogout,
+  onOpenStudio,
 }) => {
   const { language, t, isRtl } = useLanguage();
+  const [studioAuthorized, setStudioAuthorized] = useState(false);
+
+  useEffect(() => {
+    setStudioAuthorized(false);
+    if (!onOpenStudio || !hasAuthenticatedSession()) return;
+    let cancelled = false;
+    fetchStudioStatus({ suppressSessionExpired: true })
+      .then((res) => {
+        if (!cancelled) setStudioAuthorized(Boolean(res.authorized));
+      })
+      .catch(() => {
+        if (!cancelled) setStudioAuthorized(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser.id, onOpenStudio]);
 
   const [activeSubScreen, setActiveSubScreen] = useState<
     'language' | 'account' | 'blocked' | 'close_friends' | null
@@ -97,9 +131,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [activeSubModal, setActiveSubModal] = useState<
     | null
     | 'privacy'
+    | 'appearance'
+    | 'media'
+    | 'security'
+    | 'sessions'
     | 'mute'
     | 'favourite'
     | 'delete_account'
+    | 'permanent_delete'
     | 'email'
     | 'help'
     | 'about'
@@ -113,33 +152,51 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     text: string;
   } | null>(null);
 
-  // Quiet Hours & Sensory Preferences
+  // Quiet Hours, Sensory, Notification & Media Preferences
   const [quietPrefs, setQuietPrefs] = useState(() => loadQuietPrefs());
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(() =>
+    loadNotificationPrefs()
+  );
+  const [mediaPrefs, setMediaPrefs] = useState(() => loadMediaPrefs());
+
+  // Password Change State
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [passwordStatus, setPasswordStatus] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  // Active Sessions State
+  const [sessionsList, setSessionsList] = useState<
+    Array<{
+      sessionId: string;
+      deviceLabel: string;
+      issuedAt: number;
+      lastSeenAt: number;
+      expiresAt: number;
+      isCurrent: boolean;
+    }>
+  >([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
+
+  // Permanent Account Deletion State
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   // Email & Verification State (always sourced from the real signed-in user)
   const [email, setEmail] = useState<string>(currentUser.email || '');
   const [isEmailVerified, setIsEmailVerified] = useState<boolean>(
     Boolean(currentUser.isEmailVerified)
   );
-  const [emailInput, setEmailInput] = useState<string>(currentUser.email || '');
-  const [isEditingEmail, setIsEditingEmail] = useState<boolean>(false);
-  const [verificationCode, setVerificationCode] = useState<string>('');
-  const [isSendingCode, setIsSendingCode] = useState<boolean>(false);
-  const [isVerifyingCode, setIsVerifyingCode] = useState<boolean>(false);
-  const [codeSentSuccess, setCodeSentSuccess] = useState<boolean>(false);
-  const [codeSentForEmail, setCodeSentForEmail] = useState<string | null>(null);
-  const [codeSentViaRelay, setCodeSentViaRelay] = useState<boolean>(false);
-  const [resendCooldown, setResendCooldown] = useState<number>(0);
-  const [devPreviewCode, setDevPreviewCode] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [emailStatus, setEmailStatus] = useState<string | null>(null);
-
-  // Email messaging
-  const [messageSubject, setMessageSubject] = useState<string>('Account Activity Update');
-  const [messageBody, setMessageBody] = useState<string>(
-    'Hello! This is a notification dispatched from your enmmoe settings.'
-  );
-  const [isSendingMessage, setIsSendingMessage] = useState<boolean>(false);
   const [emailLogs, setEmailLogs] = useState<
     Array<{
       id: string;
@@ -172,7 +229,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     const nextEmail = (currentUser.email || '').trim();
     setEmail(nextEmail);
-    setEmailInput(nextEmail);
     setIsEmailVerified(Boolean(currentUser.isEmailVerified));
     setMutedUserIds(currentUser.mutedUserIds || []);
     setQuietPrefs((prev) => ({
@@ -189,21 +245,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       showStreakBadges: currentUser.showStreakBadges ?? prev.showStreakBadges,
       textSize: currentUser.textSize ?? prev.textSize ?? 'default',
     }));
+    if (currentUser.notificationPrefs) {
+      setNotifPrefs((prev) => ({ ...prev, ...currentUser.notificationPrefs }));
+    }
+    if (currentUser.mediaPrefs) {
+      setMediaPrefs((prev) => ({ ...prev, ...currentUser.mediaPrefs }));
+    }
   }, [currentUser]);
 
   const updateQuietAndSensory = (partial: Partial<typeof quietPrefs>) => {
     const next = saveQuietPrefs(partial);
     setQuietPrefs(next);
+    if (partial.textSize) {
+      applyTextSizeToDocument(partial.textSize);
+    }
     onUpdateUser(partial);
   };
 
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = setInterval(() => {
-      setResendCooldown((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [resendCooldown]);
+  const updateNotifCategory = (key: keyof NotificationPreferences, value: boolean) => {
+    const next = saveNotificationPrefs({ [key]: value });
+    setNotifPrefs(next);
+    onUpdateUser({ notificationPrefs: next });
+  };
+
+  const updateMediaPref = <K extends keyof typeof mediaPrefs>(
+    key: K,
+    value: (typeof mediaPrefs)[K]
+  ) => {
+    const next = saveMediaPrefs({ [key]: value });
+    setMediaPrefs(next);
+    if (key === 'imageQuality') {
+      setActiveImageQualityTier(next.imageQuality);
+    }
+    onUpdateUser({ mediaPrefs: next });
+  };
 
   const fetchEmailLogs = async (targetEmail?: string) => {
     const e = (targetEmail || email || '').trim().toLowerCase();
@@ -223,6 +298,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const loadSessions = async () => {
+    if (!hasAuthenticatedSession()) return;
+    setIsLoadingSessions(true);
+    setSessionsError(null);
+    try {
+      const res = await authApi.listSessions();
+      if (res.success && Array.isArray(res.sessions)) {
+        setSessionsList(res.sessions);
+      }
+    } catch (err: any) {
+      setSessionsError(err?.message || t('sessions_load_failed', 'Could not load active sessions.'));
+    } finally {
+      setIsLoadingSessions(false);
+    }
+  };
+
   useEffect(() => {
     if (activeSubModal === 'email') {
       setEmailError(null);
@@ -231,6 +322,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
     if (activeSubModal === 'help') {
       setFeedbackStatus(null);
+    }
+    if (activeSubModal === 'security') {
+      setPasswordStatus(null);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+    }
+    if (activeSubModal === 'sessions') {
+      void loadSessions();
+    }
+    if (activeSubModal === 'permanent_delete') {
+      setDeletePassword('');
+      setDeleteConfirmText('');
+      setDeleteError(null);
     }
   }, [activeSubModal]);
 
@@ -254,7 +359,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         const updates: Partial<User> = {};
         if (authEmail && authEmail !== currentUser.email) {
           setEmail(authEmail);
-          setEmailInput((prev) => (isEditingEmail ? prev : authEmail));
           updates.email = authEmail;
         }
         if (authVerified !== undefined && authVerified !== Boolean(currentUser.isEmailVerified)) {
@@ -273,168 +377,140 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, [activeSubScreen, activeSubModal, currentUser.id]);
 
-  const handleSendVerificationCode = async (targetEmail?: string) => {
-    if (isSendingCode) return;
-    const toVerify = (targetEmail || emailInput || email).trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toVerify)) {
-      setEmailError('Please enter a valid email address');
-      return;
-    }
-    if (codeSentSuccess && codeSentForEmail === toVerify && resendCooldown > 0) {
-      return;
-    }
-    setEmailError(null);
-    setEmailStatus(null);
-    setIsSendingCode(true);
-    try {
-      await ensureAuthSession(currentUser.id);
-      const res = await apiFetch('/api/email/send-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: toVerify,
-          userName: currentUser.name,
-        }),
+  const emailChangeUnavailableMsg = t(
+    'email_change_unavailable_notice',
+    'Changing or updating your linked email address is not yet available. Your current registered email and verification status remain unchanged.'
+  );
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isChangingPassword) return;
+    setPasswordStatus(null);
+    if (!currentPassword || !newPassword) {
+      setPasswordStatus({
+        kind: 'error',
+        text: t('password_fields_required', 'Please enter your current and new password.'),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.success) {
-        setEmailError(data?.error || `Failed to send verification code (${res.status})`);
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordStatus({
+        kind: 'error',
+        text: t('at_least_8_chars', 'At least 8 characters'),
+      });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordStatus({
+        kind: 'error',
+        text: t('passwords_do_not_match', 'New passwords do not match.'),
+      });
+      return;
+    }
+    setIsChangingPassword(true);
+    try {
+      const res = await authApi.changePassword({ currentPassword, newPassword });
+      if (res.success) {
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmNewPassword('');
+        setPasswordStatus({
+          kind: 'success',
+          text: t(
+            'password_changed_success',
+            'Password updated. Other active sessions were signed out.'
+          ),
+        });
+      }
+    } catch (err: any) {
+      setPasswordStatus({
+        kind: 'error',
+        text: err?.message || t('password_change_failed', 'Could not update password.'),
+      });
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
+  const handleRevokeSession = async (sessionId: string) => {
+    if (revokingSessionId) return;
+    setRevokingSessionId(sessionId);
+    setSessionsError(null);
+    try {
+      const res = await authApi.revokeSession(sessionId);
+      if (res.revokedCurrent) {
+        onLogout?.();
         return;
       }
+      setSessionsList((prev) => prev.filter((s) => s.sessionId !== sessionId));
+    } catch (err: any) {
+      setSessionsError(err?.message || t('session_revoke_failed', 'Could not sign out session.'));
+    } finally {
+      setRevokingSessionId(null);
+    }
+  };
 
-      const deliveredViaRelay = data.smtpSent === true;
-      const previewCode = typeof data.previewCode === 'string' ? data.previewCode : null;
-
-      if (!deliveredViaRelay && !previewCode) {
-        setCodeSentSuccess(false);
-        setCodeSentForEmail(null);
-        setCodeSentViaRelay(false);
-        setEmailError('Email delivery failed. Please try again later.');
-        return;
-      }
-
-      setEmailInput(toVerify);
-      setCodeSentForEmail(toVerify);
-      setCodeSentViaRelay(deliveredViaRelay);
-      setCodeSentSuccess(true);
-      setVerificationCode('');
-      setResendCooldown(60);
-      setDevPreviewCode(previewCode);
-      setEmailStatus(
-        deliveredViaRelay
-          ? `Verification code sent to ${toVerify}`
-          : `Preview mode: code generated for ${toVerify} (no email sent)`
+  const handleRevokeOthers = async () => {
+    setSessionsError(null);
+    try {
+      await authApi.revokeOtherSessions();
+      setSessionsList((prev) => prev.filter((s) => s.isCurrent));
+    } catch (err: any) {
+      setSessionsError(
+        err?.message || t('sessions_revoke_others_failed', 'Could not sign out other sessions.')
       );
-    } catch {
-      setEmailError('Network error while sending verification code');
-    } finally {
-      setIsSendingCode(false);
     }
   };
 
-  const handleVerifyCode = async () => {
-    if (isVerifyingCode) return;
-    const cleanCode = verificationCode.trim();
-    if (!/^\d{6}$/.test(cleanCode)) {
-      setEmailError('Please enter the 6-digit verification code');
+  const handleConfirmPermanentDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isDeletingAccount) return;
+    setDeleteError(null);
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      setDeleteError(t('type_delete_to_confirm', 'Type DELETE to confirm permanent account removal.'));
       return;
     }
-    const targetEmail = (codeSentForEmail || emailInput || email).trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-      setEmailError('Please enter a valid email address');
-      return;
-    }
-    setEmailError(null);
-    setEmailStatus(null);
-    setIsVerifyingCode(true);
+    setIsDeletingAccount(true);
     try {
-      const res = await apiFetch('/api/email/verify-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: targetEmail,
-          code: cleanCode,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data?.success && data?.isVerified === true) {
-        const verifiedEmail =
-          typeof data.email === 'string' && data.email.trim()
-            ? data.email.trim().toLowerCase()
-            : targetEmail;
-        setEmail(verifiedEmail);
-        setEmailInput(verifiedEmail);
-        setIsEmailVerified(true);
-        setCodeSentSuccess(false);
-        setCodeSentForEmail(null);
-        setCodeSentViaRelay(false);
-        setVerificationCode('');
-        setDevPreviewCode(null);
-        setIsEditingEmail(false);
-        onUpdateUser({ email: verifiedEmail, isEmailVerified: true });
-        setEmailStatus('Email verified');
-        fetchEmailLogs(verifiedEmail);
-      } else {
-        setEmailError(data?.error || 'Invalid or expired code');
+      await authApi.deleteAccount(deletePassword || undefined);
+      setActiveSubModal(null);
+      if (onPermanentAccountDeleted) {
+        onPermanentAccountDeleted();
+      } else if (onDeleteAccount) {
+        onDeleteAccount();
+      } else if (onOpenAuthModal) {
+        onOpenAuthModal();
       }
-    } catch {
-      setEmailError('Verification failed. Please try again.');
+    } catch (err: any) {
+      setDeleteError(
+        err?.message || t('delete_account_failed', 'Could not permanently delete account.')
+      );
     } finally {
-      setIsVerifyingCode(false);
-    }
-  };
-
-  const handleSendMessageToEmail = async () => {
-    if (isSendingMessage) return;
-    const targetEmail = (email || emailInput || '').trim().toLowerCase();
-    if (!targetEmail || !messageSubject.trim() || !messageBody.trim()) {
-      setEmailError('Please fill in email, subject, and message');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-      setEmailError('Please enter a valid email address');
-      return;
-    }
-    setEmailError(null);
-    setEmailStatus(null);
-    setIsSendingMessage(true);
-    try {
-      await ensureAuthSession(currentUser.id);
-      const res = await apiFetch('/api/email/send-message', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: targetEmail,
-          subject: messageSubject.trim(),
-          message: messageBody.trim(),
-          userName: currentUser.name,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.success) {
-        setEmailError(data?.error || `Failed to dispatch email (${res.status})`);
-        return;
-      }
-      if (data.smtpSent === true) {
-        setEmailStatus(`Email sent to ${targetEmail}`);
-        fetchEmailLogs(targetEmail);
-      } else {
-        setEmailError(
-          'Email was not delivered by the mail relay. Check the relay status and try again.'
-        );
-      }
-    } catch {
-      setEmailError('Network error while sending email');
-    } finally {
-      setIsSendingMessage(false);
+      setIsDeletingAccount(false);
     }
   };
 
   const currentLangObj = SUPPORTED_LANGUAGES.find((l) => l.code === language);
   const currentLangLabel = currentLangObj ? currentLangObj.nativeName : 'English';
-  const isDark = currentUser.theme === 'dark';
+  const prefersDarkSystem =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark =
+    currentUser.theme === 'dark' || (currentUser.theme === 'system' && prefersDarkSystem);
+  const themeLabel =
+    currentUser.theme === 'system'
+      ? t('theme_system', 'System')
+      : currentUser.theme === 'light'
+      ? t('theme_light', 'Light')
+      : t('theme_dark', 'Dark');
 
-  const creatorsList = creators && creators.length > 0 ? creators : INITIAL_CREATORS;
+  const creatorsList =
+    creators && creators.length > 0
+      ? creators
+      : IS_PRODUCTION_BUILD
+      ? []
+      : INITIAL_CREATORS;
   const mutedUsers = creatorsList.filter((c) => mutedUserIds.includes(c.id));
   const blockedCount = new Set(currentUser.blockedUserIds || []).size;
   const closeFriendsCount = new Set(currentUser.closeFriendIds || []).size;
@@ -493,7 +569,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ) : (
         <>
           {/* Navigation Bar */}
-          <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+          <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
             <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
               <div className="min-w-[76px] shrink-0 flex items-center justify-start">
                 <BackButton id="settings-back-btn" onClick={onBack} />
@@ -514,7 +590,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="settings-item-account"
                 type="button"
                 onClick={() => setActiveSubScreen('account')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={UserCircle2} bg="#0A84FF" />
@@ -524,10 +600,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
 
               <button
+                id="settings-item-security"
+                type="button"
+                onClick={() => setActiveSubModal('security')}
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <IosSettingIcon icon={KeyRound} bg="#5856D6" />
+                  <span className="text-[17px] truncate">
+                    {t('password_and_security', 'Password & Security')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+              </button>
+
+              <button
+                id="settings-item-sessions"
+                type="button"
+                onClick={() => setActiveSubModal('sessions')}
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <IosSettingIcon icon={MonitorSmartphone} bg="#34C759" />
+                  <span className="text-[17px] truncate">
+                    {t('active_sessions', 'Active Sessions')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+              </button>
+
+              {onOpenStudio && studioAuthorized && (
+                <button
+                  id="settings-item-publishing-studio"
+                  type="button"
+                  onClick={onOpenStudio}
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <IosSettingIcon icon={BookOpen} bg="#0A84FF" />
+                    <span className="text-[17px] font-medium truncate">
+                      {t('studio_title', 'Publishing Studio')}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+                </button>
+              )}
+
+              <button
                 id="settings-item-privacy"
                 type="button"
                 onClick={() => setActiveSubModal('privacy')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Lock} bg="#30B0C7" />
@@ -540,7 +663,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="settings-item-close-friends"
                 type="button"
                 onClick={() => setActiveSubScreen('close_friends')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Users} bg="#FF9500" />
@@ -560,7 +683,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="settings-item-blocked"
                 type="button"
                 onClick={() => setActiveSubScreen('blocked')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={UserMinus} bg="#FF3B30" />
@@ -576,23 +699,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </button>
 
-              <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
+              <button
+                id="settings-item-appearance"
+                type="button"
+                onClick={() => setActiveSubModal('appearance')}
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Moon} bg="#5856D6" />
-                  <span className="text-[17px] truncate">{t('dark_appearance', 'Dark Appearance')}</span>
+                  <span className="text-[17px] truncate">{t('appearance_title', 'Appearance')}</span>
                 </div>
-                <Toggle
-                  checked={isDark}
-                  onChange={(val) => onUpdateUser({ theme: val ? 'dark' : 'light' })}
-                  ariaLabel={t('dark_appearance', 'Toggle dark appearance')}
-                />
-              </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[15px] text-[#8E8E93]">{themeLabel}</span>
+                  <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
+                </div>
+              </button>
+
+              <button
+                id="settings-item-media"
+                type="button"
+                onClick={() => setActiveSubModal('media')}
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <IosSettingIcon icon={SlidersHorizontal} bg="#0A84FF" />
+                  <span className="text-[17px] truncate">
+                    {t('media_and_playback', 'Media & Playback')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+              </button>
 
               <button
                 id="settings-item-language"
                 type="button"
                 onClick={() => setActiveSubScreen('language')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Globe} bg="#0A84FF" />
@@ -620,11 +762,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="settings-item-mute"
                 type="button"
                 onClick={() => setActiveSubModal('mute')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Bell} bg="#FF3B30" />
-                  <span className="text-[17px] truncate">{t('notifications_mute', 'Mute')}</span>
+                  <span className="text-[17px] truncate">{t('notifications_mute', 'Notifications & Mute')}</span>
                 </div>
                 <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
               </button>
@@ -633,7 +775,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="settings-item-favourite"
                 type="button"
                 onClick={() => setActiveSubModal('favourite')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Bookmark} bg="#0A84FF" />
@@ -651,7 +793,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="settings-item-help"
                 type="button"
                 onClick={() => setActiveSubModal('help')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={HelpCircle} bg="#0A84FF" />
@@ -664,7 +806,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="settings-item-about"
                 type="button"
                 onClick={() => setActiveSubModal('about')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Info} bg="#8E8E93" />
@@ -681,7 +823,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   id="settings-item-switch-account"
                   type="button"
                   onClick={onOpenAuthModal}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <IosSettingIcon icon={UserCircle2} bg="#0A84FF" />
@@ -698,7 +840,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   id="settings-item-logout"
                   type="button"
                   onClick={onLogout}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <IosSettingIcon icon={LogOut} bg="#FF9500" />
@@ -714,12 +856,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="settings-item-delete-account"
                 type="button"
                 onClick={() => setActiveSubModal('delete_account')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <IosSettingIcon icon={Trash2} bg="#FF9500" />
+                  <span className="text-[17px] font-medium text-[#FF9500] truncate">
+                    {t('clear_local_data', 'Clear Local Data & Log Out')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
+              </button>
+
+              <button
+                id="settings-item-permanent-delete"
+                type="button"
+                onClick={() => setActiveSubModal('permanent_delete')}
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Trash2} bg="#FF3B30" />
                   <span className="text-[17px] font-medium text-[#FF3B30] dark:text-[#FF453A] truncate">
-                    {t('delete_account', 'Delete Account')}
+                    {t('delete_account_permanently', 'Delete Account Permanently')}
                   </span>
                 </div>
                 <ChevronRight className="w-4 h-4 text-[#C7C7CC] shrink-0 rtl:rotate-180" />
@@ -734,7 +891,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         isOpen={activeSubModal === 'email'}
         onClose={() => {
           setActiveSubModal(null);
-          setIsEditingEmail(false);
           setEmailError(null);
           setEmailStatus(null);
         }}
@@ -743,21 +899,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="p-4 space-y-4">
           {emailError && (
             <div className="p-3 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/25 dark:border-white/25 text-black dark:text-white text-[14px] font-medium flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
               <span>{emailError}</span>
             </div>
           )}
           {emailStatus && (
             <p className="px-1 text-[13px] font-medium text-[#0A84FF] flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#0A84FF] shrink-0" />
               <span>{emailStatus}</span>
             </p>
           )}
 
           <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-semibold text-[#8E8E93] uppercase">
-                Linked Email
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-[#8E8E93] uppercase text-start">
+                {t('linked_email', 'Linked Email')}
               </span>
               <span
                 className={`text-[13px] font-semibold ${
@@ -766,220 +922,414 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     : 'text-[#8E8E93]'
                 }`}
               >
-                {isEmailVerified ? 'Verified' : 'Unverified'}
+                {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
               </span>
             </div>
 
-            {isEmailVerified && !isEditingEmail ? (
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[16px] font-medium truncate">{email}</p>
-                <Button
-                  id="email-change-btn"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setIsEditingEmail(true);
-                    setCodeSentSuccess(false);
-                    setCodeSentForEmail(null);
-                    setCodeSentViaRelay(false);
-                    setVerificationCode('');
-                    setDevPreviewCode(null);
-                    setEmailError(null);
-                    setEmailStatus(null);
-                  }}
-                  className="bg-white dark:bg-[#1C1C1E]"
-                >
-                  Change
-                </Button>
-              </div>
-            ) : (() => {
-              const normalizedEmailInput = emailInput.trim().toLowerCase();
-              const isCodeActiveForInput =
-                codeSentSuccess && codeSentForEmail === normalizedEmailInput;
-              const isSendDisabled =
-                isSendingCode ||
-                !normalizedEmailInput ||
-                (isCodeActiveForInput && resendCooldown > 0);
-              return (
-                <div className="space-y-3">
-                  <div className="flex gap-2">
-                    <TextField
-                      type="email"
-                      inputMode="email"
-                      autoComplete="email"
-                      value={emailInput}
-                      onChange={(e) => {
-                        const nextVal = e.target.value;
-                        setEmailInput(nextVal);
-                        if (
-                          codeSentForEmail &&
-                          nextVal.trim().toLowerCase() !== codeSentForEmail
-                        ) {
-                          setCodeSentSuccess(false);
-                          setCodeSentForEmail(null);
-                          setCodeSentViaRelay(false);
-                          setVerificationCode('');
-                          setDevPreviewCode(null);
-                        }
-                        if (emailError) setEmailError(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !isSendDisabled) {
-                          e.preventDefault();
-                          handleSendVerificationCode(emailInput);
-                        }
-                      }}
-                      placeholder={t('email_placeholder_example', 'name@example.com')}
-                    />
-                    <Button
-                      id="email-send-verification-btn"
-                      variant="primary"
-                      size="md"
-                      loading={isSendingCode}
-                      disabled={isSendDisabled}
-                      onClick={() => handleSendVerificationCode(emailInput)}
-                    >
-                      {isCodeActiveForInput
-                        ? resendCooldown > 0
-                          ? `${resendCooldown}s`
-                          : 'Resend'
-                        : 'Send'}
-                    </Button>
-                  </div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[16px] font-medium truncate text-start">
+                {email || t('no_email_linked', 'No email linked')}
+              </p>
+              <Button
+                id="email-change-btn"
+                variant="secondary"
+                size="sm"
+                disabled
+                aria-disabled="true"
+                className="bg-white dark:bg-[#1C1C1E] opacity-60 shrink-0"
+              >
+                {email ? t('change', 'Change') : t('unavailable', 'Unavailable')}
+              </Button>
+            </div>
 
-                  {isEditingEmail && isEmailVerified && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsEditingEmail(false);
-                          setEmailInput(email);
-                          setCodeSentSuccess(false);
-                          setCodeSentForEmail(null);
-                          setCodeSentViaRelay(false);
-                          setVerificationCode('');
-                          setDevPreviewCode(null);
-                          setEmailError(null);
-                          setEmailStatus(null);
-                        }}
-                        className="text-[13px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-
-                  {isCodeActiveForInput && (
-                    <div className="space-y-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
-                      {!codeSentViaRelay && devPreviewCode && (
-                        <div className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[13px]">
-                          <span className="flex items-center gap-1.5">
-                            <ShieldCheck className="w-4 h-4 text-[#0A84FF]" />
-                            Preview code (no email sent): <strong className="tabular-nums">{devPreviewCode}</strong>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setVerificationCode(devPreviewCode)}
-                            className="text-[#0A84FF] font-semibold cursor-pointer"
-                          >
-                            Fill
-                          </button>
-                        </div>
-                      )}
-
-                      <div className="flex gap-2">
-                        <TextField
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          maxLength={6}
-                          value={verificationCode}
-                          onChange={(e) => {
-                            setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6));
-                            if (emailError) setEmailError(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (
-                              e.key === 'Enter' &&
-                              !isVerifyingCode &&
-                              verificationCode.trim().length === 6
-                            ) {
-                              e.preventDefault();
-                              handleVerifyCode();
-                            }
-                          }}
-                          placeholder={t('six_digit_code', '6-digit code')}
-                        />
-                        <Button
-                          id="email-verify-code-btn"
-                          variant="primary"
-                          size="md"
-                          loading={isVerifyingCode}
-                          disabled={isVerifyingCode || verificationCode.trim().length !== 6}
-                          onClick={handleVerifyCode}
-                        >
-                          Verify
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+            <div
+              id="email-change-unavailable-notice"
+              role="note"
+              className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-[13px] text-[#8E8E93] leading-relaxed flex items-start gap-2.5 text-start"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#0A84FF] shrink-0 mt-0.5" />
+              <span>{emailChangeUnavailableMsg}</span>
+            </div>
           </div>
 
-          {/* Dispatch Message to Email */}
-          <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-3">
-            <p className="text-[13px] font-semibold text-[#8E8E93] uppercase">
-              Send Notification Email
-            </p>
-            <TextField
-              value={messageSubject}
-              onChange={(e) => setMessageSubject(e.target.value)}
-              placeholder={t('subject', 'Subject')}
-            />
-            <textarea
-              rows={3}
-              value={messageBody}
-              onChange={(e) => setMessageBody(e.target.value)}
-              placeholder={t('message_body_placeholder', 'Message body...')}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[15px] border border-black/[0.06] dark:border-white/[0.08] focus:border-[#0A84FF] resize-none outline-none"
-            />
-            <Button
-              id="email-send-message-btn"
-              variant="primary"
-              size="md"
-              fullWidth
-              loading={isSendingMessage}
-              disabled={
-                isSendingMessage ||
-                !(email || emailInput).trim() ||
-                !messageSubject.trim() ||
-                !messageBody.trim()
-              }
-              leftIcon={<Send className="w-4 h-4" />}
-              onClick={handleSendMessageToEmail}
-            >
-              Send Email
-            </Button>
+          {emailLogs.length > 0 && (
+            <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2">
+              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase text-start">
+                {t('recent_logs', 'Recent Logs')}
+              </p>
+              {emailLogs.slice(0, 3).map((log) => (
+                <div
+                  key={log.id}
+                  className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[13px] text-start"
+                >
+                  <p className="font-semibold truncate">{log.subject}</p>
+                  <p className="text-[#8E8E93] text-[12px]">
+                    {formatLocalizedTime(log.timestamp, language)} · {log.status}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </BottomSheet>
 
-            {emailLogs.length > 0 && (
-              <div className="pt-2 space-y-1.5">
-                <p className="text-[12px] font-semibold text-[#8E8E93]">{t('recent_logs', 'Recent Logs')}</p>
-                {emailLogs.slice(0, 3).map((log) => (
-                  <div
-                    key={log.id}
-                    className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[13px]"
+      {/* Appearance & Accessibility Sheet */}
+      <BottomSheet
+        isOpen={activeSubModal === 'appearance'}
+        onClose={() => setActiveSubModal(null)}
+        title={t('appearance_title', 'Appearance')}
+      >
+        <div className="p-4 space-y-5">
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+              {t('theme_mode', 'Theme')}
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'system', label: t('theme_system', 'System') },
+                  { id: 'light', label: t('theme_light', 'Light') },
+                  { id: 'dark', label: t('theme_dark', 'Dark') },
+                ] as const
+              ).map((opt) => {
+                const active = (currentUser.theme || 'dark') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateUser({ theme: opt.id })}
+                    className={`min-h-[44px] px-3 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
+                      active
+                        ? 'bg-[#0A84FF] text-white'
+                        : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
+                    }`}
                   >
-                    <p className="font-semibold truncate">{log.subject}</p>
-                    <p className="text-[#8E8E93] text-[12px]">
-                      {formatLocalizedTime(log.timestamp, language)} · {log.status}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+              {t('text_size', 'Text Size')}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {TEXT_SIZE_OPTIONS.map((opt) => {
+                const active = (quietPrefs.textSize || 'default') === opt.id;
+                const labelMap: Record<TextSizeOption, string> = {
+                  small: t('text_size_small', 'Small'),
+                  default: t('text_size_default', 'Default'),
+                  large: t('text_size_large', 'Large'),
+                  xlarge: t('text_size_xlarge', 'Extra Large'),
+                };
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => updateQuietAndSensory({ textSize: opt.id })}
+                    className={`min-h-[44px] px-3 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
+                      active
+                        ? 'bg-[#0A84FF] text-white'
+                        : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
+                    }`}
+                  >
+                    {labelMap[opt.id]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <div className="text-start">
+                <p className="text-[16px] font-medium">{t('reduce_motion', 'Reduce Motion')}</p>
+                <p className="text-[12px] text-[#8E8E93]">
+                  {t('reduce_motion_desc', 'Minimize transitions and animations')}
+                </p>
+              </div>
+              <Toggle
+                checked={quietPrefs.reduceMotion}
+                onChange={(v) => updateQuietAndSensory({ reduceMotion: v })}
+                ariaLabel={t('reduce_motion', 'Reduce Motion')}
+              />
+            </div>
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <div className="text-start">
+                <p className="text-[16px] font-medium">
+                  {t('reduce_transparency', 'Reduce Transparency')}
+                </p>
+                <p className="text-[12px] text-[#8E8E93]">
+                  {t('reduce_transparency_desc', 'Use solid surfaces instead of blur')}
+                </p>
+              </div>
+              <Toggle
+                checked={quietPrefs.reduceTransparency}
+                onChange={(v) => updateQuietAndSensory({ reduceTransparency: v })}
+                ariaLabel={t('reduce_transparency', 'Reduce Transparency')}
+              />
+            </div>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* Media & Playback Sheet */}
+      <BottomSheet
+        isOpen={activeSubModal === 'media'}
+        onClose={() => setActiveSubModal(null)}
+        title={t('media_and_playback', 'Media & Playback')}
+      >
+        <div className="p-4 space-y-5">
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+              {t('image_quality', 'Image Quality')}
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'auto', label: t('quality_auto', 'Auto') },
+                  { id: 'high', label: t('quality_high', 'High') },
+                  { id: 'data_saver', label: t('quality_data_saver', 'Data Saver') },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateMediaPref('imageQuality', opt.id)}
+                  className={`min-h-[44px] px-2 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
+                    mediaPrefs.imageQuality === opt.id
+                      ? 'bg-[#0A84FF] text-white'
+                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+              {t('story_audio_default', 'Story Audio Default')}
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'muted', label: t('audio_muted', 'Muted') },
+                  { id: 'unmuted', label: t('audio_unmuted', 'Unmuted') },
+                  { id: 'remember', label: t('audio_remember', 'Remember') },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateMediaPref('storyAudioDefault', opt.id)}
+                  className={`min-h-[44px] px-2 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
+                    mediaPrefs.storyAudioDefault === opt.id
+                      ? 'bg-[#0A84FF] text-white'
+                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+              {t('video_autoplay', 'Video Autoplay')}
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'always', label: t('autoplay_always', 'Always') },
+                  { id: 'wifi', label: t('autoplay_wifi', 'Wi-Fi') },
+                  { id: 'never', label: t('autoplay_never', 'Never') },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateMediaPref('videoAutoplay', opt.id)}
+                  className={`min-h-[44px] px-2 rounded-xl text-[14px] font-semibold cursor-pointer ios-press ${
+                    mediaPrefs.videoAutoplay === opt.id
+                      ? 'bg-[#0A84FF] text-white'
+                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <span className="text-[16px]">{t('haptics_enabled', 'Haptic Feedback')}</span>
+              <Toggle
+                checked={quietPrefs.hapticsEnabled}
+                onChange={(v) => updateQuietAndSensory({ hapticsEnabled: v })}
+                ariaLabel={t('haptics_enabled', 'Haptic Feedback')}
+              />
+            </div>
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <span className="text-[16px]">{t('sound_effects', 'Sound Effects')}</span>
+              <Toggle
+                checked={quietPrefs.soundEffectsEnabled}
+                onChange={(v) => updateQuietAndSensory({ soundEffectsEnabled: v })}
+                ariaLabel={t('sound_effects', 'Sound Effects')}
+              />
+            </div>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* Password & Security Sheet */}
+      <BottomSheet
+        isOpen={activeSubModal === 'security'}
+        onClose={() => setActiveSubModal(null)}
+        title={t('password_and_security', 'Password & Security')}
+      >
+        <form onSubmit={handleChangePassword} className="p-4 space-y-4">
+          {passwordStatus && (
+            <div
+              className={`p-3 rounded-xl text-[14px] font-medium flex items-center gap-2 ${
+                passwordStatus.kind === 'success'
+                  ? 'bg-[#0A84FF]/10 text-[#0A84FF]'
+                  : 'bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A]'
+              }`}
+            >
+              {passwordStatus.kind === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{passwordStatus.text}</span>
+            </div>
+          )}
+
+          <TextField
+            label={t('current_password', 'Current Password')}
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder={t('current_password', 'Current Password')}
+          />
+          <TextField
+            label={t('new_password', 'New Password')}
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder={t('at_least_8_chars', 'At least 8 characters')}
+          />
+          <TextField
+            label={t('confirm_new_password', 'Confirm New Password')}
+            type="password"
+            autoComplete="new-password"
+            value={confirmNewPassword}
+            onChange={(e) => setConfirmNewPassword(e.target.value)}
+            placeholder={t('confirm_new_password', 'Confirm New Password')}
+          />
+
+          <Button
+            type="submit"
+            variant="primary"
+            size="md"
+            fullWidth
+            loading={isChangingPassword}
+            disabled={isChangingPassword || !currentPassword || !newPassword || !confirmNewPassword}
+          >
+            {t('update_password', 'Update Password')}
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            fullWidth
+            onClick={() => setActiveSubModal('sessions')}
+          >
+            {t('manage_active_sessions', 'Manage Active Sessions')}
+          </Button>
+        </form>
+      </BottomSheet>
+
+      {/* Active Sessions Sheet */}
+      <BottomSheet
+        isOpen={activeSubModal === 'sessions'}
+        onClose={() => setActiveSubModal(null)}
+        title={t('active_sessions', 'Active Sessions')}
+      >
+        <div className="p-4 space-y-4">
+          {sessionsError && (
+            <div className="p-3 rounded-xl bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{sessionsError}</span>
+            </div>
+          )}
+
+          {isLoadingSessions ? (
+            <p className="py-6 text-center text-[14px] text-[#8E8E93]">
+              {t('loading', 'Loading...')}
+            </p>
+          ) : sessionsList.length === 0 ? (
+            <EmptyState
+              icon={<MonitorSmartphone className="w-7 h-7" />}
+              title={t('no_sessions_found', 'No active sessions')}
+              description={t('sessions_empty_desc', 'Your signed-in devices will appear here.')}
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {sessionsList.map((s) => (
+                <div
+                  key={s.sessionId}
+                  className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 text-start">
+                    <div className="flex items-center gap-2">
+                      <p className="text-[15px] font-semibold truncate">
+                        {s.deviceLabel || t('unknown_device', 'Web Browser')}
+                      </p>
+                      {s.isCurrent && (
+                        <span className="text-[11px] font-semibold text-[#0A84FF] shrink-0">
+                          {t('this_device', 'This device')}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[12px] text-[#8E8E93]">
+                      {formatLocalizedTime(s.lastSeenAt || s.issuedAt, language)}
                     </p>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  {!s.isCurrent && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={revokingSessionId === s.sessionId}
+                      onClick={() => handleRevokeSession(s.sessionId)}
+                    >
+                      {t('sign_out_action', 'Sign Out')}
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {sessionsList.length > 1 && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  fullWidth
+                  className="text-[#FF3B30] dark:text-[#FF453A]"
+                  onClick={handleRevokeOthers}
+                >
+                  {t('sign_out_other_devices', 'Sign Out All Other Devices')}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </BottomSheet>
 
@@ -1030,14 +1380,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <p className="text-[16px] font-medium">{t('enable_quiet_hours', 'Enable Quiet Hours')}</p>
                   <p className="text-[12px] text-[#8E8E93]">
                     {quietPrefs.quietHoursEnabled && isWithinQuietHours(quietPrefs)
-                      ? 'Active now — alerts and chimes silenced'
-                      : 'Silence alert chimes & streak popups during rest hours'}
+                      ? t('quiet_hours_active_desc', 'Active now — alerts and chimes silenced')
+                      : t('quiet_hours_inactive_desc', 'Silence alert chimes & streak popups during rest hours')}
                   </p>
                 </div>
                 <Toggle
                   checked={quietPrefs.quietHoursEnabled}
                   onChange={(v) => updateQuietAndSensory({ quietHoursEnabled: v })}
-                  ariaLabel="Enable Quiet Hours"
+                  ariaLabel={t('enable_quiet_hours', 'Enable Quiet Hours')}
                 />
               </div>
               {quietPrefs.quietHoursEnabled && (
@@ -1071,6 +1421,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
+          {/* Notification Categories */}
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+              {t('notification_categories', 'Alert Categories')}
+            </p>
+            <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+              {(
+                [
+                  { key: 'likes', label: t('notif_likes', 'Likes') },
+                  { key: 'comments', label: t('notif_comments', 'Comments') },
+                  { key: 'follows', label: t('notif_follows', 'New Followers') },
+                  { key: 'messages', label: t('notif_messages', 'Messages') },
+                  { key: 'streaks', label: t('notif_streaks', 'Streaks') },
+                  { key: 'achievements', label: t('notif_achievements', 'Achievements') },
+                  { key: 'newEpisodes', label: t('notif_new_episodes', 'New Episodes') },
+                ] as const
+              ).map((item) => (
+                <div key={item.key} className="p-3.5 flex items-center justify-between gap-3">
+                  <span className="text-[16px]">{item.label}</span>
+                  <Toggle
+                    checked={notifPrefs[item.key]}
+                    onChange={(v) => updateNotifCategory(item.key, v)}
+                    ariaLabel={item.label}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Streak Notifications */}
           <div className="space-y-2">
             <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 flex items-center gap-1.5">
@@ -1087,6 +1466,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
               <div className="p-3.5 flex items-center justify-between">
+                <span className="text-[16px]">{t('reading_streak_alerts', 'Reading Streak Alerts')}</span>
+                <Toggle
+                  checked={quietPrefs.readingStreakNotifs}
+                  onChange={(v) => updateQuietAndSensory({ readingStreakNotifs: v })}
+                  ariaLabel={t('reading_streak_alerts', 'Reading Streak Alerts')}
+                />
+              </div>
+              <div className="p-3.5 flex items-center justify-between">
                 <span className="text-[16px]">{t('chat_streak_alerts', 'Chat Streak Alerts')}</span>
                 <Toggle
                   checked={quietPrefs.chatStreakNotifs}
@@ -1099,8 +1486,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {mutedUsers.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1">
-                Muted Accounts
+              <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+                {t('muted_accounts', 'Muted Accounts')}
               </p>
               {mutedUsers.map((u) => (
                 <div
@@ -1120,7 +1507,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onUpdateUser({ mutedUserIds: next });
                     }}
                   >
-                    Unmute
+                    {t('unmute', 'Unmute')}
                   </Button>
                 </div>
               ))}
@@ -1138,9 +1525,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="p-4">
           {favouritePosts.length === 0 ? (
             <EmptyState
-              icon={<Bookmark className="w-6 h-6" />}
+              icon={<Bookmark className="w-7 h-7" />}
               title={t('no_saved_yet', 'No saved items')}
-              description="Posts and series you bookmark appear here."
+              description={t('saved_items_empty_desc', 'Posts and series you bookmark appear here.')}
             />
           ) : (
             <div className="space-y-2.5">
@@ -1149,7 +1536,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   key={post.id}
                   className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between gap-3"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 text-start">
                     <p className="text-[15px] font-semibold truncate">{post.authorName}</p>
                     <p className="text-[13px] text-[#8E8E93] line-clamp-1"><EmojiText text={post.content} /></p>
                   </div>
@@ -1167,7 +1554,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }
                     }}
                   >
-                    Remove
+                    {t('remove', 'Remove')}
                   </Button>
                 </div>
               ))}
@@ -1186,13 +1573,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         title={t('help_feedback', 'Help')}
       >
         <div className="p-4 space-y-4">
-          <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2 text-[14px] text-[#8E8E93]">
+          <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2 text-[14px] text-[#8E8E93] text-start">
             <p className="font-semibold text-black dark:text-white text-[15px]">
-              Reading &amp; Community Guide
+              {t('reading_community_guide', 'Reading & Community Guide')}
             </p>
             <p>
-              Tap any series card on Home or Search to browse episodes, adjust reader preferences,
-              and leave episode comments.
+              {t(
+                'reading_community_guide_desc',
+                'Tap any series card on Home or Search to browse episodes, adjust reader preferences, and leave episode comments.'
+              )}
             </p>
           </div>
           <textarea
@@ -1236,11 +1625,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   notes,
                 });
                 setFeedbackMessage('');
-                setFeedbackStatus({ kind: 'success', text: 'Thank you for your feedback.' });
+                setFeedbackStatus({
+                  kind: 'success',
+                  text: t('feedback_thanks', 'Thank you for your feedback.'),
+                });
               } catch {
                 setFeedbackStatus({
                   kind: 'error',
-                  text: 'Could not submit feedback right now.',
+                  text: t('feedback_failed', 'Could not submit feedback right now.'),
                 });
               } finally {
                 setIsSubmittingFeedback(false);
@@ -1263,12 +1655,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <EnmmoeLogo height={36} ariaLabel="enmmoe" />
           </div>
           <p className="text-[14px] text-[#8E8E93]">
-            Version 2.0 · Webtoon, Novel &amp; Community Platform
+            {t('about_platform_tagline', 'Version 2.0 · Webtoon, Novel & Community Platform')}
           </p>
-          <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] text-left text-[15px]">
+          <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] text-start text-[15px]">
             <div className="py-2.5 flex justify-between">
               <span className="text-[#8E8E93]">{t('interface_label', 'Interface')}</span>
-              <span className="font-medium">iOS Design System</span>
+              <span className="font-medium">{t('design_system_label', 'iOS Design System')}</span>
             </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-[#8E8E93]">{t('settings_account', 'Account')}</span>
@@ -1286,13 +1678,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onUpdatePrivacy={(settings) => onUpdateUser(settings)}
       />
 
-      {/* Delete Account Dialog */}
+      {/* Clear Local Data Dialog (local-only logout & device storage cleanup) */}
       <Dialog
         isOpen={activeSubModal === 'delete_account'}
         onClose={() => setActiveSubModal(null)}
-        title={t('delete_account', 'Delete Account?')}
-        description="This action permanently clears your local account profile, reading history, and session preferences."
-        confirmLabel={t('delete', 'Delete')}
+        title={t('clear_local_data_title', 'Clear Local Data?')}
+        description={t(
+          'clear_local_data_description',
+          'This signs you out and clears saved account data, reading history, and preferences on this device only. Your server account and stored records are not permanently deleted.'
+        )}
+        confirmLabel={t('clear_local_data_confirm', 'Clear Data')}
         destructive
         onConfirm={() => {
           setActiveSubModal(null);
@@ -1304,6 +1699,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           }
         }}
       />
+      {/* Permanent Delete Account Sheet (distinct from Clear Local Data) */}
+      <BottomSheet
+        isOpen={activeSubModal === 'permanent_delete'}
+        onClose={() => setActiveSubModal(null)}
+        title={t('delete_account_permanently', 'Delete Account Permanently')}
+      >
+        <form onSubmit={handleConfirmPermanentDelete} className="p-4 space-y-4">
+          <div className="p-3.5 rounded-2xl bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] leading-relaxed text-start">
+            {t(
+              'delete_account_permanent_warning',
+              'This permanently deletes your account, sessions, messages, posts, and preferences on the server. This action cannot be undone.'
+            )}
+          </div>
+
+          {deleteError && (
+            <div className="p-3 rounded-xl bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] flex items-start gap-2 text-start">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{deleteError}</span>
+            </div>
+          )}
+
+          {currentUser.email && (
+            <TextField
+              label={t('current_password', 'Current Password')}
+              type="password"
+              autoComplete="current-password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              placeholder={t('current_password', 'Current Password')}
+            />
+          )}
+
+          <TextField
+            label={t('type_delete_label', 'Type DELETE to confirm')}
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
+            placeholder={t('delete_keyword', 'DELETE')}
+          />
+
+          <Button
+            type="submit"
+            variant="destructive"
+            size="md"
+            fullWidth
+            loading={isDeletingAccount}
+            disabled={isDeletingAccount || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+          >
+            {t('delete_account_permanently', 'Delete Account Permanently')}
+          </Button>
+        </form>
+      </BottomSheet>
     </div>
   );
-};
+});

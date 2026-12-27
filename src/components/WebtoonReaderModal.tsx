@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -20,14 +21,31 @@ import {
   getCanonicalWebtoonId,
   resolveWebtoonById,
 } from '../data/webtoonData';
+import { CatalogPanel, fetchCatalogChapterPanels, toLegacyWebtoonEpisode } from '../utils/webtoonCatalogApi';
+import { useChapterPanels, useSeriesChapters } from '../utils/useWebtoonCatalog';
 import { User } from '../types';
 import { buildSeriesAuthorProfileSeed } from '../utils/profileResolver';
 import { safeStorage } from '../utils/storage';
+import { IS_PRODUCTION_BUILD, hasAuthenticatedSession, socialApi } from '../utils/socialSync';
 import {
+  CHAPTER_COMMENTS_KEY,
+  CHAPTER_COMMENTS_MIGRATION_KEY,
+  READER_PREFS_KEY,
+  READER_PREFS_MIGRATION_KEY,
+  READING_PROGRESS_MIGRATION_KEY,
+  READING_PROGRESS_STORAGE_KEY,
+  SERIES_RATINGS_KEY,
+  SERIES_RATINGS_MIGRATION_KEY,
+  ensureLegacyKeyMigratedToUser,
+  getActiveWebtoonInteractionsUserId,
+  getScopedReadingProgressKey,
   getSeriesDisplayLikesCount,
+  getWebtoonPrefsStorageKey,
   isWebtoonLiked,
+  isWebtoonSubscribed,
   loadLikedEpisodes,
   loadLikedWebtoons,
+  loadSubscribedWebtoons,
   saveLikedEpisodes,
   saveLikedWebtoons,
   toggleEpisodeLike,
@@ -36,6 +54,8 @@ import {
 import {
   BottomSheet,
   Button,
+  EmptyState,
+  ErrorState,
   ProgressBar,
   SmartImage,
   Toggle,
@@ -59,6 +79,9 @@ export interface ReaderPreferences {
   bgMode: 'theme' | 'white' | 'paper' | 'dark';
   panelGap: 'seamless' | 'comfort';
   autoHideControls: boolean;
+  brightnessDim: number;
+  fitMode: 'fit_width' | 'original';
+  preloadNextChapter: boolean;
 }
 
 export interface ChapterComment {
@@ -70,15 +93,30 @@ export interface ChapterComment {
   isLiked?: boolean;
 }
 
-const PROGRESS_STORAGE_KEY = 'enmmoe_reading_progress_v1';
-const READER_PREFS_KEY = 'enmmoe_reader_prefs_v1';
-const CHAPTER_COMMENTS_KEY = 'enmmoe_chapter_comments_v1';
-const SERIES_RATINGS_KEY = 'enmmoe_series_ratings_v1';
+const PROGRESS_STORAGE_KEY = READING_PROGRESS_STORAGE_KEY;
+const PROGRESS_MIGRATION_KEY = READING_PROGRESS_MIGRATION_KEY;
+
+function normalizeProgressUserId(userId?: string | null): string {
+  return typeof userId === 'string' && userId.trim() ? userId.trim() : '';
+}
+
+function ensureLegacyReadingProgressMigrated(userId: string): void {
+  ensureLegacyKeyMigratedToUser<Record<string, SavedReadingProgress>>(
+    PROGRESS_STORAGE_KEY,
+    PROGRESS_MIGRATION_KEY,
+    userId,
+    (val): val is Record<string, SavedReadingProgress> =>
+      Boolean(val && typeof val === 'object' && Object.keys(val).length > 0)
+  );
+}
 
 const DEFAULT_READER_PREFS: ReaderPreferences = {
   bgMode: 'dark',
   panelGap: 'seamless',
   autoHideControls: true,
+  brightnessDim: 0,
+  fitMode: 'fit_width',
+  preloadNextChapter: true,
 };
 
 export interface SavedSeriesRating {
@@ -86,33 +124,67 @@ export interface SavedSeriesRating {
   updatedAt: number;
 }
 
-export function getBookReadingProgress(bookId: string): SavedReadingProgress | null {
+export function getBookReadingProgress(
+  bookId: string,
+  userId: string = getActiveWebtoonInteractionsUserId()
+): SavedReadingProgress | null {
   const canonicalId = getCanonicalWebtoonId(bookId);
-  const all = safeStorage.getJSON<Record<string, SavedReadingProgress>>(PROGRESS_STORAGE_KEY, {});
+  const all = getAllReadingProgress(userId);
   return all[canonicalId] || all[bookId] || null;
 }
 
-export function getAllReadingProgress(): Record<string, SavedReadingProgress> {
-  return safeStorage.getJSON<Record<string, SavedReadingProgress>>(PROGRESS_STORAGE_KEY, {});
+export function getAllReadingProgress(
+  userId: string = getActiveWebtoonInteractionsUserId()
+): Record<string, SavedReadingProgress> {
+  const clean = normalizeProgressUserId(userId);
+  if (!clean) return {};
+  ensureLegacyReadingProgressMigrated(clean);
+  return safeStorage.getJSON<Record<string, SavedReadingProgress>>(
+    getScopedReadingProgressKey(clean),
+    {}
+  );
 }
 
-export function getAllSeriesRatings(): Record<string, SavedSeriesRating> {
-  return safeStorage.getJSON<Record<string, SavedSeriesRating>>(SERIES_RATINGS_KEY, {});
+export function getAllSeriesRatings(
+  userId: string = getActiveWebtoonInteractionsUserId()
+): Record<string, SavedSeriesRating> {
+  const clean = normalizeProgressUserId(userId);
+  if (!clean) return {};
+  ensureLegacyKeyMigratedToUser<Record<string, SavedSeriesRating>>(
+    SERIES_RATINGS_KEY,
+    SERIES_RATINGS_MIGRATION_KEY,
+    clean,
+    (val): val is Record<string, SavedSeriesRating> =>
+      Boolean(val && typeof val === 'object' && !Array.isArray(val) && Object.keys(val).length > 0)
+  );
+  const key = getWebtoonPrefsStorageKey(SERIES_RATINGS_KEY, clean);
+  return key ? safeStorage.getJSON<Record<string, SavedSeriesRating>>(key, {}) : {};
 }
 
-export function getSeriesUserRating(bookId: string): number | null {
+export function getSeriesUserRating(
+  bookId: string,
+  userId: string = getActiveWebtoonInteractionsUserId()
+): number | null {
   const canonicalId = getCanonicalWebtoonId(bookId);
-  const all = getAllSeriesRatings();
+  const all = getAllSeriesRatings(userId);
   return all[canonicalId]?.score ?? all[bookId]?.score ?? null;
 }
 
-export function saveSeriesUserRating(bookId: string, score: number): SavedSeriesRating {
+export function saveSeriesUserRating(
+  bookId: string,
+  score: number,
+  userId: string = getActiveWebtoonInteractionsUserId()
+): SavedSeriesRating {
+  const clean = normalizeProgressUserId(userId);
   const canonicalId = getCanonicalWebtoonId(bookId);
   const clamped = Math.max(1, Math.min(10, Math.round(score)));
-  const all = getAllSeriesRatings();
   const entry: SavedSeriesRating = { score: clamped, updatedAt: Date.now() };
+  if (!clean) return entry;
+  const key = getWebtoonPrefsStorageKey(SERIES_RATINGS_KEY, clean);
+  if (!key) return entry;
+  const all = getAllSeriesRatings(clean);
   all[canonicalId] = entry;
-  safeStorage.setJSON(SERIES_RATINGS_KEY, all);
+  safeStorage.setJSON(key, all);
   return entry;
 }
 
@@ -122,35 +194,86 @@ export function computeDisplaySeriesRating(baseRating: number, userScore: number
   return Number(((baseRating * BASE_VOTES + userScore) / (BASE_VOTES + 1)).toFixed(2));
 }
 
-export function getReaderPreferences(): ReaderPreferences {
+export function getReaderPreferences(
+  userId: string = getActiveWebtoonInteractionsUserId()
+): ReaderPreferences {
+  const clean = normalizeProgressUserId(userId);
+  if (!clean) return { ...DEFAULT_READER_PREFS };
+  ensureLegacyKeyMigratedToUser<Partial<ReaderPreferences>>(
+    READER_PREFS_KEY,
+    READER_PREFS_MIGRATION_KEY,
+    clean,
+    (val): val is Partial<ReaderPreferences> =>
+      Boolean(val && typeof val === 'object' && !Array.isArray(val) && Object.keys(val).length > 0)
+  );
+  const key = getWebtoonPrefsStorageKey(READER_PREFS_KEY, clean);
   return {
     ...DEFAULT_READER_PREFS,
-    ...safeStorage.getJSON<Partial<ReaderPreferences>>(READER_PREFS_KEY, {}),
+    ...(key ? safeStorage.getJSON<Partial<ReaderPreferences>>(key, {}) : {}),
   };
 }
 
-export function saveReaderPreferences(prefs: ReaderPreferences): void {
-  safeStorage.setJSON(READER_PREFS_KEY, prefs);
+export function saveReaderPreferences(
+  prefs: ReaderPreferences,
+  userId: string = getActiveWebtoonInteractionsUserId()
+): void {
+  const key = getWebtoonPrefsStorageKey(READER_PREFS_KEY, userId);
+  if (!key) return;
+  safeStorage.setJSON(key, prefs);
 }
 
-export function saveBookReadingProgress(bookId: string, progress: SavedReadingProgress): void {
+function getScopedChapterComments(
+  userId: string = getActiveWebtoonInteractionsUserId()
+): Record<string, ChapterComment[]> {
+  const clean = normalizeProgressUserId(userId);
+  if (!clean) return {};
+  ensureLegacyKeyMigratedToUser<Record<string, ChapterComment[]>>(
+    CHAPTER_COMMENTS_KEY,
+    CHAPTER_COMMENTS_MIGRATION_KEY,
+    clean,
+    (val): val is Record<string, ChapterComment[]> =>
+      Boolean(val && typeof val === 'object' && !Array.isArray(val) && Object.keys(val).length > 0)
+  );
+  const key = getWebtoonPrefsStorageKey(CHAPTER_COMMENTS_KEY, clean);
+  return key ? safeStorage.getJSON<Record<string, ChapterComment[]>>(key, {}) : {};
+}
+
+function saveScopedChapterComments(
+  map: Record<string, ChapterComment[]>,
+  userId: string = getActiveWebtoonInteractionsUserId()
+): void {
+  const key = getWebtoonPrefsStorageKey(CHAPTER_COMMENTS_KEY, userId);
+  if (!key) return;
+  safeStorage.setJSON(key, map);
+}
+
+export function saveBookReadingProgress(
+  bookId: string,
+  progress: SavedReadingProgress,
+  userId: string = getActiveWebtoonInteractionsUserId()
+): void {
+  const scopedKey = getScopedReadingProgressKey(userId);
+  if (!scopedKey) return;
   const canonicalId = getCanonicalWebtoonId(bookId);
-  const all = safeStorage.getJSON<Record<string, SavedReadingProgress>>(PROGRESS_STORAGE_KEY, {});
+  const all = getAllReadingProgress(userId);
   all[canonicalId] = progress;
-  safeStorage.setJSON(PROGRESS_STORAGE_KEY, all);
+  safeStorage.setJSON(scopedKey, all);
 }
 
 export function resolveSeriesStartEpisode(
   webtoon: WebtoonItem,
-  preferredEpisodeNumber?: number
+  preferredEpisodeNumber?: number,
+  userId: string = getActiveWebtoonInteractionsUserId()
 ): {
   canonical: WebtoonItem;
   episode: WebtoonEpisode | undefined;
   index: number;
   saved: SavedReadingProgress | null;
 } {
-  const canonical = resolveWebtoonById(webtoon.id) || webtoon;
-  const saved = getBookReadingProgress(canonical.id);
+  const canonical = webtoon.isLiveCatalog
+    ? webtoon
+    : resolveWebtoonById(webtoon.id) || webtoon;
+  const saved = getBookReadingProgress(canonical.id, userId);
 
   if (saved) {
     const savedIdx = canonical.episodes.findIndex(
@@ -188,21 +311,26 @@ export function resolveSeriesStartEpisode(
 
 export function prepareSeriesReadNow(
   webtoon: WebtoonItem,
-  preferredEpisodeNumber?: number
+  preferredEpisodeNumber?: number,
+  userId: string = getActiveWebtoonInteractionsUserId()
 ): {
   canonical: WebtoonItem;
   episode: WebtoonEpisode | undefined;
   index: number;
 } {
-  const resolved = resolveSeriesStartEpisode(webtoon, preferredEpisodeNumber);
+  const resolved = resolveSeriesStartEpisode(webtoon, preferredEpisodeNumber, userId);
   if (resolved.episode && !resolved.saved) {
-    saveBookReadingProgress(resolved.canonical.id, {
-      episodeId: resolved.episode.id,
-      episodeNumber: resolved.episode.number,
-      scrollTop: 0,
-      percent: 0,
-      updatedAt: Date.now(),
-    });
+    saveBookReadingProgress(
+      resolved.canonical.id,
+      {
+        episodeId: resolved.episode.id,
+        episodeNumber: resolved.episode.number,
+        scrollTop: 0,
+        percent: 0,
+        updatedAt: Date.now(),
+      },
+      userId
+    );
   }
   return {
     canonical: resolved.canonical,
@@ -240,6 +368,11 @@ export interface WebtoonReaderModalProps {
     isVerified?: boolean;
   }) => void;
   theme?: 'light' | 'dark';
+  previewData?: {
+    chapters: WebtoonEpisode[];
+    panelsByChapterId: Record<string, CatalogPanel[]>;
+    label?: string;
+  };
 }
 
 export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
@@ -264,16 +397,57 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   creators = [],
   currentUser,
   onOpenUserProfile,
+  previewData,
 }) => {
   const { language, t } = useLanguage();
   const { showToast } = useToast();
   const nav = useOptionalNavigation();
   const detailsScrollRef = useRef<HTMLDivElement>(null);
 
-  const webtoon = rawWebtoon ? resolveWebtoonById(rawWebtoon.id) || rawWebtoon : null;
-  const bookId = webtoon?.id || '';
-  const episodes = webtoon?.episodes || [];
-  const savedProgress = bookId ? getBookReadingProgress(bookId) : null;
+  const isPreviewMode = Boolean(previewData);
+  const isLiveCatalog = Boolean(rawWebtoon?.isLiveCatalog);
+  const baseWebtoon = rawWebtoon
+    ? isLiveCatalog || isPreviewMode
+      ? rawWebtoon
+      : resolveWebtoonById(rawWebtoon.id) || rawWebtoon
+    : null;
+  const bookId = baseWebtoon?.id || '';
+
+  const {
+    data: liveChapters,
+    isLoading: isChaptersLoading,
+    error: chaptersError,
+    retry: retryChapters,
+  } = useSeriesChapters(bookId, Boolean(isOpen && isLiveCatalog && !isPreviewMode && bookId));
+
+  const episodes: WebtoonEpisode[] = React.useMemo(() => {
+    if (!baseWebtoon) return [];
+    if (isPreviewMode && previewData) return previewData.chapters;
+    if (!isLiveCatalog) return baseWebtoon.episodes || [];
+    if (liveChapters.length > 0) {
+      return liveChapters.map((ch) => toLegacyWebtoonEpisode(ch, baseWebtoon.coverImage));
+    }
+    if (!isChaptersLoading && !chaptersError) return [];
+    return baseWebtoon.episodes || [];
+  }, [baseWebtoon, isPreviewMode, previewData, isLiveCatalog, liveChapters, isChaptersLoading, chaptersError]);
+
+  const webtoon: WebtoonItem | null = React.useMemo(() => {
+    if (!baseWebtoon) return null;
+    if (!isLiveCatalog && !isPreviewMode) return baseWebtoon;
+    return {
+      ...baseWebtoon,
+      episodes,
+      totalEpisodes: isPreviewMode ? episodes.length : Math.max(baseWebtoon.totalEpisodes, episodes.length),
+    };
+  }, [baseWebtoon, isLiveCatalog, isPreviewMode, episodes]);
+
+  const initialOwnerIdRef = useRef<string>(
+    normalizeProgressUserId(currentUser?.id) || normalizeProgressUserId(getActiveWebtoonInteractionsUserId())
+  );
+  const sessionUserId = isPreviewMode
+    ? ''
+    : normalizeProgressUserId(currentUser?.id) || normalizeProgressUserId(getActiveWebtoonInteractionsUserId());
+  const savedProgress = !isPreviewMode && bookId ? getBookReadingProgress(bookId, sessionUserId) : null;
 
   const [activeTab, setActiveTab] = useState<'episodes' | 'reader' | 'details'>(initialTab);
   useBackLayer(
@@ -283,10 +457,10 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   );
 
   useLayoutEffect(() => {
-    if (!isOpen || activeTab === 'reader' || !bookId || !detailsScrollRef.current) return;
+    if (!isOpen || isPreviewMode || activeTab === 'reader' || !bookId || !detailsScrollRef.current) return;
     const savedScroll = nav?.getViewState<number>(`book-scroll:${bookId}`) ?? 0;
     detailsScrollRef.current.scrollTop = savedScroll;
-  }, [isOpen, activeTab, bookId, nav]);
+  }, [isOpen, isPreviewMode, activeTab, bookId, nav]);
   const [currentEpisodeIndex, setCurrentEpisodeIndex] = useState<number>(() => {
     if (initialEpisodeId) {
       const idx = episodes.findIndex((e) => e.id === initialEpisodeId);
@@ -313,58 +487,103 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   const [showCommentsSheet, setShowCommentsSheet] = useState<boolean>(false);
   const [showRatingSheet, setShowRatingSheet] = useState<boolean>(false);
   const [userRating, setUserRating] = useState<number | null>(() =>
-    bookId ? getSeriesUserRating(bookId) : null
+    bookId ? getSeriesUserRating(bookId, sessionUserId) : null
   );
   const [draftRating, setDraftRating] = useState<number>(() =>
-    bookId ? getSeriesUserRating(bookId) ?? 10 : 10
+    bookId ? getSeriesUserRating(bookId, sessionUserId) ?? 10 : 10
   );
-  const [readerPrefs, setReaderPrefs] = useState<ReaderPreferences>(getReaderPreferences);
-  const [localLikedEpisodes, setLocalLikedEpisodes] = useState<Record<string, boolean>>(
-    loadLikedEpisodes
+  const [readerPrefs, setReaderPrefs] = useState<ReaderPreferences>(() =>
+    getReaderPreferences(sessionUserId)
   );
-  const [localLikedSeries, setLocalLikedSeries] = useState<Record<string, boolean>>(
-    loadLikedWebtoons
+  const [localLikedEpisodes, setLocalLikedEpisodes] = useState<Record<string, boolean>>(() =>
+    loadLikedEpisodes(sessionUserId)
+  );
+  const [localLikedSeries, setLocalLikedSeries] = useState<Record<string, boolean>>(() =>
+    loadLikedWebtoons(sessionUserId)
   );
   const [subscribed, setSubscribed] = useState<boolean>(() =>
-    isSubscribed !== undefined ? isSubscribed : Boolean(webtoon?.isSubscribed)
+    isSubscribed !== undefined
+      ? isSubscribed
+      : bookId
+      ? isWebtoonSubscribed(
+          loadSubscribedWebtoons(sessionUserId),
+          bookId,
+          isLiveCatalog ? false : Boolean(webtoon?.isSubscribed)
+        )
+      : false
   );
   const [commentInput, setCommentInput] = useState('');
   const [chapterCommentsMap, setChapterCommentsMap] = useState<Record<string, ChapterComment[]>>(() =>
-    safeStorage.getJSON<Record<string, ChapterComment[]>>(CHAPTER_COMMENTS_KEY, {})
+    getScopedChapterComments(sessionUserId)
   );
 
-  const likedEpisodes = externalLikedEpisodes ?? localLikedEpisodes;
-  const seriesLiked =
-    isLiked !== undefined
-      ? isLiked
-      : bookId
-      ? isWebtoonLiked(localLikedSeries, bookId)
-      : false;
+  const likedEpisodes = isPreviewMode ? {} : externalLikedEpisodes ?? localLikedEpisodes;
+  const seriesLiked = isPreviewMode
+    ? false
+    : isLiked !== undefined
+    ? isLiked
+    : bookId
+    ? isWebtoonLiked(localLikedSeries, bookId)
+    : false;
 
   const readerScrollRef = useRef<HTMLDivElement>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
   const lastScrollTopRef = useRef<number>(0);
   const saveThrottleRef = useRef<number>(0);
-  const latestProgressRef = useRef<SavedReadingProgress | null>(null);
+  const latestProgressRef = useRef<{
+    userId: string;
+    bookId: string;
+    progress: SavedReadingProgress;
+  } | null>(null);
   const completedEpisodesSessionRef = useRef<Set<string>>(new Set());
   const readingSessionStartRef = useRef<number | null>(null);
+  const readerPrefsOwnerRef = useRef<string>(sessionUserId);
+  const chapterCommentsOwnerRef = useRef<string>(sessionUserId);
 
   useEffect(() => {
-    setSubscribed(isSubscribed !== undefined ? isSubscribed : Boolean(webtoon?.isSubscribed));
-  }, [isSubscribed, bookId, webtoon?.isSubscribed]);
+    setSubscribed(
+      isSubscribed !== undefined
+        ? isSubscribed
+        : bookId
+        ? isWebtoonSubscribed(
+            loadSubscribedWebtoons(sessionUserId),
+            bookId,
+            isLiveCatalog ? false : Boolean(webtoon?.isSubscribed)
+          )
+        : false
+    );
+  }, [isSubscribed, bookId, webtoon?.isSubscribed, isLiveCatalog, sessionUserId]);
 
   useEffect(() => {
     if (isLiked === undefined) {
-      setLocalLikedSeries(loadLikedWebtoons());
+      setLocalLikedSeries(loadLikedWebtoons(sessionUserId));
     }
-  }, [isLiked, bookId]);
+  }, [isLiked, bookId, sessionUserId]);
 
   useEffect(() => {
-    const existing = bookId ? getSeriesUserRating(bookId) : null;
+    if (externalLikedEpisodes === undefined) {
+      setLocalLikedEpisodes(loadLikedEpisodes(sessionUserId));
+    }
+  }, [externalLikedEpisodes, sessionUserId]);
+
+  useEffect(() => {
+    const existing = bookId ? getSeriesUserRating(bookId, sessionUserId) : null;
     setUserRating(existing);
     setDraftRating(existing ?? 10);
-  }, [bookId]);
+  }, [bookId, sessionUserId]);
+
+  useEffect(() => {
+    if (readerPrefsOwnerRef.current !== sessionUserId) {
+      readerPrefsOwnerRef.current = sessionUserId;
+      setReaderPrefs(getReaderPreferences(sessionUserId));
+    }
+    if (chapterCommentsOwnerRef.current !== sessionUserId) {
+      chapterCommentsOwnerRef.current = sessionUserId;
+      setChapterCommentsMap(getScopedChapterComments(sessionUserId));
+    }
+    initialOwnerIdRef.current = sessionUserId;
+  }, [sessionUserId]);
 
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
@@ -381,33 +600,103 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   }, [initialEpisodeId, initialEpisodeNumber, episodes]);
 
   useEffect(() => {
-    saveReaderPreferences(readerPrefs);
-  }, [readerPrefs]);
+    if (isPreviewMode || !sessionUserId || readerPrefsOwnerRef.current !== sessionUserId) return;
+    saveReaderPreferences(readerPrefs, sessionUserId);
+  }, [isPreviewMode, readerPrefs, sessionUserId]);
 
   useEffect(() => {
-    safeStorage.setJSON(CHAPTER_COMMENTS_KEY, chapterCommentsMap);
-  }, [chapterCommentsMap]);
+    if (isPreviewMode || !sessionUserId || chapterCommentsOwnerRef.current !== sessionUserId) return;
+    saveScopedChapterComments(chapterCommentsMap, sessionUserId);
+  }, [isPreviewMode, chapterCommentsMap, sessionUserId]);
 
   const currentEpisode: WebtoonEpisode | undefined =
     episodes[currentEpisodeIndex] || episodes[0];
 
+  const activeChapterIdForPanels =
+    activeTab === 'reader' && (isLiveCatalog || isPreviewMode)
+      ? currentEpisode?.id || initialEpisodeId || ''
+      : '';
+
+  const {
+    data: fetchedLivePanels,
+    isLoading: isFetchedPanelsLoading,
+    error: fetchedPanelsError,
+    retry: retryPanels,
+  } = useChapterPanels(
+    bookId,
+    activeChapterIdForPanels,
+    Boolean(isOpen && isLiveCatalog && !isPreviewMode && activeTab === 'reader' && activeChapterIdForPanels)
+  );
+
+  const livePanels = isPreviewMode && previewData
+    ? previewData.panelsByChapterId[activeChapterIdForPanels] || []
+    : fetchedLivePanels;
+  const isPanelsLoading = isPreviewMode ? false : isFetchedPanelsLoading;
+  const panelsError = isPreviewMode ? null : fetchedPanelsError;
+  const usesStructuredPanels = isLiveCatalog || isPreviewMode;
+  const effectiveChaptersLoading = isPreviewMode ? false : isChaptersLoading;
+  const effectiveChaptersError = isPreviewMode ? null : chaptersError;
+  const previewBadgeLabel =
+    previewData?.label || t('studio_preview_badge', 'Draft Preview · Read-only');
+
+  const nextEpisode = episodes[currentEpisodeIndex + 1];
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      isPreviewMode ||
+      activeTab !== 'reader' ||
+      !readerPrefs.preloadNextChapter ||
+      !bookId ||
+      !nextEpisode
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const warmImages = (urls: string[]) => {
+      urls.slice(0, 3).forEach((url) => {
+        if (!url || typeof Image === 'undefined') return;
+        const img = new Image();
+        img.referrerPolicy = 'no-referrer';
+        img.src = url;
+      });
+    };
+    if (usesStructuredPanels) {
+      fetchCatalogChapterPanels(bookId, nextEpisode.id)
+        .then((panels) => {
+          if (!cancelled) warmImages(panels.map((p) => p.cdnUrl));
+        })
+        .catch(() => {});
+    } else if (Array.isArray(nextEpisode.panels) && nextEpisode.panels.length > 0) {
+      warmImages(nextEpisode.panels);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isPreviewMode, activeTab, readerPrefs.preloadNextChapter, bookId, nextEpisode?.id, usesStructuredPanels]);
+
   const currentCommentsKey = currentEpisode ? `${bookId}:${currentEpisode.id}` : bookId;
-  const currentComments: ChapterComment[] = chapterCommentsMap[currentCommentsKey] || [
-    {
-      id: `seed-${bookId}-1`,
-      authorName: 'Sora Lin',
-      text: 'The pacing and artwork composition in this chapter are extraordinary.',
-      createdAt: Date.now() - 3600000 * 4,
-      likes: 28,
-    },
-    {
-      id: `seed-${bookId}-2`,
-      authorName: 'Maya Chen',
-      text: 'Been waiting all week for this update — cannot wait for the next episode.',
-      createdAt: Date.now() - 3600000 * 1.5,
-      likes: 14,
-    },
-  ];
+  const currentComments: ChapterComment[] = isPreviewMode
+    ? []
+    : chapterCommentsMap[currentCommentsKey] ||
+      (IS_PRODUCTION_BUILD || isLiveCatalog
+        ? []
+      : [
+          {
+            id: `seed-${bookId}-1`,
+            authorName: 'Sora Lin',
+            text: 'The pacing and artwork composition in this chapter are extraordinary.',
+            createdAt: Date.now() - 3600000 * 4,
+            likes: 28,
+          },
+          {
+            id: `seed-${bookId}-2`,
+            authorName: 'Maya Chen',
+            text: 'Been waiting all week for this update — cannot wait for the next episode.',
+            createdAt: Date.now() - 3600000 * 1.5,
+            likes: 14,
+          },
+        ]);
 
   // Auto-hide controls naturally after 3.5 seconds when enabled and idle
   const scheduleAutoHide = useCallback(() => {
@@ -429,7 +718,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
   const triggerEpisodeCompleted = useCallback(
     (epId: string) => {
-      if (!bookId || !epId) return;
+      if (isPreviewMode || !bookId || !epId) return;
       const key = `${bookId}:${epId}`;
       if (completedEpisodesSessionRef.current.has(key)) return;
       completedEpisodesSessionRef.current.add(key);
@@ -439,12 +728,12 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         recordChapterCompletion(bookId, epId);
       }
     },
-    [bookId, onEpisodeCompleted]
+    [isPreviewMode, bookId, onEpisodeCompleted]
   );
 
   // Track active reading duration (flushes every 15s and on close/unmount)
   useEffect(() => {
-    if (!isOpen || activeTab !== 'reader' || !currentEpisode) {
+    if (isPreviewMode || !isOpen || activeTab !== 'reader' || !currentEpisode) {
       readingSessionStartRef.current = null;
       return;
     }
@@ -471,30 +760,68 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         }
       }
     };
-  }, [isOpen, activeTab, currentEpisode?.id, onReadingTimeTick]);
+  }, [isPreviewMode, isOpen, activeTab, currentEpisode?.id, onReadingTimeTick]);
 
-  // Flush latest reading progress on exit/unmount so rapid Back taps never drop progress
-  const flushLatestProgress = useCallback(() => {
-    if (bookId && latestProgressRef.current) {
-      saveBookReadingProgress(bookId, latestProgressRef.current);
-    }
-  }, [bookId]);
+  const flushLatestProgress = useCallback(
+    (expectedUserId: string = sessionUserId, expectedBookId: string = bookId) => {
+      if (isPreviewMode) {
+        latestProgressRef.current = null;
+        return;
+      }
+      const pending = latestProgressRef.current;
+      if (
+        pending &&
+        pending.userId &&
+        pending.userId === expectedUserId &&
+        pending.bookId === expectedBookId
+      ) {
+        saveBookReadingProgress(pending.bookId, pending.progress, pending.userId);
+        if (hasAuthenticatedSession() && pending.progress.episodeId) {
+          socialApi
+            .saveReadingProgress(pending.bookId, {
+              episodeId: pending.progress.episodeId,
+              episodeNumber: Math.max(1, Number(pending.progress.episodeNumber || 1)),
+              scrollTop: Math.max(0, Math.floor(Number(pending.progress.scrollTop || 0))),
+              percent: Math.max(0, Math.min(100, Number(pending.progress.percent || 0))),
+            })
+            .catch(() => {});
+        }
+        latestProgressRef.current = null;
+      }
+    },
+    [isPreviewMode, bookId, sessionUserId]
+  );
 
+  // Flush pending progress strictly to the account ID captured when that progress was recorded.
   useEffect(() => {
-    return () => {
-      flushLatestProgress();
-    };
-  }, [flushLatestProgress]);
+    const capturedUserId = sessionUserId;
+    const capturedBookId = bookId;
+    completedEpisodesSessionRef.current.clear();
 
-  // Restore saved scroll position when opening an episode in reader mode
+    return () => {
+      if (!isPreviewMode) {
+        flushLatestProgress(capturedUserId, capturedBookId);
+      }
+    };
+  }, [isPreviewMode, bookId, sessionUserId, flushLatestProgress]);
+
+  // Restore saved scroll position when opening an episode in reader mode (after live panels load so heights are reserved)
   useEffect(() => {
     if (!isOpen || !bookId || activeTab !== 'reader' || !currentEpisode) return;
+    if (usesStructuredPanels && isPanelsLoading) return;
     setShowReaderControls(true);
     const el = readerScrollRef.current;
     if (!el) return;
 
-    const latestSaved = getBookReadingProgress(bookId);
-    if (!latestSaved) {
+    if (isPreviewMode) {
+      el.scrollTop = 0;
+      setReadPercent(0);
+      return;
+    }
+
+    const targetUserId = sessionUserId;
+    const latestSaved = getBookReadingProgress(bookId, targetUserId);
+    if (!latestSaved && targetUserId) {
       const initialEntry: SavedReadingProgress = {
         episodeId: currentEpisode.id,
         episodeNumber: currentEpisode.number,
@@ -502,8 +829,12 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         percent: 0,
         updatedAt: Date.now(),
       };
-      saveBookReadingProgress(bookId, initialEntry);
-      latestProgressRef.current = initialEntry;
+      saveBookReadingProgress(bookId, initialEntry, targetUserId);
+      latestProgressRef.current = {
+        userId: targetUserId,
+        bookId,
+        progress: initialEntry,
+      };
     }
 
     if (latestSaved && latestSaved.episodeId === currentEpisode.id && latestSaved.scrollTop > 20) {
@@ -520,7 +851,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
       el.scrollTop = 0;
       setReadPercent(0);
     }
-  }, [isOpen, activeTab, currentEpisode?.id, currentEpisode?.number, bookId]);
+  }, [isPreviewMode, isOpen, activeTab, currentEpisode?.id, currentEpisode?.number, bookId, sessionUserId, usesStructuredPanels, isPanelsLoading, livePanels.length]);
 
   if (!isOpen || !webtoon) return null;
 
@@ -547,6 +878,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     }
     lastScrollTopRef.current = el.scrollTop;
 
+    if (isPreviewMode) return;
+
     const now = Date.now();
     const entry: SavedReadingProgress = {
       episodeId: currentEpisode.id,
@@ -555,11 +888,17 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
       percent: pct,
       updatedAt: now,
     };
-    latestProgressRef.current = entry;
+    if (sessionUserId) {
+      latestProgressRef.current = {
+        userId: sessionUserId,
+        bookId: webtoon.id,
+        progress: entry,
+      };
+    }
 
-    if (now - saveThrottleRef.current > 250) {
+    if (sessionUserId && now - saveThrottleRef.current > 250) {
       saveThrottleRef.current = now;
-      saveBookReadingProgress(webtoon.id, entry);
+      saveBookReadingProgress(webtoon.id, entry, sessionUserId);
     }
 
     if (pct >= 90) {
@@ -603,16 +942,26 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   const goToEpisode = (idx: number) => {
     const targetEp = webtoon.episodes[idx];
     if (!targetEp) return;
-    if (currentEpisode && idx > currentEpisodeIndex && (readPercent >= 60 || currentEpisode.panels.length <= 2)) {
-      triggerEpisodeCompleted(currentEpisode.id);
+    if (!isPreviewMode) {
+      if (currentEpisode && idx > currentEpisodeIndex && (readPercent >= 60 || currentEpisode.panels.length <= 2)) {
+        triggerEpisodeCompleted(currentEpisode.id);
+      }
+      const nextEntry: SavedReadingProgress = {
+        episodeId: targetEp.id,
+        episodeNumber: targetEp.number,
+        scrollTop: 0,
+        percent: 0,
+        updatedAt: Date.now(),
+      };
+      if (sessionUserId) {
+        saveBookReadingProgress(webtoon.id, nextEntry, sessionUserId);
+        latestProgressRef.current = {
+          userId: sessionUserId,
+          bookId: webtoon.id,
+          progress: nextEntry,
+        };
+      }
     }
-    saveBookReadingProgress(webtoon.id, {
-      episodeId: targetEp.id,
-      episodeNumber: targetEp.number,
-      scrollTop: 0,
-      percent: 0,
-      updatedAt: Date.now(),
-    });
     if (onSelectChapter) {
       onSelectChapter(targetEp.id, targetEp.number);
     } else {
@@ -622,20 +971,35 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     setShowEpisodesSheet(false);
   };
 
+  const notifyPreviewReadOnly = () => {
+    showToast(t('studio_preview_readonly', 'Draft preview is read-only'), {
+      type: 'info',
+      durationMs: 1800,
+    });
+  };
+
   const handleToggleLikeEpisode = (epId: string) => {
+    if (isPreviewMode) {
+      notifyPreviewReadOnly();
+      return;
+    }
     if (onToggleEpisodeLike) {
       onToggleEpisodeLike(epId);
       return;
     }
     setLocalLikedEpisodes((prev) => {
       const { nextMap } = toggleEpisodeLike(prev, epId);
-      saveLikedEpisodes(nextMap);
+      saveLikedEpisodes(nextMap, sessionUserId);
       return nextMap;
     });
   };
 
   const handleToggleLikeSeries = () => {
     if (!webtoon) return;
+    if (isPreviewMode) {
+      notifyPreviewReadOnly();
+      return;
+    }
     const canonicalId = getCanonicalWebtoonId(webtoon.id);
     const nextLiked = !seriesLiked;
     if (onToggleLike) {
@@ -643,7 +1007,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     } else {
       setLocalLikedSeries((prev) => {
         const { nextMap } = toggleWebtoonLike(prev, canonicalId);
-        saveLikedWebtoons(nextMap);
+        saveLikedWebtoons(nextMap, sessionUserId);
         return nextMap;
       });
     }
@@ -657,6 +1021,10 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
   const handleToggleSub = () => {
     if (!webtoon) return;
+    if (isPreviewMode) {
+      notifyPreviewReadOnly();
+      return;
+    }
     const next = !subscribed;
     setSubscribed(next);
     onToggleSubscribe?.(webtoon.id);
@@ -669,22 +1037,30 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   };
 
   const handleShare = async () => {
+    if (isPreviewMode) {
+      notifyPreviewReadOnly();
+      return;
+    }
     try {
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(window.location.href);
       }
-      showToast('Series link copied', { type: 'success', durationMs: 2000 });
+      showToast(t('series_link_copied', 'Series link copied'), { type: 'success', durationMs: 2000 });
     } catch {
-      showToast('Unable to copy link', { type: 'error' });
+      showToast(t('unable_to_copy_link', 'Unable to copy link'), { type: 'error' });
     }
   };
 
   const handlePostChapterComment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPreviewMode) {
+      notifyPreviewReadOnly();
+      return;
+    }
     if (!commentInput.trim()) return;
     const newComment: ChapterComment = {
       id: `ep-cmt-${Date.now()}`,
-      authorName: 'You',
+      authorName: currentUser?.name?.trim() || 'You',
       text: commentInput.trim(),
       createdAt: Date.now(),
       likes: 0,
@@ -694,10 +1070,18 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
       ...prev,
       [currentCommentsKey]: [newComment, ...(prev[currentCommentsKey] || currentComments)],
     }));
+    const text = commentInput.trim();
     setCommentInput('');
+    if (!isPreviewMode && hasAuthenticatedSession() && bookId && currentEpisode?.id) {
+      socialApi.postEpisodeComment(bookId, currentEpisode.id, text).catch(() => {});
+    }
   };
 
   const handleToggleCommentLike = (commentId: string) => {
+    if (isPreviewMode) {
+      notifyPreviewReadOnly();
+      return;
+    }
     setChapterCommentsMap((prev) => {
       const list = prev[currentCommentsKey] || currentComments;
       return {
@@ -713,6 +1097,9 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         ),
       };
     });
+    if (!isPreviewMode && hasAuthenticatedSession()) {
+      socialApi.likeEpisodeComment(commentId).catch(() => {});
+    }
   };
 
   const renderPreferencesSheet = () => (
@@ -729,10 +1116,10 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
           <div className="grid grid-cols-4 gap-2">
             {(
               [
-                { id: 'theme', label: 'Auto' },
-                { id: 'white', label: 'White' },
-                { id: 'paper', label: 'Soft Tint' },
-                { id: 'dark', label: 'Dark' },
+                { id: 'theme', label: t('reader_bg_auto', 'Auto') },
+                { id: 'white', label: t('reader_bg_white', 'White') },
+                { id: 'paper', label: t('reader_bg_paper', 'Soft Tint') },
+                { id: 'dark', label: t('reader_bg_dark', 'Dark') },
               ] as const
             ).map((opt) => {
               const active = readerPrefs.bgMode === opt.id;
@@ -741,7 +1128,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setReaderPrefs((p) => ({ ...p, bgMode: opt.id }))}
-                  className={`py-2.5 px-2 rounded-xl text-[13px] font-semibold border cursor-pointer ios-press ${
+                  className={`min-h-[44px] py-2.5 px-2 rounded-xl text-[13px] font-semibold border cursor-pointer ios-press ${
                     active
                       ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white border-transparent'
@@ -761,8 +1148,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                { id: 'seamless', label: 'Seamless' },
-                { id: 'comfort', label: 'Comfortable Gap' },
+                { id: 'seamless', label: t('panel_gap_seamless', 'Seamless') },
+                { id: 'comfort', label: t('panel_gap_comfort', 'Comfortable Gap') },
               ] as const
             ).map((opt) => {
               const active = readerPrefs.panelGap === opt.id;
@@ -771,7 +1158,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setReaderPrefs((p) => ({ ...p, panelGap: opt.id }))}
-                  className={`py-2.5 px-3 rounded-xl text-[14px] font-semibold border cursor-pointer ios-press ${
+                  className={`min-h-[44px] py-2.5 px-3 rounded-xl text-[14px] font-semibold border cursor-pointer ios-press ${
                     active
                       ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white border-transparent'
@@ -784,6 +1171,58 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
           </div>
         </div>
 
+        <div className="space-y-2">
+          <p className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider px-1">
+            {t('reader_display_width', 'Display Width')}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { id: 'fit_width', label: t('reader_fit_width', 'Fit Width') },
+                { id: 'original', label: t('reader_original_size', 'Original') },
+              ] as const
+            ).map((opt) => {
+              const active = readerPrefs.fitMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setReaderPrefs((p) => ({ ...p, fitMode: opt.id }))}
+                  className={`min-h-[44px] py-2.5 px-3 rounded-xl text-[14px] font-semibold border cursor-pointer ios-press ${
+                    active
+                      ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
+                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white border-transparent'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl px-4 py-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[15px] font-semibold">{t('reader_brightness_dimmer', 'Screen Dimmer')}</p>
+            <span className="text-[13px] text-[#8E8E93] tabular-nums">
+              {Math.max(0, Math.min(50, readerPrefs.brightnessDim || 0))}%
+            </span>
+          </div>
+          <input
+            id="reader-brightness-slider"
+            type="range"
+            min={0}
+            max={50}
+            step={5}
+            value={Math.max(0, Math.min(50, readerPrefs.brightnessDim || 0))}
+            aria-label={t('reader_brightness_dimmer', 'Screen Dimmer')}
+            onChange={(e) =>
+              setReaderPrefs((p) => ({ ...p, brightnessDim: Number(e.target.value) }))
+            }
+            className="w-full accent-[#0A84FF] h-2 cursor-pointer"
+          />
+        </div>
+
         <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-[15px] font-semibold">{t('auto_hide_controls', 'Auto-Hide Controls')}</p>
@@ -793,6 +1232,18 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             checked={readerPrefs.autoHideControls}
             onChange={(val) => setReaderPrefs((p) => ({ ...p, autoHideControls: val }))}
             ariaLabel={t('auto_hide_controls', 'Auto-hide reader controls')}
+          />
+        </div>
+
+        <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[15px] font-semibold">{t('reader_preload_next', 'Preload Next Episode')}</p>
+            <p className="text-[13px] text-[#8E8E93]">{t('reader_preload_next_desc', 'Warm upcoming panels before reaching the end')}</p>
+          </div>
+          <Toggle
+            checked={readerPrefs.preloadNextChapter}
+            onChange={(val) => setReaderPrefs((p) => ({ ...p, preloadNextChapter: val }))}
+            ariaLabel={t('reader_preload_next', 'Preload Next Episode')}
           />
         </div>
       </div>
@@ -807,57 +1258,63 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     >
       <div className="flex flex-col min-h-[300px]">
         <div className="p-4 space-y-3 flex-1">
-          {currentComments.map((comment) => (
-            <div
-              key={comment.id}
-              className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                {onOpenUserProfile ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const matched = creators.find(
-                        (c) =>
-                          c.name.toLowerCase() === comment.authorName.toLowerCase() ||
-                          c.username.toLowerCase() === comment.authorName.toLowerCase()
-                      );
-                      setShowCommentsSheet(false);
-                      onOpenUserProfile(
-                        matched ||
-                          buildSeriesAuthorProfileSeed(
-                            comment.authorName,
-                            creators,
-                            currentUser
-                          )
-                      );
-                    }}
-                    className="text-[14px] font-semibold text-left hover:underline cursor-pointer bg-transparent border-0 p-0"
-                  >
-                    {comment.authorName}
-                  </button>
-                ) : (
-                  <span className="text-[14px] font-semibold">{comment.authorName}</span>
-                )}
-                <span className="text-[11px] text-[#8E8E93]">
-                  {formatLocalizedDate(comment.createdAt, language)}
-                </span>
-              </div>
-              <p className="text-[14px] leading-snug"><EmojiText text={comment.text} /></p>
-              <button
-                type="button"
-                onClick={() => handleToggleCommentLike(comment.id)}
-                className={`inline-flex items-center gap-1 text-[12px] cursor-pointer ios-press ${
-                  comment.isLiked
-                    ? 'text-[#0A84FF] font-semibold'
-                    : 'text-[#8E8E93]'
-                }`}
-              >
-                <Heart className={`w-3.5 h-3.5 ${comment.isLiked ? 'fill-current' : ''}`} />
-                <span className="tabular-nums">{formatLocalizedNumber(comment.likes, language)}</span>
-              </button>
+          {currentComments.length === 0 ? (
+            <div className="py-10 text-center text-[14px] text-[#8E8E93]">
+              {t('no_comments_yet', 'No comments yet. Be the first to share a thought.')}
             </div>
-          ))}
+          ) : (
+            currentComments.map((comment) => (
+              <div
+                key={comment.id}
+                className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  {onOpenUserProfile ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const matched = creators.find(
+                          (c) =>
+                            c.name.toLowerCase() === comment.authorName.toLowerCase() ||
+                            c.username.toLowerCase() === comment.authorName.toLowerCase()
+                        );
+                        setShowCommentsSheet(false);
+                        onOpenUserProfile(
+                          matched ||
+                            buildSeriesAuthorProfileSeed(
+                              comment.authorName,
+                              creators,
+                              currentUser
+                            )
+                        );
+                      }}
+                      className="text-[14px] font-semibold text-start hover:underline cursor-pointer bg-transparent border-0 p-0"
+                    >
+                      {comment.authorName}
+                    </button>
+                  ) : (
+                    <span className="text-[14px] font-semibold">{comment.authorName}</span>
+                  )}
+                  <span className="text-[11px] text-[#8E8E93]">
+                    {formatLocalizedDate(comment.createdAt, language)}
+                  </span>
+                </div>
+                <p className="text-[14px] leading-snug"><EmojiText text={comment.text} /></p>
+                <button
+                  type="button"
+                  onClick={() => handleToggleCommentLike(comment.id)}
+                  className={`min-h-[44px] inline-flex items-center gap-1.5 text-[12px] cursor-pointer ios-press ${
+                    comment.isLiked
+                      ? 'text-[#0A84FF] font-semibold'
+                      : 'text-[#8E8E93]'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${comment.isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
+                  <span className="tabular-nums">{formatLocalizedNumber(comment.likes, language)}</span>
+                </button>
+              </div>
+            ))
+          )}
         </div>
 
         <form
@@ -869,13 +1326,13 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             value={commentInput}
             onChange={(e) => setCommentInput(e.target.value)}
             placeholder={t('write_comment', 'Share a thought on this episode...')}
-            className="flex-1 h-10 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] px-4 text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none"
+            className="flex-1 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] px-4 text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none"
           />
           <button
             type="submit"
             disabled={!commentInput.trim()}
             aria-label={t('post_episode_comment', 'Post episode comment')}
-            className="w-10 h-10 rounded-full bg-[#0A84FF] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer ios-press"
+            className="w-11 h-11 rounded-full bg-[#0A84FF] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer ios-press"
           >
             <Send className="w-4 h-4" />
           </button>
@@ -886,14 +1343,22 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
   const handleSubmitRating = () => {
     if (!bookId) return;
+    if (isPreviewMode) {
+      notifyPreviewReadOnly();
+      return;
+    }
     if (userRating === draftRating) return;
-    saveSeriesUserRating(bookId, draftRating);
+    saveSeriesUserRating(bookId, draftRating, sessionUserId);
+    if (!isPreviewMode && hasAuthenticatedSession()) {
+      const serverScore = Math.max(1, Math.min(5, Math.round(draftRating / 2)));
+      socialApi.rateWebtoon(bookId, serverScore).catch(() => {});
+    }
     setUserRating(draftRating);
     setShowRatingSheet(false);
     showToast(
       userRating !== null
-        ? `Rating updated to ${draftRating}/10`
-        : `Rated ${draftRating}/10`,
+        ? t('rating_updated_toast', 'Rating updated to {score}/10', { score: draftRating })
+        : t('rated_toast', 'Rated {score}/10', { score: draftRating }),
       { type: 'success', durationMs: 2000 }
     );
   };
@@ -916,7 +1381,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center justify-center gap-1 sm:gap-1.5 py-2">
+        <div className="flex items-center justify-center gap-0.5 sm:gap-1 py-2 overflow-x-auto no-scrollbar">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => {
             const active = score <= draftRating;
             return (
@@ -924,8 +1389,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 key={score}
                 type="button"
                 onClick={() => setDraftRating(score)}
-                aria-label={`Rate ${score} out of 10`}
-                className="p-1 cursor-pointer ios-press focus-visible:outline-none"
+                aria-label={t('rate_score_aria', 'Rate {score} out of 10', { score })}
+                className="min-w-[34px] min-h-[44px] flex items-center justify-center p-1 cursor-pointer ios-press focus-visible:outline-none"
               >
                 <Star
                   className={`w-6 h-6 sm:w-7 sm:h-7 transition-colors ${
@@ -962,7 +1427,72 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   );
 
   // ================= 1. IMMERSIVE FULL-SCREEN READER =================
+  if (activeTab === 'reader' && usesStructuredPanels && !currentEpisode) {
+    return (
+      <div className={`fixed inset-0 z-50 flex flex-col overflow-hidden select-none ${readerCanvasClass}`}>
+        <header className="shrink-0 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md text-black dark:text-white pt-safe">
+          <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
+            <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+              <BackButton
+                id="chapter-back-button"
+                onClick={() => {
+                  flushLatestProgress();
+                  if (onBackToBook) onBackToBook();
+                  else if (onBack) onBack();
+                  else if (onClose) onClose();
+                  else setActiveTab('episodes');
+                }}
+              />
+            </div>
+            <p className="text-[15px] font-semibold truncate flex-1 text-center">{webtoon.title}</p>
+            <div className="min-w-[76px] shrink-0" />
+          </div>
+        </header>
+        <div className="flex-1 flex items-center justify-center p-6">
+          {effectiveChaptersLoading ? (
+            <div className="w-full max-w-md space-y-4">
+              <div className="h-[360px] w-full rounded-2xl ios-skeleton" />
+              <div className="h-4 w-2/3 mx-auto rounded-md ios-skeleton" />
+            </div>
+          ) : effectiveChaptersError ? (
+            <ErrorState
+              title={
+                effectiveChaptersError.status === 404
+                  ? t('chapter_unavailable_title', 'Chapter unavailable')
+                  : t('catalog_unavailable_title', 'Catalog unavailable')
+              }
+              description={
+                effectiveChaptersError.status === 404
+                  ? t('chapter_not_found_desc', 'This chapter is not available right now.')
+                  : t('catalog_load_error', 'Unable to load webtoons right now. Check your connection and try again.')
+              }
+              onRetry={effectiveChaptersError.status === 404 ? undefined : retryChapters}
+              retryLabel={t('retry', 'Retry')}
+            />
+          ) : (
+            <EmptyState
+              icon={<BookOpen className="w-7 h-7" />}
+              title={t('episodes_coming_soon', 'Episodes coming soon')}
+              description={
+                isPreviewMode
+                  ? t('studio_preview_no_chapters', 'No chapters available to preview yet.')
+                  : t('episodes_coming_soon_desc', 'Check back soon for the first published episode.')
+              }
+              actionLabel={t('back_to_series', 'Back to Series')}
+              onAction={() => {
+                if (onBackToBook) onBackToBook();
+                else setActiveTab('episodes');
+              }}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (activeTab === 'reader' && currentEpisode) {
+    const renderedPanelCount = usesStructuredPanels ? livePanels.length : currentEpisode.panels.length;
+    const hideAggregateStats = isPreviewMode || (isLiveCatalog && !webtoon.hasAggregateStats);
     return (
       <div className={`fixed inset-0 z-50 flex flex-col overflow-hidden select-none ${readerCanvasClass}`}>
         {/* Top Auto-Hiding Navigation HUD */}
@@ -974,7 +1504,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               exit={{ y: -24, opacity: 0 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="fixed top-0 inset-x-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl text-black dark:text-white pt-safe"
+              className="fixed top-0 inset-x-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md text-black dark:text-white pt-safe"
             >
               <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
                 <div className="min-w-[76px] shrink-0 flex items-center justify-start">
@@ -997,14 +1527,14 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   </p>
                 </div>
 
-                <div className="min-w-[76px] shrink-0 flex items-center justify-end -mr-1">
+                <div className="min-w-[76px] shrink-0 flex items-center justify-end -me-1">
                   <button
                     type="button"
                     onClick={() => setShowPreferencesSheet(true)}
                     aria-label={t('reader_preferences', 'Reader Preferences')}
                     className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
                   >
-                    <SlidersHorizontal className="w-[20px] h-[20px] stroke-[1.85]" />
+                    <SlidersHorizontal className="w-5 h-5" />
                   </button>
                   <button
                     type="button"
@@ -1012,7 +1542,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     aria-label={t('episode_list', 'Episode list')}
                     className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
                   >
-                    <List className="w-[21px] h-[21px] stroke-[1.85]" />
+                    <List className="w-5 h-5" />
                   </button>
                 </div>
               </div>
@@ -1020,90 +1550,191 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
           )}
         </AnimatePresence>
 
+        {/* Brightness Dimmer Scrim (Overlays canvas/panels only; HUD stays above at z-30) */}
+        {(readerPrefs.brightnessDim || 0) > 0 && (
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 z-20 bg-black pointer-events-none transition-opacity duration-150"
+            style={{ opacity: Math.max(0, Math.min(0.5, (readerPrefs.brightnessDim || 0) / 100)) }}
+          />
+        )}
+
         {/* Full-Screen Vertical Comic Scroll Canvas */}
         <div
           ref={readerScrollRef}
           onScroll={handleReaderScroll}
           onPointerDown={handleCanvasPointerDown}
           onPointerUp={handleCanvasPointerUp}
-          className="flex-1 overflow-y-auto overflow-x-hidden w-full overscroll-contain"
+          className={`flex-1 overflow-y-auto w-full overscroll-contain ${
+            readerPrefs.fitMode === 'original' ? 'overflow-x-auto' : 'overflow-x-hidden'
+          }`}
         >
-          <div className="max-w-2xl mx-auto w-full pb-24">
+          <div
+            className={`w-full pb-24 ${
+              readerPrefs.fitMode === 'original' ? 'max-w-none mx-auto flex flex-col items-center' : 'max-w-2xl mx-auto'
+            }`}
+          >
             {/* Clean Chapter Opener */}
-            <div className="px-5 pt-16 pb-6 text-center">
+            <div className="px-5 pt-16 pb-6 text-center max-w-2xl mx-auto w-full">
+              {isPreviewMode && (
+                <div className="mb-3 flex justify-center">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[12px] font-semibold bg-[#0A84FF]/15 text-[#0A84FF]">
+                    {previewBadgeLabel}
+                  </span>
+                </div>
+              )}
               <p className="text-[13px] font-semibold text-[#0A84FF] uppercase tracking-wider">
                 {webtoon.title}
               </p>
               <h1 className="text-[24px] font-bold tracking-tight mt-1">{currentEpisode.title}</h1>
               <p className="text-[13px] text-[#8E8E93] mt-1">
-                Episode {currentEpisode.number} · Tap anywhere for controls
+                {t('reader_opener_hint', 'Episode {num} · Tap anywhere for controls', {
+                  num: currentEpisode.number,
+                })}
               </p>
             </div>
 
             {/* Uncropped Vertical Comic Panels */}
-            <div className={`flex flex-col w-full ${readerPrefs.panelGap === 'comfort' ? 'gap-2 py-2' : 'gap-0'}`}>
-              {currentEpisode.panels.map((panelUrl, pIdx) => (
-                <div key={`${currentEpisode.id}-p-${pIdx}`} className="w-full leading-none">
-                  <SmartImage
-                    src={panelUrl}
-                    alt={`${currentEpisode.title} — Panel ${pIdx + 1}`}
-                    loading={pIdx < 3 ? 'eager' : 'lazy'}
-                    preserveNaturalAspect
-                    showRetryOnError
-                    fallbackText={`Panel ${pIdx + 1} failed to load`}
-                  />
-                </div>
-              ))}
-            </div>
+            {usesStructuredPanels && isPanelsLoading ? (
+              <div className="flex flex-col w-full gap-2 py-2 px-0" aria-busy="true">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={`panel-skel-${idx}`} className="w-full min-h-[420px] ios-skeleton" />
+                ))}
+              </div>
+            ) : usesStructuredPanels && panelsError ? (
+              <div className="px-4 py-12">
+                <ErrorState
+                  title={
+                    panelsError.status === 404
+                      ? t('chapter_unavailable_title', 'Chapter unavailable')
+                      : t('panels_load_error_title', 'Unable to load chapter')
+                  }
+                  description={
+                    panelsError.status === 404
+                      ? t('chapter_not_found_desc', 'This chapter is not available right now.')
+                      : t('panels_load_error_desc', 'Check your connection and try loading these panels again.')
+                  }
+                  onRetry={panelsError.status === 404 ? undefined : retryPanels}
+                  retryLabel={t('retry', 'Retry')}
+                />
+              </div>
+            ) : usesStructuredPanels && livePanels.length === 0 ? (
+              <div className="px-4 py-12">
+                <EmptyState
+                  icon={<BookOpen className="w-7 h-7" />}
+                  title={t('no_panels_available', 'No panels available')}
+                  description={
+                    isPreviewMode
+                      ? t('studio_preview_no_panels', 'Upload panels to preview how this chapter reads.')
+                      : t('no_panels_available_desc', 'This chapter has no published panels yet.')
+                  }
+                />
+              </div>
+            ) : (
+              <div className={`flex flex-col w-full ${readerPrefs.panelGap === 'comfort' ? 'gap-2 py-2' : 'gap-0'}`}>
+                {(usesStructuredPanels
+                  ? livePanels.map((panel, pIdx) => ({
+                      key: panel.id,
+                      url: panel.cdnUrl,
+                      alt: `${currentEpisode.title} — Panel ${pIdx + 1}`,
+                      pIdx,
+                      aspectRatio:
+                        panel.width && panel.height && panel.width > 0 && panel.height > 0
+                          ? `${panel.width} / ${panel.height}`
+                          : undefined,
+                      width: panel.width ?? undefined,
+                      height: panel.height ?? undefined,
+                    }))
+                  : currentEpisode.panels.map((panelUrl, pIdx) => ({
+                      key: `${currentEpisode.id}-p-${pIdx}`,
+                      url: panelUrl,
+                      alt: `${currentEpisode.title} — Panel ${pIdx + 1}`,
+                      pIdx,
+                      aspectRatio: undefined,
+                      width: undefined,
+                      height: undefined,
+                    }))
+                ).map((panel) => (
+                  <div key={panel.key} className="w-full leading-none">
+                    <SmartImage
+                      src={panel.url}
+                      alt={panel.alt}
+                      imageVariant="panel"
+                      loading={panel.pIdx < 3 ? 'eager' : 'lazy'}
+                      preserveNaturalAspect
+                      showRetryOnError
+                      width={panel.width}
+                      height={panel.height}
+                      containerStyle={panel.aspectRatio ? { aspectRatio: panel.aspectRatio } : undefined}
+                      fallbackText={t('panel_load_failed', 'Panel {number} failed to load', {
+                        number: panel.pIdx + 1,
+                      })}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* End of Chapter Actions */}
             <div className="px-5 py-8 text-center space-y-5">
               <div>
-                <p className="text-[13px] font-medium text-[#8E8E93]">End of Episode {currentEpisode.number}</p>
+                <p className="text-[13px] font-medium text-[#8E8E93]">
+                  {t('end_of_episode', 'End of Episode {number}', {
+                    number: formatLocalizedNumber(currentEpisode.number, language),
+                  })}
+                </p>
                 <h2 className="text-[20px] font-semibold mt-0.5">{currentEpisode.title}</h2>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                <button
-                  id="episode-like-btn"
-                  type="button"
-                  aria-pressed={Boolean(likedEpisodes[currentEpisode.id])}
-                  onClick={() => handleToggleLikeEpisode(currentEpisode.id)}
-                  className={`min-h-[44px] px-4 rounded-2xl text-[15px] font-semibold inline-flex items-center gap-2 ios-press cursor-pointer ${
-                    likedEpisodes[currentEpisode.id]
-                      ? 'bg-[#0A84FF] text-white'
-                      : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
-                  }`}
-                >
-                  <Heart
-                    className={`w-4 h-4 ${likedEpisodes[currentEpisode.id] ? 'fill-current' : ''}`}
-                  />
-                  <span className="tabular-nums">
-                    {formatLocalizedNumber(
-                      currentEpisode.likes + (likedEpisodes[currentEpisode.id] ? 1 : 0),
-                      language
+              {!isPreviewMode && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    id="episode-like-btn"
+                    type="button"
+                    aria-pressed={Boolean(likedEpisodes[currentEpisode.id])}
+                    onClick={() => handleToggleLikeEpisode(currentEpisode.id)}
+                    className={`min-h-[44px] px-4 rounded-2xl text-[15px] font-semibold inline-flex items-center gap-2 ios-press cursor-pointer ${
+                      likedEpisodes[currentEpisode.id]
+                        ? 'bg-[#0A84FF] text-white'
+                        : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
+                    }`}
+                  >
+                    {likedEpisodes[currentEpisode.id] ? (
+                      <Heart className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Heart className="w-4 h-4" />
                     )}
-                  </span>
-                </button>
+                    <span className="tabular-nums">
+                      {hideAggregateStats
+                        ? likedEpisodes[currentEpisode.id]
+                          ? t('liked', 'Liked')
+                          : t('like', 'Like')
+                        : formatLocalizedNumber(
+                            currentEpisode.likes + (likedEpisodes[currentEpisode.id] ? 1 : 0),
+                            language
+                          )}
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setShowCommentsSheet(true)}
-                  className="min-h-[44px] px-4 rounded-2xl text-[15px] font-semibold bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white inline-flex items-center gap-2 ios-press cursor-pointer"
-                >
-                  <MessageCircle className="w-4 h-4 text-[#0A84FF]" />
-                  <span>{t('comments', 'Comments')} ({currentComments.length})</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCommentsSheet(true)}
+                    className="min-h-[44px] px-4 rounded-2xl text-[15px] font-semibold bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white inline-flex items-center gap-2 ios-press cursor-pointer"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>{t('comments', 'Comments')} ({currentComments.length})</span>
+                  </button>
 
-                <Button
-                  id="reader-subscribe-btn"
-                  variant={subscribed ? 'secondary' : 'primary'}
-                  size="md"
-                  onClick={handleToggleSub}
-                >
-                  {subscribed ? t('subscribed', 'Subscribed') : t('subscribe', 'Subscribe')}
-                </Button>
-              </div>
+                  <Button
+                    id="reader-subscribe-btn"
+                    variant={subscribed ? 'secondary' : 'primary'}
+                    size="md"
+                    onClick={handleToggleSub}
+                  >
+                    {subscribed ? t('subscribed', 'Subscribed') : t('subscribe', 'Subscribe')}
+                  </Button>
+                </div>
+              )}
 
               <div className="flex items-center justify-between pt-4">
                 <Button
@@ -1111,17 +1742,17 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   size="sm"
                   disabled={currentEpisodeIndex <= 0}
                   onClick={() => goToEpisode(currentEpisodeIndex - 1)}
-                  leftIcon={<ChevronLeft className="w-4 h-4" />}
+                  leftIcon={<ChevronLeft className="w-4 h-4 rtl:rotate-180" />}
                 >
-                  Prev Ep
+                  {t('prev_ep', 'Prev Ep')}
                 </Button>
 
                 <button
                   type="button"
                   onClick={() => setShowEpisodesSheet(true)}
-                  className="text-[14px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                  className="min-h-[44px] px-2 inline-flex items-center text-[14px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
                 >
-                  All Episodes ({webtoon.episodes.length})
+                  {t('all_episodes_count', 'All Episodes ({count})', { count: webtoon.episodes.length })}
                 </button>
 
                 <Button
@@ -1129,9 +1760,9 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   size="sm"
                   disabled={currentEpisodeIndex >= webtoon.episodes.length - 1}
                   onClick={() => goToEpisode(currentEpisodeIndex + 1)}
-                  rightIcon={<ChevronRight className="w-4 h-4" />}
+                  rightIcon={<ChevronRight className="w-4 h-4 rtl:rotate-180" />}
                 >
-                  Next Ep
+                  {t('next_ep', 'Next Ep')}
                 </Button>
               </div>
             </div>
@@ -1147,7 +1778,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               exit={{ y: 24, opacity: 0 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="fixed bottom-0 inset-x-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl text-black dark:text-white pb-safe"
+              className="fixed bottom-0 inset-x-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md text-black dark:text-white pb-safe"
             >
               <div className="max-w-3xl mx-auto px-4 py-3 space-y-2.5">
                 <div className="flex items-center gap-3">
@@ -1164,7 +1795,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     className="flex-1 accent-[#0A84FF] h-1.5 cursor-pointer"
                   />
                   <span className="text-[12px] font-medium text-[#8E8E93] tabular-nums">
-                    {currentEpisode.panels.length}p
+                    {renderedPanelCount || currentEpisode.panelCount || 0}p
                   </span>
                 </div>
 
@@ -1173,29 +1804,35 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     disabled={currentEpisodeIndex <= 0}
                     onClick={() => goToEpisode(currentEpisodeIndex - 1)}
-                    className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-medium text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
+                    className="min-h-[44px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-medium text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
                   >
-                    <ChevronLeft className="w-4 h-4" />
+                    <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
                     <span>{t('prev_short', 'Prev')}</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowCommentsSheet(true)}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
-                  >
-                    <MessageCircle className="w-4 h-4 text-[#0A84FF]" />
-                    <span>Ep. {currentEpisode.number} / {webtoon.episodes.length}</span>
-                  </button>
+                  {isPreviewMode ? (
+                    <span className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] font-semibold inline-flex items-center gap-1.5 tabular-nums">
+                      Ep. {currentEpisode.number} / {webtoon.episodes.length}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowCommentsSheet(true)}
+                      className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Ep. {currentEpisode.number} / {webtoon.episodes.length}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
                     disabled={currentEpisodeIndex >= webtoon.episodes.length - 1}
                     onClick={() => goToEpisode(currentEpisodeIndex + 1)}
-                    className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
+                    className="min-h-[44px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
                   >
                     <span>{t('next_short', 'Next')}</span>
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronRight className="w-4 h-4 rtl:rotate-180" />
                   </button>
                 </div>
               </div>
@@ -1217,10 +1854,15 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   key={ep.id}
                   type="button"
                   onClick={() => goToEpisode(idx)}
-                  className="w-full py-3 flex items-center gap-3 text-left cursor-pointer ios-press"
+                  className="w-full py-3 flex items-center gap-3 text-start cursor-pointer ios-press"
                 >
                   <div className="w-16 h-11 rounded-lg overflow-hidden shrink-0 bg-[#F2F2F7] dark:bg-[#1C1C1E]">
-                    <SmartImage src={ep.thumbnail} alt={ep.title} aspectClassName="w-full h-full" />
+                    <SmartImage
+                      src={ep.thumbnail}
+                      alt={ep.title}
+                      imageVariant="thumbnail"
+                      aspectClassName="w-full h-full"
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p
@@ -1230,7 +1872,11 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     >
                       Ep. {ep.number} · {ep.title}
                     </p>
-                    <p className="text-[13px] text-[#8E8E93] mt-0.5">{ep.date}</p>
+                    <p className="text-[13px] text-[#8E8E93] mt-0.5">
+                      {ep.publishedAt
+                        ? formatLocalizedDate(ep.publishedAt, language)
+                        : ep.date}
+                    </p>
                   </div>
                   {isCurrent && <Check className="w-4 h-4 text-[#0A84FF] shrink-0" />}
                 </button>
@@ -1250,11 +1896,22 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   const effectiveRating = computeDisplaySeriesRating(webtoon.rating, userRating);
   const { episode: resumeEp, index: resumeEpIndex } = resolveSeriesStartEpisode(
     webtoon,
-    initialEpisodeNumber
+    initialEpisodeNumber,
+    sessionUserId
   );
 
   const handleStartReading = () => {
-    const { episode, index } = prepareSeriesReadNow(webtoon, initialEpisodeNumber);
+    if (isPreviewMode) {
+      if (episodes.length === 0) return;
+      setCurrentEpisodeIndex(0);
+      setActiveTab('reader');
+      return;
+    }
+    const { episode, index } = prepareSeriesReadNow(
+      webtoon,
+      initialEpisodeNumber,
+      sessionUserId
+    );
     if (!episode) return;
     if (onSelectChapter) {
       onSelectChapter(episode.id, episode.number);
@@ -1267,7 +1924,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-white dark:bg-black text-black dark:text-white flex flex-col overflow-hidden select-none">
       {/* Navigation Bar */}
-      <header className="shrink-0 bg-white/92 dark:bg-black/92 backdrop-blur-2xl pt-safe">
+      <header className="shrink-0 bg-white/92 dark:bg-black/92 backdrop-blur-md pt-safe">
         <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
           <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton
@@ -1280,23 +1937,31 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             {webtoon.title}
           </h2>
 
-          <div className="min-w-[76px] shrink-0 flex items-center justify-end -mr-1">
-            <button
-              type="button"
-              onClick={() => setShowPreferencesSheet(true)}
-              aria-label={t('reader_preferences', 'Reader Preferences')}
-              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
-            >
-              <SlidersHorizontal className="w-[20px] h-[20px] stroke-[1.85]" />
-            </button>
-            <button
-              type="button"
-              onClick={handleShare}
-              aria-label={t('share_series', 'Share series')}
-              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
-            >
-              <Share2 className="w-[20px] h-[20px] stroke-[1.85]" />
-            </button>
+          <div className="min-w-[76px] shrink-0 flex items-center justify-end -me-1">
+            {isPreviewMode ? (
+              <span className="inline-flex items-center px-2 py-1 rounded-md text-[11px] font-semibold bg-[#0A84FF]/15 text-[#0A84FF] whitespace-nowrap">
+                {t('studio_preview_short', 'Preview')}
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowPreferencesSheet(true)}
+                  aria-label={t('reader_preferences', 'Reader Preferences')}
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
+                >
+                  <SlidersHorizontal className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label={t('share_series', 'Share series')}
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
+                >
+                  <Share2 className="w-5 h-5" />
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -1305,30 +1970,40 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
       <div
         ref={detailsScrollRef}
         onScroll={(e) => {
-          if (bookId) {
+          if (!isPreviewMode && bookId) {
             nav?.saveViewState(`book-scroll:${bookId}`, e.currentTarget.scrollTop);
           }
         }}
         className="flex-1 overflow-y-auto"
       >
         <div className="max-w-3xl mx-auto pb-12">
+          {isPreviewMode && (
+            <div className="px-4 pt-3">
+              <div className="px-3.5 py-2.5 rounded-xl bg-[#0A84FF]/10 text-[#0A84FF] text-[13px] font-semibold text-center">
+                {previewBadgeLabel}
+              </div>
+            </div>
+          )}
           {/* Editorial Artwork Banner */}
           <div className="px-4 pt-4">
             <div className="relative rounded-[20px] overflow-hidden aspect-[16/10] bg-[#F2F2F7] dark:bg-[#1C1C1E]">
               <SmartImage
                 src={webtoon.bannerImage || webtoon.coverImage}
                 alt={webtoon.title}
+                imageVariant={webtoon.bannerImage ? 'banner' : 'cover'}
                 aspectClassName="w-full h-full"
                 className="object-cover object-[center_18%]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/25 to-transparent" />
 
-              <div className="absolute bottom-4 left-4 right-4 text-white">
+              <div className="absolute bottom-4 start-4 end-4 text-white">
                 <p className="text-[13px] font-medium text-white/85">
                   {webtoon.genre} ·{' '}
-                  {webtoon.dayOfWeek
-                    ? `Updates ${webtoon.dayOfWeek}`
-                    : `${webtoon.totalEpisodes} Episodes`}
+                  {isLiveCatalog && !isChaptersLoading && webtoon.episodes.length === 0
+                    ? t('coming_soon', 'Coming Soon')
+                    : webtoon.dayOfWeek
+                    ? t('updates_day', 'Updates {day}', { day: webtoon.dayOfWeek })
+                    : t('episodes_count', '{count} Episodes', { count: webtoon.totalEpisodes })}
                 </p>
                 <h1 className="text-[28px] font-bold tracking-tight leading-tight mt-0.5">
                   {webtoon.title}
@@ -1346,7 +2021,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                         )
                       )
                     }
-                    className="text-[15px] text-white/85 hover:text-white hover:underline mt-0.5 cursor-pointer bg-transparent border-0 p-0 text-left inline-flex items-center gap-1"
+                    className="text-[15px] text-white/85 hover:text-white hover:underline mt-0.5 cursor-pointer bg-transparent border-0 p-0 text-start inline-flex items-center gap-1"
                   >
                     {webtoon.author}
                   </button>
@@ -1359,94 +2034,143 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
           {/* Unboxed Tabular Stats & Primary Actions */}
           <div className="px-4 pt-5 pb-4 space-y-4">
-            <div className="grid grid-cols-4 divide-x divide-black/[0.08] dark:divide-white/[0.08] text-center">
-              <button
-                id="series-rating-stat-btn"
-                type="button"
-                onClick={() => {
-                  setDraftRating(userRating ?? 10);
-                  setShowRatingSheet(true);
-                }}
-                aria-label={
-                  userRating !== null
-                    ? `Rated ${userRating} out of 10. Tap to update rating`
-                    : 'Rate this series'
-                }
-                className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
-              >
-                <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                  <Star
-                    className={`w-4 h-4 transition-colors ${
-                      userRating !== null
-                        ? 'text-[#FFD60A] fill-[#FFD60A]'
-                        : 'text-[#8E8E93] stroke-[1.9]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>{effectiveRating.toFixed(2)}</span>
-                </p>
-                <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('rating', 'Rating')}</p>
-              </button>
+            {isPreviewMode ? null : isLiveCatalog && !webtoon.hasAggregateStats ? (
+              <div className="grid grid-cols-2 divide-x rtl:divide-x-reverse divide-black/[0.08] dark:divide-white/[0.08] text-center">
+                <button
+                  id="series-rating-stat-btn"
+                  type="button"
+                  onClick={() => {
+                    setDraftRating(userRating ?? 10);
+                    setShowRatingSheet(true);
+                  }}
+                  aria-label={
+                    userRating !== null
+                      ? t('rated_update_aria', 'Rated {score} out of 10. Tap to update rating', {
+                          score: userRating,
+                        })
+                      : t('rate_this_series', 'Rate this series')
+                  }
+                  className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
+                >
+                  <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
+                    <Star
+                      className={`w-3.5 h-3.5 ${
+                        userRating !== null ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#8E8E93]'
+                      }`}
+                    />
+                    <span>
+                      {userRating !== null
+                        ? `${formatLocalizedNumber(userRating, language)}/10`
+                        : t('rate', 'Rate')}
+                    </span>
+                  </p>
+                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">
+                    {t('your_rating', 'Your Rating')}
+                  </p>
+                </button>
 
-              <div>
-                <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                  <Eye className="w-4 h-4 text-[#8E8E93]" aria-hidden="true" />
-                  <span>{webtoon.viewsCount}</span>
-                </p>
-                <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('views_label', 'Views')}</p>
+                <button
+                  id="series-like-btn"
+                  type="button"
+                  onClick={handleToggleLikeSeries}
+                  aria-pressed={seriesLiked}
+                  aria-label={
+                    seriesLiked
+                      ? t('unlike_item', 'Unlike {title}', { title: webtoon.title })
+                      : t('like_item', 'Like {title}', { title: webtoon.title })
+                  }
+                  className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
+                >
+                  <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 text-black dark:text-white">
+                    <Heart
+                      className={`w-3.5 h-3.5 ${
+                        seriesLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-[#8E8E93]'
+                      }`}
+                    />
+                    <span>
+                      {seriesLiked ? t('liked', 'Liked') : t('like', 'Like')}
+                    </span>
+                  </p>
+                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">
+                    {t('favorite_label', 'Favorite')}
+                  </p>
+                </button>
               </div>
+            ) : (
+              <div className="grid grid-cols-4 divide-x rtl:divide-x-reverse divide-black/[0.08] dark:divide-white/[0.08] text-center">
+                <button
+                  id="series-rating-stat-btn"
+                  type="button"
+                  onClick={() => {
+                    setDraftRating(userRating ?? 10);
+                    setShowRatingSheet(true);
+                  }}
+                  aria-label={
+                    userRating !== null
+                      ? `Rated ${userRating} out of 10. Tap to update rating`
+                      : 'Rate this series'
+                  }
+                  className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
+                >
+                  <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
+                    <Star className={`w-3.5 h-3.5 ${userRating !== null ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#8E8E93]'}`} />
+                    <span>{effectiveRating.toFixed(2)}</span>
+                  </p>
+                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('rating', 'Rating')}</p>
+                </button>
 
-              <div id="series-subscribers-stat">
-                <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                  <Users
-                    className={`w-4 h-4 transition-colors ${
-                      subscribed ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>{webtoon.subscribersCount}</span>
-                </p>
-                <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('subscribers', 'Subscribers')}</p>
+                <div>
+                  <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
+                    <Eye className="w-3.5 h-3.5 text-[#8E8E93]" />
+                    <span>{webtoon.viewsCount}</span>
+                  </p>
+                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('views_label', 'Views')}</p>
+                </div>
+
+                <div id="series-subscribers-stat">
+                  <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
+                    <Users className="w-3.5 h-3.5 text-[#8E8E93]" />
+                    <span>{webtoon.subscribersCount}</span>
+                  </p>
+                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('subscribers', 'Subscribers')}</p>
+                </div>
+
+                <button
+                  id="series-like-btn"
+                  type="button"
+                  onClick={handleToggleLikeSeries}
+                  aria-pressed={seriesLiked}
+                  aria-label={
+                    seriesLiked
+                      ? t('unlike_item', 'Unlike {title}', { title: webtoon.title })
+                      : t('like_item', 'Like {title}', { title: webtoon.title })
+                  }
+                  className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
+                >
+                  <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
+                    <Heart className={`w-3.5 h-3.5 ${seriesLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-[#8E8E93]'}`} />
+                    <span>
+                      {formatLocalizedNumber(
+                        getSeriesDisplayLikesCount(webtoon, seriesLiked),
+                        language
+                      )}
+                    </span>
+                  </p>
+                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">
+                    {t('profile_stat_likes', 'Likes')}
+                  </p>
+                </button>
               </div>
-
-              <button
-                id="series-like-btn"
-                type="button"
-                onClick={handleToggleLikeSeries}
-                aria-pressed={seriesLiked}
-                aria-label={
-                  seriesLiked
-                    ? t('unlike_item', 'Unlike {title}', { title: webtoon.title })
-                    : t('like_item', 'Like {title}', { title: webtoon.title })
-                }
-                className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
-              >
-                <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                  <Heart
-                    className={`w-4 h-4 transition-colors ${
-                      seriesLiked
-                        ? 'text-[#FF3B30] fill-[#FF3B30]'
-                        : 'text-[#8E8E93] stroke-[1.9]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {formatLocalizedNumber(
-                      getSeriesDisplayLikesCount(webtoon, seriesLiked),
-                      language
-                    )}
-                  </span>
-                </p>
-                <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">
-                  {t('profile_stat_likes', 'Likes')}
-                </p>
-              </button>
-            </div>
+            )}
 
             {savedProgress && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[13px] text-[#8E8E93]">
-                  <span>Last read: Episode {savedProgress.episodeNumber}</span>
+                  <span>
+                    {t('last_read_episode', 'Last read: Episode {num}', {
+                      num: savedProgress.episodeNumber,
+                    })}
+                  </span>
                   <span className="tabular-nums">{savedProgress.percent}%</span>
                 </div>
                 <ProgressBar value={savedProgress.percent} />
@@ -1458,22 +2182,31 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 id="series-start-reading-btn"
                 variant="primary"
                 size="md"
+                disabled={(isLiveCatalog || isPreviewMode) && (effectiveChaptersLoading || episodes.length === 0)}
                 onClick={handleStartReading}
                 className="flex-1"
               >
-                {savedProgress
+                {isLiveCatalog && effectiveChaptersLoading && episodes.length === 0
+                  ? t('loading', 'Loading...')
+                  : (isLiveCatalog || isPreviewMode) && episodes.length === 0
+                  ? t('coming_soon', 'Coming Soon')
+                  : !isPreviewMode && savedProgress
                   ? `${t('continue_ep', 'Continue Ep.')} ${resumeEp?.number ?? savedProgress.episodeNumber}`
+                  : isPreviewMode
+                  ? t('studio_preview_reader', 'Preview Reader')
                   : t('read_now', 'Read Now')}
               </Button>
 
-              <Button
-                id="series-subscribe-btn"
-                variant={subscribed ? 'secondary' : 'outline'}
-                size="md"
-                onClick={handleToggleSub}
-              >
-                {subscribed ? t('subscribed', 'Subscribed') : t('subscribe', 'Subscribe')}
-              </Button>
+              {!isPreviewMode && (
+                <Button
+                  id="series-subscribe-btn"
+                  variant={subscribed ? 'secondary' : 'outline'}
+                  size="md"
+                  onClick={handleToggleSub}
+                >
+                  {subscribed ? t('subscribed', 'Subscribed') : t('subscribe', 'Subscribe')}
+                </Button>
+              )}
             </div>
           </div>
 
@@ -1511,70 +2244,128 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               <h2 className="text-[22px] font-semibold tracking-tight text-black dark:text-white">
                 {t('episodes', 'Episodes')} ({webtoon.episodes.length})
               </h2>
-              <button
-                type="button"
-                onClick={() => setShowCommentsSheet(true)}
-                className="text-[13px] font-semibold text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>{t('comments', 'Comments')} ({currentComments.length})</span>
-              </button>
+              {!isPreviewMode && (
+                <button
+                  type="button"
+                  onClick={() => setShowCommentsSheet(true)}
+                  className="text-[13px] font-semibold text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>{t('comments', 'Comments')} ({currentComments.length})</span>
+                </button>
+              )}
             </div>
 
-            <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-              {webtoon.episodes.map((ep, idx) => {
-                const isLastRead = savedProgress?.episodeId === ep.id;
-                return (
-                  <button
-                    key={ep.id}
-                    type="button"
-                    onClick={() => {
-                      if (!savedProgress || savedProgress.episodeId !== ep.id) {
-                        saveBookReadingProgress(webtoon.id, {
-                          episodeId: ep.id,
-                          episodeNumber: ep.number,
-                          scrollTop: 0,
-                          percent: 0,
-                          updatedAt: Date.now(),
-                        });
-                      }
-                      if (onSelectChapter) {
-                        onSelectChapter(ep.id, ep.number);
-                      } else {
-                        setCurrentEpisodeIndex(idx);
-                        setActiveTab('reader');
-                      }
-                    }}
-                    className="w-full py-3 flex items-center gap-3.5 text-left hover:bg-[#F2F2F7]/60 dark:hover:bg-[#1C1C1E]/60 px-2 -mx-2 rounded-xl transition-colors ios-press cursor-pointer"
-                  >
-                    <div className="w-20 h-14 rounded-xl overflow-hidden shrink-0 bg-[#F2F2F7] dark:bg-[#1C1C1E] relative">
-                      <SmartImage
-                        src={ep.thumbnail}
-                        alt={ep.title}
-                        aspectClassName="w-full h-full"
-                      />
+            {isLiveCatalog && effectiveChaptersLoading && webtoon.episodes.length === 0 ? (
+              <div className="space-y-3 py-1" aria-busy="true">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={`ep-skel-${idx}`} className="flex items-center gap-3.5 py-2">
+                    <div className="w-20 h-14 rounded-xl ios-skeleton shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 w-3/5 rounded ios-skeleton" />
+                      <div className="h-3 w-2/5 rounded ios-skeleton" />
                     </div>
+                  </div>
+                ))}
+              </div>
+            ) : isLiveCatalog && chaptersError && webtoon.episodes.length === 0 ? (
+              <div className="py-6">
+                <ErrorState
+                  title={
+                    chaptersError.status === 404
+                      ? t('series_unavailable_title', 'Series unavailable')
+                      : t('chapters_load_error_title', 'Unable to load episodes')
+                  }
+                  description={
+                    chaptersError.status === 404
+                      ? t('series_not_found_desc', 'This series is not available right now.')
+                      : t('chapters_load_error_desc', 'Check your connection and try loading episodes again.')
+                  }
+                  onRetry={chaptersError.status === 404 ? undefined : retryChapters}
+                  retryLabel={t('retry', 'Retry')}
+                />
+              </div>
+            ) : webtoon.episodes.length === 0 ? (
+              <div className="py-6">
+                <EmptyState
+                  icon={<BookOpen className="w-7 h-7" />}
+                  title={t('episodes_coming_soon', 'Episodes coming soon')}
+                  description={t(
+                    'episodes_coming_soon_desc',
+                    'Subscribe to keep this series in your list while new chapters are prepared.'
+                  )}
+                />
+              </div>
+            ) : (
+              <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                {webtoon.episodes.map((ep, idx) => {
+                  const isLastRead = savedProgress?.episodeId === ep.id;
+                  const formattedEpDate = ep.publishedAt
+                    ? formatLocalizedDate(ep.publishedAt, language)
+                    : ep.date;
+                  return (
+                    <button
+                      key={ep.id}
+                      type="button"
+                      onClick={() => {
+                        if (!isPreviewMode && sessionUserId && (!savedProgress || savedProgress.episodeId !== ep.id)) {
+                          const epEntry: SavedReadingProgress = {
+                            episodeId: ep.id,
+                            episodeNumber: ep.number,
+                            scrollTop: 0,
+                            percent: 0,
+                            updatedAt: Date.now(),
+                          };
+                          saveBookReadingProgress(webtoon.id, epEntry, sessionUserId);
+                          latestProgressRef.current = {
+                            userId: sessionUserId,
+                            bookId: webtoon.id,
+                            progress: epEntry,
+                          };
+                        }
+                        if (onSelectChapter) {
+                          onSelectChapter(ep.id, ep.number);
+                        } else {
+                          setCurrentEpisodeIndex(idx);
+                          setActiveTab('reader');
+                        }
+                      }}
+                      className="w-full py-3 flex items-center gap-3.5 text-start hover:bg-[#F2F2F7]/60 dark:hover:bg-[#1C1C1E]/60 px-2 -mx-2 rounded-xl transition-colors ios-press cursor-pointer"
+                    >
+                      <div className="w-20 h-14 rounded-xl overflow-hidden shrink-0 bg-[#F2F2F7] dark:bg-[#1C1C1E] relative">
+                        <SmartImage
+                          src={ep.thumbnail}
+                          alt={ep.title}
+                          imageVariant="thumbnail"
+                          aspectClassName="w-full h-full"
+                        />
+                      </div>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p
-                          className={`text-[16px] font-semibold truncate ${
-                            isLastRead ? 'text-[#0A84FF]' : ''
-                          }`}
-                        >
-                          {ep.title}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p
+                            className={`text-[16px] font-semibold truncate ${
+                              isLastRead ? 'text-[#0A84FF]' : ''
+                            }`}
+                          >
+                            {ep.title}
+                          </p>
+                        </div>
+                        <p className="text-[13px] text-[#8E8E93] mt-0.5 tabular-nums">
+                          {isLiveCatalog
+                            ? `${t('ep_short', 'Ep.')} ${ep.number}${
+                                formattedEpDate ? ` · ${formattedEpDate}` : ''
+                              }${ep.panelCount ? ` · ${ep.panelCount}p` : ''}`
+                            : `Ep. ${ep.number} · ${ep.date} · ${formatLocalizedNumber(ep.likes, language)} ${t('likes', 'likes')}`}
                         </p>
                       </div>
-                      <p className="text-[13px] text-[#8E8E93] mt-0.5 tabular-nums">
-                        Ep. {ep.number} · {ep.date} · {formatLocalizedNumber(ep.likes, language)} {t('likes', 'likes')}
-                      </p>
-                    </div>
 
-                    <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366] shrink-0" />
-                  </button>
-                );
-              })}
-            </div>
+                      <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

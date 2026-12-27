@@ -42,7 +42,7 @@ export const BlockedAccountsScreen: React.FC<BlockedAccountsScreenProps> = ({
       className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
     >
       {/* Native iOS Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
         <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
           <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton id="blocked-accounts-back-btn" onClick={onBack} />
@@ -61,7 +61,7 @@ export const BlockedAccountsScreen: React.FC<BlockedAccountsScreenProps> = ({
         {blockedUsers.length === 0 ? (
           <div className="bg-white dark:bg-[#1C1C1E] px-4 py-10">
             <EmptyState
-              icon={<UserMinus className="w-6 h-6 text-[#8E8E93]" />}
+              icon={<UserMinus className="w-7 h-7" />}
               title={t('no_blocked_accounts', 'No blocked accounts')}
               description={t('blocked_accounts_empty_desc', 'Accounts you block will appear here.')}
             />

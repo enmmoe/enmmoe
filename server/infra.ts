@@ -9,6 +9,8 @@ const REDACTED_KEYS = new Set([
   'code',
   'smtpPass',
   'apiKey',
+  'privateKey',
+  'imagekitPrivateKey',
 ]);
 
 function redactUrlCredentials(value: string): string {
@@ -73,6 +75,11 @@ export function getProductionInfraStatus() {
       appsScriptConfigured = false;
     }
   }
+  const imagekitConfigured = Boolean(
+    process.env.IMAGEKIT_PUBLIC_KEY?.trim() &&
+      process.env.IMAGEKIT_PRIVATE_KEY?.trim() &&
+      process.env.IMAGEKIT_URL_ENDPOINT?.trim()
+  );
   return {
     nodeEnv: process.env.NODE_ENV || 'development',
     database: {
@@ -84,8 +91,13 @@ export function getProductionInfraStatus() {
       role: 'rate_limiting_and_ws_pubsub',
     },
     storage: {
-      provider: process.env.STORAGE_BUCKET ? process.env.STORAGE_PROVIDER || 'gcs' : 'local_dev',
-      configured: Boolean(process.env.STORAGE_BUCKET),
+      provider: imagekitConfigured
+        ? 'imagekit'
+        : process.env.STORAGE_BUCKET
+        ? process.env.STORAGE_PROVIDER || 'gcs'
+        : 'local_dev',
+      configured: Boolean(imagekitConfigured || process.env.STORAGE_BUCKET),
+      imagekitConfigured,
     },
     smtp: {
       configured: smtpConfigured,

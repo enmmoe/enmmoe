@@ -198,7 +198,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
               tapBurst={tapBurst}
             />
             <span className="mt-0.5 text-[11px] font-medium text-[#8E8E93] flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-[#0A84FF]" aria-hidden="true" />
+              <Sparkles className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
               <span>{t('tap_to_pet', 'Tap to pet')}</span>
             </span>
           </button>
@@ -310,7 +310,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                       : 'text-[#8E8E93]'
                   }`}
                 >
-                  {isAtRisk && <Clock className="w-3.5 h-3.5 shrink-0" />}
+                  {isAtRisk && <Clock className="w-3.5 h-3.5 text-[#FF9500] shrink-0" />}
                   <span className="truncate">{statusTitle}</span>
                 </p>
               </div>

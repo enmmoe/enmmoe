@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { SUPPORTED_LANGUAGES, RTL_LANGUAGE_CODES } from '../src/utils/languages';
-import { UI_TRANSLATIONS } from '../src/utils/i18n';
+import { UI_TRANSLATIONS, loadLanguageCatalog } from '../src/utils/i18n';
 import { TRANSLATIONS } from '../src/utils/translations';
 import { EXTENDED_TRANSLATIONS } from '../src/utils/translationsExtended';
 import {
@@ -15,6 +15,10 @@ import { COMPLETE_TRANSLATIONS_PART1 } from '../src/utils/translationsCompletePa
 import { COMPLETE_TRANSLATIONS_PART2 } from '../src/utils/translationsCompletePart2';
 import { COMPLETE_TRANSLATIONS_GAME } from '../src/utils/translationsCompleteGame';
 import { ADDITIONAL_COMPLETE_TRANSLATIONS } from '../src/utils/translationsAdditionalComplete';
+import { UPGRADE_COMPLETE_TRANSLATIONS_PART1 } from '../src/utils/translationsUpgradePart1';
+import { UPGRADE_COMPLETE_TRANSLATIONS_PART2 } from '../src/utils/translationsUpgradePart2';
+import { STUDIO_COMPLETE_TRANSLATIONS_PART1 } from '../src/utils/translationsStudioPart1';
+import { STUDIO_COMPLETE_TRANSLATIONS_PART2 } from '../src/utils/translationsStudioPart2';
 
 const PLACEHOLDER_RE = /\{\{?([a-zA-Z0-9_]+)\}?\}/g;
 function extractPlaceholders(str: string): string {
@@ -91,6 +95,22 @@ const rawCatalogFiles = [
     name: 'src/utils/translationsAdditionalComplete.ts',
     data: { en: expandKeyFirst(ADDITIONAL_COMPLETE_TRANSLATIONS, 'en') } as Record<string, Record<string, string>>,
   },
+  {
+    name: 'src/utils/translationsUpgradePart1.ts',
+    data: { en: expandKeyFirst(UPGRADE_COMPLETE_TRANSLATIONS_PART1, 'en') } as Record<string, Record<string, string>>,
+  },
+  {
+    name: 'src/utils/translationsUpgradePart2.ts',
+    data: { en: expandKeyFirst(UPGRADE_COMPLETE_TRANSLATIONS_PART2, 'en') } as Record<string, Record<string, string>>,
+  },
+  {
+    name: 'src/utils/translationsStudioPart1.ts',
+    data: { en: expandKeyFirst(STUDIO_COMPLETE_TRANSLATIONS_PART1, 'en') } as Record<string, Record<string, string>>,
+  },
+  {
+    name: 'src/utils/translationsStudioPart2.ts',
+    data: { en: expandKeyFirst(STUDIO_COMPLETE_TRANSLATIONS_PART2, 'en') } as Record<string, Record<string, string>>,
+  },
 ];
 
 // Dynamically check source files for intra-file duplicates
@@ -106,6 +126,10 @@ const auditFilePaths = [
   'src/utils/translationsCompletePart2.ts',
   'src/utils/translationsCompleteGame.ts',
   'src/utils/translationsAdditionalComplete.ts',
+  'src/utils/translationsUpgradePart1.ts',
+  'src/utils/translationsUpgradePart2.ts',
+  'src/utils/translationsStudioPart1.ts',
+  'src/utils/translationsStudioPart2.ts',
 ].filter((p) => fs.existsSync(p));
 
 // Parse ADDITIONAL_UI_TRANSLATIONS from src/utils/i18n.tsx so it is audited directly too
@@ -180,6 +204,9 @@ for (const cat of rawCatalogFiles) {
 }
 const crossFileDupes = Array.from(enKeySources.entries()).filter(([, v]) => v.length > 1);
 
+async function runAudit(): Promise<void> {
+await Promise.all(SUPPORTED_LANGUAGES.map((l) => loadLanguageCatalog(l.code)));
+
 // 2. Check every language catalog against EN (missing, empty, placeholder mismatch)
 const enDict = UI_TRANSLATIONS.en || {};
 const enKeys = Object.keys(enDict);
@@ -217,6 +244,10 @@ const keyFirstCatalogs: Array<Record<string, Record<string, string>>> = [
   COMPLETE_TRANSLATIONS_PART2,
   COMPLETE_TRANSLATIONS_GAME,
   ADDITIONAL_COMPLETE_TRANSLATIONS,
+  UPGRADE_COMPLETE_TRANSLATIONS_PART1,
+  UPGRADE_COMPLETE_TRANSLATIONS_PART2,
+  STUDIO_COMPLETE_TRANSLATIONS_PART1,
+  STUDIO_COMPLETE_TRANSLATIONS_PART2,
 ];
 const langFirstCatalogs: Array<Record<string, Record<string, string>>> = [
   TRANSLATIONS as Record<string, Record<string, string>>,
@@ -256,6 +287,8 @@ const UNIVERSAL_OR_BRAND_KEYS = new Set([
   'pulse',                     // enmmoe feature/tab brand name
   'webtoons',                  // genre/product term
   'top_n',                     // loanword "Top {count}"
+  'delete_keyword',            // exact confirmation literal: DELETE
+  'studio_slug_placeholder',   // URL slug format example: echoes-of-dawn
 ]);
 const accidentalNonLatinEnFallbacks: string[] = [];
 const latinIdenticalToEnKeys = new Map<string, string[]>();
@@ -440,3 +473,9 @@ const strictFail =
     hardcodedAttrs.length > 0 ||
     hardcodedTexts.length > 0);
 if (strictFail) process.exit(1);
+}
+
+runAudit().catch((err) => {
+  console.error('i18n-audit failed:', err);
+  process.exit(1);
+});

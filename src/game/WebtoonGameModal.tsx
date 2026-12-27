@@ -27,6 +27,7 @@ import {
 import { DialogueOverlay } from './components/DialogueOverlay';
 import { RelationshipsAndMenuView } from './components/RelationshipsAndMenuViews';
 import { useToast } from '../components/ui';
+import { useLanguage } from '../utils/i18n';
 
 const LocationSceneView = React.lazy(() =>
   import('./components/LocationSceneView').then((m) => ({
@@ -66,6 +67,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
   onPublishPost,
 }) => {
   const { showToast } = useToast();
+  const { t } = useLanguage();
 
   const [saveState, setSaveState] = useState<GameSaveState>(() => {
     const loaded = loadGameSaveSync(playerDefaultName);
@@ -310,7 +312,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
             fallback={
               <div className="w-full h-full bg-[#0F1219] flex flex-col items-center justify-center gap-3 text-white/80 text-[13px]">
                 <div className="w-7 h-7 rounded-full border-2 border-[#0A84FF] border-t-transparent animate-spin" />
-                <span>Loading 3D Seoul...</span>
+                <span>{t('game_loading_seoul', 'Loading 3D Seoul...')}</span>
               </div>
             }
           >
@@ -382,7 +384,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
                 fallback={
                   <div className="w-full h-full bg-[#0F1219] flex flex-col items-center justify-center gap-3 text-white/80 text-[13px]">
                     <div className="w-7 h-7 rounded-full border-2 border-[#0A84FF] border-t-transparent animate-spin" />
-                    <span>Loading scene...</span>
+                    <span>{t('game_loading_scene', 'Loading scene...')}</span>
                   </div>
                 }
               >
@@ -484,7 +486,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
                 fallback={
                   <div className="w-full h-full bg-[#0F1219] flex flex-col items-center justify-center gap-3 text-white/80 text-[13px]">
                     <div className="w-7 h-7 rounded-full border-2 border-[#0A84FF] border-t-transparent animate-spin" />
-                    <span>Loading photo studio...</span>
+                    <span>{t('game_loading_photo_studio', 'Loading photo studio...')}</span>
                   </div>
                 }
               >

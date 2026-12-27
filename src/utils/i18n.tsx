@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { safeStorage } from './storage';
 import { apiFetch } from './socialSync';
 import {
@@ -250,10 +258,12 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return 'en';
     }
   });
-  const [, setCatalogVersion] = useState(0);
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const loadSeqRef = useRef(0);
+  const languageRef = useRef<LanguageCode>(language);
+  languageRef.current = language;
 
-  const setLanguage = (lang: LanguageCode) => {
+  const setLanguage = useCallback((lang: LanguageCode) => {
     const validLang = SUPPORTED_LANGUAGES.some((l) => l.code === lang) ? lang : 'en';
     setLanguageState(validLang);
     try {
@@ -265,7 +275,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('enmmoe:language-changed', { detail: { language: validLang } }));
     }
-  };
+  }, []);
 
   useEffect(() => {
     syncDocumentLanguage(language);
@@ -291,9 +301,10 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [language]);
 
-  const t = (key: string, defaultVal?: string, vars?: TranslationVars): string => {
+  const t = useCallback((key: string, defaultVal?: string, vars?: TranslationVars): string => {
+    const activeLanguage = languageRef.current;
     if (!key) return interpolate(defaultVal || '', vars);
-    const currentMap = UI_TRANSLATIONS[language] || UI_TRANSLATIONS.en;
+    const currentMap = UI_TRANSLATIONS[activeLanguage] || UI_TRANSLATIONS.en;
 
     // 1. Direct exact key match
     if (currentMap && currentMap[key]) {
@@ -307,7 +318,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     // 3. Fallback to English value reverse lookup if key was English label
-    if (language !== 'en' && loadedLanguages.has(language) && currentMap && UI_TRANSLATIONS.en) {
+    if (activeLanguage !== 'en' && loadedLanguages.has(activeLanguage) && currentMap && UI_TRANSLATIONS.en) {
       const searchTarget = (defaultVal || key).trim().toLowerCase();
       const matchedKey = Object.keys(UI_TRANSLATIONS.en).find(
         (k) => UI_TRANSLATIONS.en[k]?.toLowerCase() === searchTarget
@@ -326,37 +337,48 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     return interpolate(defaultVal || key, vars);
-  };
+  }, []);
 
-  const tPlural = (
-    keyBase: string,
-    count: number,
-    singularFallback: string,
-    pluralFallback?: string
-  ): string => {
-    let category: Intl.LDMLPluralRule = count === 1 ? 'one' : 'other';
-    try {
-      category = new Intl.PluralRules(getIntlLocale(language)).select(count);
-    } catch {
-      category = count === 1 ? 'one' : 'other';
-    }
-    const formattedCount = formatLocalizedNumber(count, language);
-    const candidateKey = `${keyBase}_${category}`;
-    const currentMap = UI_TRANSLATIONS[language] || UI_TRANSLATIONS.en;
-    const raw =
-      currentMap?.[candidateKey] ||
-      currentMap?.[`${keyBase}_${category === 'one' ? 'one' : 'other'}`] ||
-      (category === 'one' ? singularFallback : pluralFallback || `${singularFallback}s`);
-    if (raw.includes('{count}') || raw.includes('{{count}}')) {
-      return interpolate(raw, { count: formattedCount });
-    }
-    return `${formattedCount} ${raw}`;
-  };
+  const tPlural = useCallback(
+    (
+      keyBase: string,
+      count: number,
+      singularFallback: string,
+      pluralFallback?: string
+    ): string => {
+      const activeLanguage = languageRef.current;
+      let category: Intl.LDMLPluralRule = count === 1 ? 'one' : 'other';
+      try {
+        category = new Intl.PluralRules(getIntlLocale(activeLanguage)).select(count);
+      } catch {
+        category = count === 1 ? 'one' : 'other';
+      }
+      const formattedCount = formatLocalizedNumber(count, activeLanguage);
+      const candidateKey = `${keyBase}_${category}`;
+      const currentMap = UI_TRANSLATIONS[activeLanguage] || UI_TRANSLATIONS.en;
+      const raw =
+        currentMap?.[candidateKey] ||
+        currentMap?.[`${keyBase}_${category === 'one' ? 'one' : 'other'}`] ||
+        (category === 'one' ? singularFallback : pluralFallback || `${singularFallback}s`);
+      if (raw.includes('{count}') || raw.includes('{{count}}')) {
+        return interpolate(raw, { count: formattedCount });
+      }
+      return `${formattedCount} ${raw}`;
+    },
+    []
+  );
 
   const isRtl = RTL_LANGUAGE_CODES.has(language);
 
+  const contextValue = useMemo(
+    () => ({ language, setLanguage, t, tPlural, isRtl }),
+    // catalogVersion forces consumers to re-render when a lazy dictionary pack loads
+    // while keeping t/tPlural/setLanguage function identities stable.
+    [language, catalogVersion, setLanguage, t, tPlural, isRtl]
+  );
+
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t, tPlural, isRtl }}>
+    <LanguageContext.Provider value={contextValue}>
       {children}
     </LanguageContext.Provider>
   );

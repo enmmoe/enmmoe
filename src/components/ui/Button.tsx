@@ -37,11 +37,11 @@ export const Button: React.FC<ButtonProps> = ({
     ghost:
       'bg-transparent hover:bg-[#F2F2F7] dark:hover:bg-white/[0.08] text-[#0A84FF]',
     destructive:
-      'bg-black hover:bg-black/85 dark:bg-white dark:hover:bg-white/90 text-white dark:text-black',
+      'bg-[#FF3B30] hover:bg-[#E0352B] dark:bg-[#FF453A] dark:hover:bg-[#FF5B52] text-white',
   }[variant];
 
   const sizeClasses = {
-    sm: 'min-h-[36px] px-3.5 py-1.5 text-[15px] rounded-xl gap-1.5',
+    sm: 'min-h-[44px] px-3.5 py-2 text-[15px] rounded-xl gap-1.5',
     md: 'min-h-[44px] px-4 py-2.5 text-[17px] rounded-2xl gap-2',
     lg: 'min-h-[50px] px-5 py-3 text-[17px] rounded-2xl gap-2',
   }[size];

@@ -41,6 +41,7 @@ function stripControlChars(value: string): string {
 
 function sanitizeHttpsUrl(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
+  if (/[\u0000-\u001F\u007F]/.test(raw)) return undefined;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 500) return undefined;
   try {

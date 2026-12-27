@@ -108,7 +108,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
         {/* Who can subscribe */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider px-1">
-            <UserCheck className="w-4 h-4 text-[#0A84FF]" />
+            <UserCheck className="w-4 h-4 text-[#0A84FF] shrink-0" />
             <span>{t('who_can_subscribe', 'Who Can Subscribe to You')}</span>
           </div>
           <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
@@ -135,7 +135,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
         {/* Who can message */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider px-1">
-            <MessageCircle className="w-4 h-4 text-[#0A84FF]" />
+            <MessageCircle className="w-4 h-4 text-[#0A84FF] shrink-0" />
             <span>{t('who_can_message_you', 'Who Can Message You')}</span>
           </div>
           <div className="grid grid-cols-3 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
@@ -168,7 +168,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
           <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <Radio className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+                <Radio className="w-5 h-5 text-[#8E8E93] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[15px] font-semibold">{t('show_activity_status', 'Show Activity Status')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
@@ -181,7 +181,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
 
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <CheckCheck className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+                <CheckCheck className="w-5 h-5 text-[#8E8E93] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[15px] font-semibold">{t('read_receipts', 'Read Receipts')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
@@ -194,7 +194,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
 
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <MessageCircle className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+                <MessageCircle className="w-5 h-5 text-[#8E8E93] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[15px] font-semibold">{t('typing_indicators', 'Typing Indicators')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
@@ -210,7 +210,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
         {/* Stories Controls */}
         <div className="space-y-2.5">
           <div className="flex items-center gap-2 text-[13px] font-medium text-[#8E8E93] uppercase tracking-wider px-1">
-            <Sparkles className="w-4 h-4 text-[#0A84FF]" />
+            <Sparkles className="w-4 h-4 text-[#0A84FF] shrink-0" />
             <span>{t('stories_controls', 'Stories Controls')}</span>
           </div>
 
@@ -258,7 +258,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
 
           <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl p-3.5 flex items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <Archive className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+              <Archive className="w-5 h-5 text-[#8E8E93] shrink-0 mt-0.5" />
               <div>
                 <p className="text-[15px] font-semibold">{t('save_to_archive', 'Save Stories to Archive')}</p>
                 <p className="text-[13px] text-[#8E8E93]">
@@ -279,7 +279,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
           <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden">
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <BookOpen className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+                <BookOpen className="w-5 h-5 text-[#8E8E93] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[15px] font-semibold">{t('public_reading_activity', 'Public Reading Activity')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
@@ -292,7 +292,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
 
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <Eye className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+                <Eye className="w-5 h-5 text-[#8E8E93] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[15px] font-semibold">{t('currently_reading', 'Currently Reading')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
@@ -305,7 +305,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
 
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <Trophy className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+                <Trophy className="w-5 h-5 text-[#8E8E93] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[15px] font-semibold">{t('showcase_achievements', 'Showcase Achievements')}</p>
                   <p className="text-[13px] text-[#8E8E93]">
@@ -318,7 +318,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
 
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <Footprints className="w-4 h-4 text-[#0A84FF] mt-1 shrink-0" />
+                <Footprints className="w-5 h-5 text-[#8E8E93] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[15px] font-semibold">{t('profile_views_history', 'Profile Views History')}</p>
                   <p className="text-[13px] text-[#8E8E93]">

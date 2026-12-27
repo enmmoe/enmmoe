@@ -16,6 +16,9 @@
     --ios-blue: #0A84FF;
     --ios-blue-hover: #0070E0;
     --ios-blue-soft: rgba(10, 132, 255, 0.12);
+    --ios-red: #FF3B30;
+    --ios-green: #34C759;
+    --ios-orange: #FF9500;
     --type-scale: 1;
     --font-sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
@@ -49,6 +52,9 @@
     --ios-blue: #0A84FF;
     --ios-blue-hover: #2B96FF;
     --ios-blue-soft: rgba(10, 132, 255, 0.18);
+    --ios-red: #FF453A;
+    --ios-green: #30D158;
+    --ios-orange: #FF9F0A;
   }
 
   html,
@@ -230,6 +236,14 @@ html.reduce-motion ::after {
   scroll-behavior: auto !important;
 }
 
+html.reduce-motion .animate-bounce,
+html.reduce-motion .animate-pulse,
+html.reduce-motion .animate-ping,
+html.reduce-motion .ios-skeleton,
+html.reduce-motion .animate-ios-heart-pop {
+  animation: none !important;
+}
+
 /* iOS HIG Reduce Transparency compliance */
 html.reduce-transparency header,
 html.reduce-transparency nav,
@@ -239,19 +253,24 @@ html.reduce-transparency [class*="backdrop-blur"] {
 }
 
 html.reduce-transparency:not(.dark) header[class*="bg-white/"],
-html.reduce-transparency:not(.dark) nav[class*="bg-white/"] {
+html.reduce-transparency:not(.dark) nav[class*="bg-white/"],
+html.reduce-transparency:not(.dark) [class*="bg-white/"][class*="backdrop-blur"] {
   background-color: #FFFFFF !important;
 }
 
 html.dark.reduce-transparency header[class*="bg-black/"],
 html.dark.reduce-transparency header[class*="bg-[#1C1C1E]/"],
-html.dark.reduce-transparency nav[class*="bg-black/"] {
-  background-color: #000000 !important;
+html.dark.reduce-transparency nav[class*="bg-black/"],
+html.dark.reduce-transparency nav[class*="bg-[#1C1C1E]/"],
+html.dark.reduce-transparency [class*="bg-[#1C1C1E]/"][class*="backdrop-blur"],
+html.dark.reduce-transparency [class*="bg-[#2C2C2E]/"][class*="backdrop-blur"] {
+  background-color: #1C1C1E !important;
 }
 
 @media (prefers-reduced-transparency: reduce) {
   header,
-  nav {
+  nav,
+  [class*="backdrop-blur"] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -318,6 +337,16 @@ html.dark.reduce-transparency nav[class*="bg-black/"] {
 
 /* Scale explicit body/UI pixel utilities cleanly when user selects a non-default Text Size.
    Icons (svg) and fixed wordmark/navigation chrome remain crisp and un-distorted. */
+html[data-text-size="small"] .text-\[10px\],
+html[data-text-size="large"] .text-\[10px\],
+html[data-text-size="xlarge"] .text-\[10px\] {
+  font-size: calc(10px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[11px\],
+html[data-text-size="large"] .text-\[11px\],
+html[data-text-size="xlarge"] .text-\[11px\] {
+  font-size: calc(11px * var(--type-scale, 1)) !important;
+}
 html[data-text-size="small"] .text-\[12px\],
 html[data-text-size="large"] .text-\[12px\],
 html[data-text-size="xlarge"] .text-\[12px\] {
@@ -368,12 +397,42 @@ html[data-text-size="large"] .text-\[20px\],
 html[data-text-size="xlarge"] .text-\[20px\] {
   font-size: calc(20px * var(--type-scale, 1)) !important;
 }
+html[data-text-size="small"] .text-\[21px\],
+html[data-text-size="large"] .text-\[21px\],
+html[data-text-size="xlarge"] .text-\[21px\] {
+  font-size: calc(21px * var(--type-scale, 1)) !important;
+}
 html[data-text-size="small"] .text-\[22px\],
 html[data-text-size="large"] .text-\[22px\],
 html[data-text-size="xlarge"] .text-\[22px\] {
   font-size: calc(22px * var(--type-scale, 1)) !important;
 }
-/* Keep bottom navigation badge and icons locked to crisp chrome sizing */
+html[data-text-size="small"] .text-\[24px\],
+html[data-text-size="large"] .text-\[24px\],
+html[data-text-size="xlarge"] .text-\[24px\] {
+  font-size: calc(24px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[26px\],
+html[data-text-size="large"] .text-\[26px\],
+html[data-text-size="xlarge"] .text-\[26px\] {
+  font-size: calc(26px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[28px\],
+html[data-text-size="large"] .text-\[28px\],
+html[data-text-size="xlarge"] .text-\[28px\] {
+  font-size: calc(28px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[32px\],
+html[data-text-size="large"] .text-\[32px\],
+html[data-text-size="xlarge"] .text-\[32px\] {
+  font-size: calc(32px * var(--type-scale, 1)) !important;
+}
+html[data-text-size="small"] .text-\[34px\],
+html[data-text-size="large"] .text-\[34px\],
+html[data-text-size="xlarge"] .text-\[34px\] {
+  font-size: calc(34px * var(--type-scale, 1)) !important;
+}
+/* Keep bottom navigation chrome labels crisp and uncrowded */
 #ios-tab-bar span {
   font-size: 10px !important;
 }

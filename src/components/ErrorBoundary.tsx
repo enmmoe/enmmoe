@@ -1,5 +1,6 @@
 import React, { Component, type ReactNode, type ErrorInfo } from 'react';
 import { EnmmoeLogo } from './EnmmoeLogo';
+import { Info } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
@@ -28,10 +29,8 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen bg-white dark:bg-black text-black dark:text-white flex flex-col items-center justify-center p-6 text-center">
-          <div className="w-12 h-12 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#0A84FF] flex items-center justify-center mb-4">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
+          <div className="w-12 h-12 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#0A84FF] mb-4">
+            <Info className="w-6 h-6" />
           </div>
           <div className="mb-3">
             <EnmmoeLogo height={28} ariaLabel="enmmoe" />

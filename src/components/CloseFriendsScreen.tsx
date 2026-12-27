@@ -80,7 +80,7 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
       className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
     >
       {/* Native iOS Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
         <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
           <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton id="close-friends-back-btn" onClick={onBack} />
@@ -104,7 +104,7 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
       <main className="flex-1 w-full max-w-2xl mx-auto pb-12">
         <div className="w-full bg-white dark:bg-[#1C1C1E] border-b border-black/[0.06] dark:border-white/[0.08] px-4 py-2.5">
           <div className="flex items-center gap-2 px-3 h-9 rounded-[10px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-            <Search className="w-4 h-4 text-[#8E8E93] shrink-0" aria-hidden="true" />
+            <Search className="w-4 h-4 text-[#8E8E93] shrink-0" />
             <input
               id="close-friends-search-input"
               type="text"
@@ -118,9 +118,9 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label={t('clear_all', 'Clear all')}
-                className="text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer shrink-0"
+                className="w-4 h-4 rounded-full bg-[#8E8E93]/30 text-[#8E8E93] inline-flex items-center justify-center hover:opacity-80 cursor-pointer shrink-0 transition-opacity"
               >
-                <X className="w-4 h-4" />
+                <X className="w-2.5 h-2.5" />
               </button>
             )}
           </div>
@@ -129,7 +129,7 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
         {peopleList.length === 0 ? (
           <div className="bg-white dark:bg-[#1C1C1E] px-4 py-10">
             <EmptyState
-              icon={<Users className="w-6 h-6 text-[#8E8E93]" />}
+              icon={<Users className="w-7 h-7" />}
               title={t('no_accounts_found', 'No Accounts Found')}
               description={t('close_friends_empty_desc', 'People you can add to Close Friends will appear here.')}
             />

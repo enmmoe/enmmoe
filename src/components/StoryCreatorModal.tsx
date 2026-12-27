@@ -44,7 +44,7 @@ import {
   sanitizeExternalUrl,
   saveStoryDraft,
 } from '../utils/storyMedia';
-import { Avatar, BottomSheet, Button, Dialog, Toggle, VerifiedBadge, useToast } from './ui';
+import { Avatar, BottomSheet, Button, Dialog, SmartImage, Toggle, VerifiedBadge, useToast } from './ui';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import { useLanguage } from '../utils/i18n';
 
@@ -502,9 +502,9 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               if (hasUnsavedWork) setShowDiscardConfirm(true);
               else onClose();
             }}
-            className="min-w-[44px] min-h-[44px] rounded-full bg-black/45 flex items-center justify-center text-white cursor-pointer ios-press"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press"
           >
-            <X className="w-5 h-5" />
+            <span className="w-9 h-9 rounded-full bg-black/55 backdrop-blur-md text-white shadow-md flex items-center justify-center"><X className="w-5 h-5" /></span>
           </button>
 
           {!isPreviewMode ? (
@@ -515,7 +515,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 aria-label={t('upload_photo_or_video', 'Upload photo or video')}
                 className="h-9 px-3 rounded-full bg-black/50 backdrop-blur-md text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
               >
-                <Upload className="w-3.5 h-3.5 text-[#0A84FF]" />
+                <Upload className="w-4 h-4" />
                 <span>{t('media_tab', 'Media')}</span>
               </button>
 
@@ -536,7 +536,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 aria-label={t('preview_story', 'Preview story')}
                 className="min-w-[40px] h-9 px-2.5 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center gap-1 text-[13px] cursor-pointer ios-press"
               >
-                <Eye className="w-4 h-4" />
+                <Eye className="w-3.5 h-3.5" />
               </button>
             </div>
           ) : (
@@ -678,13 +678,13 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 )}
                 {st.type === 'location' && (
                   <div className="px-3.5 py-1.5 rounded-xl bg-black/70 backdrop-blur-md border border-white/15 text-white text-[13px] font-semibold flex items-center gap-1.5 shadow-lg">
-                    <MapPin className="w-3.5 h-3.5 text-[#0A84FF]" />
+                    <MapPin className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                     <span>{st.label}</span>
                   </div>
                 )}
                 {st.type === 'link' && (
                   <div className="px-3.5 py-2 rounded-xl bg-white text-black text-[13px] font-semibold flex items-center gap-1.5 shadow-lg">
-                    <LinkIcon className="w-3.5 h-3.5 text-[#0A84FF]" />
+                    <LinkIcon className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                     <span>{st.label || 'Open Link'}</span>
                   </div>
                 )}
@@ -781,7 +781,6 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               { id: 'caption' as const, icon: Sparkles, label: 'Caption' },
               { id: 'audience' as const, icon: Shield, label: 'Audience & Privacy' },
             ].map((tool) => {
-              const Icon = tool.icon;
               const active = activeTool === tool.id;
               return (
                 <button
@@ -789,13 +788,9 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   type="button"
                   onClick={() => setActiveTool(active ? null : tool.id)}
                   aria-label={tool.label}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer ios-press ${
-                    active
-                      ? 'bg-[#0A84FF] text-white'
-                      : 'bg-black/50 text-white hover:bg-black/70'
-                  }`}
+                  className="w-10 h-10 flex items-center justify-center transition-transform cursor-pointer ios-press"
                 >
-                  <Icon className="w-[18px] h-[18px]" />
+                  <span className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md transition-all ${active ? 'bg-white text-black shadow-lg' : 'bg-black/45 text-white shadow-md'}`}><tool.icon className="w-5 h-5" /></span>
                 </button>
               );
             })}
@@ -927,11 +922,16 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                       setMediaUrl(img);
                       setThumbnailUrl(img);
                     }}
-                    className={`w-10 h-10 rounded-xl overflow-hidden shrink-0 border-2 cursor-pointer ${
+                    className={`w-11 h-11 rounded-xl overflow-hidden shrink-0 border-2 cursor-pointer ${
                       mediaUrl === img ? 'border-[#0A84FF]' : 'border-white/25'
                     }`}
                   >
-                    <img src={img} alt={`Preset ${i + 1}`} className="w-full h-full object-cover" />
+                    <SmartImage
+                      src={img}
+                      alt={t('preset_cover_n', 'Preset {num}', { num: i + 1 })}
+                      imageVariant="thumbnail"
+                      aspectClassName="w-full h-full"
+                    />
                   </button>
                 ))}
               </div>
@@ -946,7 +946,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
             onClick={() => setActiveTool('audience')}
             className="h-11 px-3.5 rounded-full bg-white/12 text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
           >
-            <Shield className="w-4 h-4 text-[#0A84FF]" />
+            <Shield className="w-3.5 h-3.5" />
               <span>
                 {audience === 'close_friends'
                   ? t('close_friends', 'Close Friends')
@@ -963,7 +963,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 aria-label={t('save_draft', 'Save draft')}
                 className="h-11 px-3.5 rounded-full bg-white/12 text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
               >
-                <Save className="w-4 h-4" />
+                <Save className="w-3.5 h-3.5" />
                 <span>{t('create_draft', 'Draft')}</span>
               </button>
 

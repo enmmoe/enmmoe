@@ -130,7 +130,7 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
 
           {availableStories.length === 0 ? (
             <EmptyState
-              icon={<Sparkles className="w-6 h-6" />}
+              icon={<Sparkles className="w-7 h-7" />}
               title={t('no_stories_in_archive', 'No Stories in Archive')}
               description={t('share_story_highlight_hint', 'Share a story first — it automatically saves to your Archive so you can feature it in Highlights.')}
             />
@@ -193,7 +193,7 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
                 await onDelete(editingHighlight.id);
                 onClose();
               }}
-              leftIcon={<Trash2 className="w-4 h-4" />}
+              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
             >
               {t('delete', 'Delete')}
             </Button>
@@ -324,9 +324,9 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                       onClick={() => onCreateHighlightFromStory(st)}
                       aria-label={t('add_to_highlight_short', 'Add to Highlight')}
                       title={t('add_to_highlight_short', 'Add to Highlight')}
-                      className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/55 text-white flex items-center justify-center cursor-pointer ios-press"
+                      className="absolute top-1.5 right-1.5 w-7 h-7 flex items-center justify-center cursor-pointer ios-press"
                     >
-                      <Plus className="w-4 h-4" />
+                      <span className="w-7 h-7 rounded-full bg-[#0A84FF] text-white shadow-md flex items-center justify-center"><Plus className="w-4 h-4" strokeWidth={2.5} /></span>
                     </button>
                   </div>
                 );
@@ -337,7 +337,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
           <div className="space-y-2 max-h-[380px] overflow-y-auto">
             {creators.length === 0 ? (
               <EmptyState
-                icon={<Users className="w-6 h-6" />}
+                icon={<Users className="w-7 h-7" />}
                 title={t('no_accounts_found', 'No Accounts Found')}
                 description="Creators and subscribers will appear here."
               />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useLanguage } from '../../utils/i18n';
 
 export interface AvatarProps {
@@ -27,7 +27,7 @@ const DOT_MAP = {
   xl: 'w-4 h-4 border-2',
 };
 
-export const Avatar: React.FC<AvatarProps> = ({
+export const Avatar: React.FC<AvatarProps> = React.memo(({
   src,
   name,
   size = 'md',
@@ -37,12 +37,18 @@ export const Avatar: React.FC<AvatarProps> = ({
   className = '',
 }) => {
   const { t } = useLanguage();
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgError, setImgError] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
-  React.useEffect(() => {
+  useLayoutEffect(() => {
     setImgError(false);
-    setLoaded(false);
+    const el = imgRef.current;
+    if (src && el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
   }, [src]);
 
   const initials = name
@@ -64,6 +70,7 @@ export const Avatar: React.FC<AvatarProps> = ({
       <div className="w-full h-full rounded-full overflow-hidden bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.1] flex items-center justify-center font-semibold text-[#8E8E93]">
         {src && !imgError ? (
           <img
+            ref={imgRef}
             src={src}
             alt={name}
             referrerPolicy="no-referrer"
@@ -71,8 +78,8 @@ export const Avatar: React.FC<AvatarProps> = ({
             decoding="async"
             onLoad={() => setLoaded(true)}
             onError={() => setImgError(true)}
-            className={`w-full h-full object-cover transition-opacity duration-200 ${
-              loaded ? 'opacity-100' : 'opacity-0'
+            className={`w-full h-full object-cover ${
+              loaded ? 'opacity-100' : 'opacity-0 transition-opacity duration-150'
             }`}
           />
         ) : (
@@ -88,4 +95,4 @@ export const Avatar: React.FC<AvatarProps> = ({
       )}
     </div>
   );
-};
+});

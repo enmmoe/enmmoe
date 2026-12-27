@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Check, Users } from 'lucide-react';
-import { SocialConversation, SocialMessage, Story } from '../types';
+import { SocialConversation, SocialMessage, Story, User } from '../types';
 import { INITIAL_CREATORS } from '../data/socialMockData';
+import { IS_PRODUCTION_BUILD } from '../utils/socialSync';
 import { useLanguage } from '../utils/i18n';
 import { Avatar, BottomSheet, EmptyState, SearchBar, VerifiedBadge, useToast } from './ui';
 
@@ -21,6 +22,7 @@ interface ForwardModalProps {
   messageToForward: SocialMessage | null;
   storyToShare?: Story | null;
   conversations: SocialConversation[];
+  creators?: User[];
   onForward: (
     targetConvId: string,
     payload: ForwardMessagePayload
@@ -41,6 +43,7 @@ export const ForwardModal: React.FC<ForwardModalProps> = ({
   messageToForward,
   storyToShare,
   conversations,
+  creators = [],
   onForward,
 }) => {
   const { t } = useLanguage();
@@ -60,8 +63,10 @@ export const ForwardModal: React.FC<ForwardModalProps> = ({
     };
   });
 
+  const directoryPool =
+    creators.length > 0 ? creators : IS_PRODUCTION_BUILD ? [] : INITIAL_CREATORS;
   const allTargets: ForwardTarget[] = [...convTargets];
-  INITIAL_CREATORS.forEach((creator) => {
+  directoryPool.forEach((creator) => {
     if (!allTargets.some((t) => t.name.toLowerCase() === creator.name.toLowerCase())) {
       allTargets.push({
         id: creator.id,

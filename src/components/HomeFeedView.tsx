@@ -2,32 +2,29 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   BookOpen,
   ChevronRight,
+  Gamepad2,
   Heart,
   Star,
 } from 'lucide-react';
 import { Story, User } from '../types';
 import { EnmmoeLogo } from './EnmmoeLogo';
 import { StoryAuthorGroup } from '../utils/storyMedia';
+import { WebtoonItem } from '../data/webtoonData';
 import {
-  CONTINUE_READING_ITEMS,
-  FEATURED_WEBTOONS,
-  NEW_RELEASES_WEBTOONS,
-  RECOMMENDED_WEBTOONS,
-  TRENDING_WEBTOONS,
-  WEBTOON_GRID_ITEMS,
-  WebtoonItem,
-  getCanonicalWebtoonId,
-  resolveWebtoonById,
-} from '../data/webtoonData';
+  type CatalogSeries,
+  fetchCatalogChapters,
+  partitionHomeCatalog,
+  toLegacyWebtoonItem,
+} from '../utils/webtoonCatalogApi';
+import { useWebtoonCatalog } from '../utils/useWebtoonCatalog';
 import {
   WebtoonReaderModal,
-  computeDisplaySeriesRating,
   getAllReadingProgress,
   getBookReadingProgress,
   getSeriesUserRating,
-  prepareSeriesReadNow,
+  saveBookReadingProgress,
 } from './WebtoonReaderModal';
-import { useLanguage } from '../utils/i18n';
+import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
 import {
   isWebtoonLiked,
   isWebtoonSubscribed,
@@ -40,6 +37,8 @@ import {
 } from '../utils/webtoonInteractions';
 import {
   EmptyState,
+  ErrorState,
+  HomeFeedSkeleton,
   ProgressBar,
   SmartImage,
   useToast,
@@ -58,6 +57,7 @@ export interface HomeFeedViewProps {
   onOpenAuthorStory?: (authorId: string, group?: StoryAuthorGroup) => void;
   onOpenPulse?: () => void;
   onOpenNotifications?: () => void;
+  onOpenGame?: () => void;
   unreadNotificationsCount?: number;
   subscribedWebtoons?: Record<string, boolean>;
   onToggleSubscribe?: (webtoonId: string) => void;
@@ -67,7 +67,8 @@ export interface HomeFeedViewProps {
 }
 
 interface HomePosterCardProps {
-  item: WebtoonItem;
+  item: CatalogSeries;
+  userId?: string;
   onClick: () => void;
   rank?: number;
   progressPercent?: number;
@@ -79,6 +80,7 @@ interface HomePosterCardProps {
 
 const HomePosterCard: React.FC<HomePosterCardProps> = ({
   item,
+  userId,
   onClick,
   rank,
   progressPercent,
@@ -87,22 +89,22 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
   showEpisodesCount = false,
   priorityLoad = false,
 }) => {
-  const canonicalId = getCanonicalWebtoonId(item.id);
-  const liveRating = computeDisplaySeriesRating(
-    item.rating,
-    getSeriesUserRating(canonicalId)
-  );
+  const { language, t } = useLanguage();
+  const userRating = getSeriesUserRating(item.id, userId);
+  const episodeCount = item.publishedEpisodeCount;
+  const isComingSoon = episodeCount === 0;
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group w-full text-left flex flex-col bg-transparent border-0 p-0 cursor-pointer ios-press focus-visible:outline-none"
+      className="group w-full text-start flex flex-col bg-transparent border-0 p-0 cursor-pointer ios-press focus-visible:outline-none"
     >
       <div className="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E] mb-2.5">
         <SmartImage
-          src={item.coverImage}
+          src={item.coverUrl}
           alt={item.title}
+          imageVariant="cover"
           loading={priorityLoad ? 'eager' : 'lazy'}
           aspectClassName="w-full h-full"
           className="object-cover object-[center_14%] transition-transform duration-500 ease-out group-hover:scale-[1.03]"
@@ -112,13 +114,13 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
         {typeof rank === 'number' && (
           <>
             <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
-            <span className="absolute bottom-2.5 left-3 text-[28px] font-bold leading-none tracking-tight text-white tabular-nums drop-shadow-sm">
+            <span className="absolute bottom-2.5 start-3 text-[28px] font-bold leading-none tracking-tight text-white tabular-nums drop-shadow-sm">
               {rank}
             </span>
           </>
         )}
 
-        {typeof progressPercent === 'number' && progressPercent > 0 && (
+        {!isComingSoon && typeof progressPercent === 'number' && progressPercent > 0 && (
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/30 pointer-events-none">
             <div
               className="h-full bg-[#0A84FF] transition-all duration-300"
@@ -138,22 +140,35 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
         {item.title}
       </h3>
 
-      {typeof currentEpisode === 'number' ? (
+      {typeof currentEpisode === 'number' && !isComingSoon ? (
         <p className="text-[13px] text-[#8E8E93] truncate w-full mt-0.5 leading-tight tabular-nums">
-          Ep. {currentEpisode} of {item.totalEpisodes} · {progressPercent ?? 0}%
+          {t('ep_progress_summary', 'Ep. {current} of {total}', {
+            current: formatLocalizedNumber(currentEpisode, language),
+            total: formatLocalizedNumber(episodeCount, language),
+          })}
+          {typeof progressPercent === 'number' ? ` · ${progressPercent}%` : ''}
         </p>
       ) : (
         <p className="text-[13px] text-[#8E8E93] flex items-center gap-1.5 truncate w-full mt-0.5 leading-tight tabular-nums">
-          <span className="inline-flex items-center gap-1 text-black dark:text-white font-medium shrink-0">
-            <Star
-              className="w-3.5 h-3.5 text-[#FFD60A] fill-[#FFD60A]"
-              aria-hidden="true"
-            />
-            <span>{liveRating.toFixed(1)}</span>
-          </span>
+          {userRating !== null && (
+            <span className="inline-flex items-center gap-1 text-black dark:text-white font-medium shrink-0">
+              <Star
+                className="w-3.5 h-3.5 text-[#FFD60A] fill-[#FFD60A]"
+                aria-hidden="true"
+              />
+              <span>{formatLocalizedNumber(userRating, language)}</span>
+            </span>
+          )}
           <span className="truncate">{item.genre}</span>
           {showEpisodesCount && (
-            <span className="shrink-0">· {item.totalEpisodes} eps</span>
+            <span className="shrink-0">
+              ·{' '}
+              {isComingSoon
+                ? t('coming_soon', 'Coming Soon')
+                : t('episodes_short_count', '{count} eps', {
+                    count: formatLocalizedNumber(episodeCount, language),
+                  })}
+            </span>
           )}
         </p>
       )}
@@ -162,56 +177,56 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
 };
 
 interface FeaturedPosterSlideProps {
-  item: WebtoonItem;
+  item: CatalogSeries;
   index: number;
   isSubscribed: boolean;
-  readsLabel: string;
   readNowLabel: string;
+  comingSoonLabel: string;
   subscribedLabel: string;
   subscribeLabel: string;
-  onOpenSeries: (item: WebtoonItem) => void;
-  onReadNow: (item: WebtoonItem, e: React.MouseEvent) => void;
-  onToggleSubscribe: (item: WebtoonItem, e: React.MouseEvent) => void;
+  episodeSummary: string;
+  onOpenSeries: (item: CatalogSeries) => void;
+  onReadNow: (item: CatalogSeries, e: React.MouseEvent) => void;
+  onToggleSubscribe: (item: CatalogSeries, e: React.MouseEvent) => void;
 }
 
 const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
   item,
   index,
   isSubscribed,
-  readsLabel,
   readNowLabel,
+  comingSoonLabel,
   subscribedLabel,
   subscribeLabel,
+  episodeSummary,
   onOpenSeries,
   onReadNow,
   onToggleSubscribe,
 }) => {
-  const canonicalId = getCanonicalWebtoonId(item.id);
-  const slideRating = computeDisplaySeriesRating(
-    item.rating,
-    getSeriesUserRating(canonicalId)
-  );
   const stopCarouselPointer = (e: React.SyntheticEvent) => {
     e.stopPropagation();
   };
 
-  const hasDistinctBanner = Boolean(item.bannerImage && item.bannerImage !== item.coverImage);
+  const hasDistinctBanner = Boolean(item.bannerUrl && item.bannerUrl !== item.coverUrl);
+  const isComingSoon = item.publishedEpisodeCount === 0;
 
   return (
     <div className="relative w-full shrink-0 snap-center overflow-hidden aspect-[3/4] sm:aspect-[16/9] max-h-[480px] bg-black group">
       {hasDistinctBanner ? (
         <>
           <SmartImage
-            src={item.coverImage}
+            src={item.coverUrl}
             alt={item.title}
+            imageVariant="cover"
             loading="eager"
             aspectClassName="w-full h-full sm:hidden"
             className="object-cover object-[center_14%] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
             fallbackText={item.title}
           />
           <SmartImage
-            src={item.bannerImage!}
+            src={item.bannerUrl}
             alt={item.title}
+            imageVariant="banner"
             loading="eager"
             aspectClassName="hidden sm:block w-full h-full"
             className="object-cover object-[center_20%] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
@@ -220,8 +235,9 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
         </>
       ) : (
         <SmartImage
-          src={item.coverImage}
+          src={item.coverUrl}
           alt={item.title}
+          imageVariant="cover"
           loading="eager"
           aspectClassName="w-full h-full"
           className="object-cover object-[center_14%] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
@@ -235,7 +251,7 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
       {/* Sibling full-bleed hit target for opening Series Details without nesting interactive buttons */}
       <button
         type="button"
-        aria-label={`Open ${item.title}`}
+        aria-label={item.title}
         onClick={() => onOpenSeries(item)}
         className="absolute inset-0 z-10 bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none"
       />
@@ -244,28 +260,21 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
       <div className="absolute bottom-0 inset-x-0 z-20 p-5 sm:p-7 text-white pointer-events-none">
         <p className="text-[13px] font-medium text-white/80">
           {item.genre}
+          {item.authorName ? ` · ${item.authorName}` : ''}
         </p>
 
         <h2 className="text-[27px] sm:text-[32px] font-bold tracking-tight leading-[1.12] text-white mt-1 line-clamp-2 text-balance">
           {item.title}
         </h2>
 
-        <p className="text-[14px] sm:text-[15px] text-white/85 line-clamp-2 mt-2 max-w-xl leading-[1.42]">
-          {item.summary}
-        </p>
+        {item.summary && (
+          <p className="text-[14px] sm:text-[15px] text-white/85 line-clamp-2 mt-2 max-w-xl leading-[1.42]">
+            {item.summary}
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-[13px] text-white/85 tabular-nums">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-            <Star
-              className="w-3.5 h-3.5 text-[#FFD60A] fill-[#FFD60A]"
-              aria-hidden="true"
-            />
-            <span>{slideRating.toFixed(2)}</span>
-          </span>
-          <span>
-            {item.viewsCount} {readsLabel}
-          </span>
-          <span>{item.subLabel}</span>
+          <span>{episodeSummary}</span>
         </div>
 
         <div
@@ -278,10 +287,10 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
           <button
             id={`hero-read-now-btn-${index}`}
             type="button"
-            onClick={(e) => onReadNow(item, e)}
+            onClick={(e) => (isComingSoon ? onOpenSeries(item) : onReadNow(item, e))}
             className="h-[44px] px-4 rounded-[13px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[15px] font-semibold inline-flex items-center justify-center ios-press cursor-pointer whitespace-nowrap touch-manipulation"
           >
-            {readNowLabel}
+            {isComingSoon ? comingSoonLabel : readNowLabel}
           </button>
 
           <button
@@ -303,28 +312,33 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
   );
 };
 
-export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
+export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
   currentUser,
-  stories = [],
   onOpenWebtoon,
   onOpenBook,
   onOpenChapter,
-  onOpenCreate,
-  onOpenCreateStory,
-  onOpenAuthorStory,
-  onOpenPulse,
   onOpenNotifications,
+  onOpenGame,
+  unreadNotificationsCount = 0,
   subscribedWebtoons: externalSubscribed,
   onToggleSubscribe: externalToggleSubscribe,
   likedWebtoons: externalLiked,
   onToggleLike: externalToggleLike,
   isActive = true,
 }) => {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const { showToast } = useToast();
+  const {
+    data: catalogSeries,
+    isLoading: isCatalogLoading,
+    error: catalogError,
+    retry: retryCatalog,
+  } = useWebtoonCatalog({ limit: 100 });
+
   const [readerOpenState, setReaderOpenState] = useState<{
     webtoon: WebtoonItem;
     initialTab: 'episodes' | 'reader';
+    episodeId?: string;
     episodeNumber?: number;
   } | null>(null);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
@@ -337,34 +351,68 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
     scrollLeft: number;
     dragged: boolean;
   }>({ isDown: false, startX: 0, scrollLeft: 0, dragged: false });
-  const [localSubscribed, setLocalSubscribed] = useState<Record<string, boolean>>(
-    loadSubscribedWebtoons
+  const localPrefsOwnerRef = useRef<string>(currentUser.id || '');
+  const [localSubscribed, setLocalSubscribed] = useState<Record<string, boolean>>(() =>
+    loadSubscribedWebtoons(currentUser.id)
   );
-  const [localLiked, setLocalLiked] = useState<Record<string, boolean>>(
-    loadLikedWebtoons
+  const [localLiked, setLocalLiked] = useState<Record<string, boolean>>(() =>
+    loadLikedWebtoons(currentUser.id)
   );
   const [activeScheduleTab, setActiveScheduleTab] = useState<string>('POPULAR');
   const [progressTick, setProgressTick] = useState(0);
 
   const subscribedIds = externalSubscribed || localSubscribed;
   const likedIds = externalLiked || localLiked;
-  const featuredSlides = useMemo(() => FEATURED_WEBTOONS.slice(0, 3), []);
+
+  const catalogById = useMemo(() => {
+    const map = new Map<string, CatalogSeries>();
+    catalogSeries.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [catalogSeries]);
+
+  const {
+    featured: featuredSlides,
+    trending: trendingSeries,
+    newReleases: newReleaseSeries,
+    recommended: recommendedSeries,
+  } = useMemo(() => partitionHomeCatalog(catalogSeries), [catalogSeries]);
 
   useEffect(() => {
-    if (!externalSubscribed) {
-      saveSubscribedWebtoons(localSubscribed);
+    if (activeBannerIdx >= featuredSlides.length && featuredSlides.length > 0) {
+      setActiveBannerIdx(0);
     }
-  }, [externalSubscribed, localSubscribed]);
+  }, [activeBannerIdx, featuredSlides.length]);
 
   useEffect(() => {
-    if (!externalLiked) {
-      saveLikedWebtoons(localLiked);
+    const targetId = currentUser.id || '';
+    if (localPrefsOwnerRef.current !== targetId) {
+      localPrefsOwnerRef.current = targetId;
+      setLocalSubscribed(loadSubscribedWebtoons(targetId));
+      setLocalLiked(loadLikedWebtoons(targetId));
     }
-  }, [externalLiked, localLiked]);
+  }, [currentUser.id]);
+
+  useEffect(() => {
+    const targetId = currentUser.id || '';
+    if (!externalSubscribed && targetId && localPrefsOwnerRef.current === targetId) {
+      saveSubscribedWebtoons(localSubscribed, targetId);
+    }
+  }, [externalSubscribed, localSubscribed, currentUser.id]);
+
+  useEffect(() => {
+    const targetId = currentUser.id || '';
+    if (!externalLiked && targetId && localPrefsOwnerRef.current === targetId) {
+      saveLikedWebtoons(localLiked, targetId);
+    }
+  }, [externalLiked, localLiked, currentUser.id]);
 
   useEffect(() => {
     activeBannerIdxRef.current = activeBannerIdx;
   }, [activeBannerIdx]);
+
+  useEffect(() => {
+    setProgressTick((prev) => prev + 1);
+  }, [currentUser.id]);
 
   useEffect(() => {
     const wasActive = wasActiveRef.current;
@@ -382,89 +430,110 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
     }
   }, [isActive]);
 
+  // Only show Continue Reading entries matching real live catalog series (never demo fallback)
   const liveContinueReading = useMemo(() => {
-    const savedAll = getAllReadingProgress();
-    const map = new Map<string, { item: WebtoonItem; episodeNumber: number; updatedAt: number }>();
+    if (catalogById.size === 0) return [];
+    const savedAll = getAllReadingProgress(currentUser.id);
+    const map = new Map<string, { item: CatalogSeries; episodeNumber: number; updatedAt: number }>();
 
-    Object.entries(savedAll).forEach(([bookId, prog]) => {
-      const resolved = resolveWebtoonById(bookId);
-      if (!resolved) return;
-      const canonicalId = getCanonicalWebtoonId(resolved.id);
-      map.set(canonicalId, {
-        item: resolved,
-        episodeNumber: prog.episodeNumber || 1,
+    Object.entries(savedAll).forEach(([seriesId, prog]) => {
+      const liveSeries = catalogById.get(seriesId);
+      if (!liveSeries || liveSeries.publishedEpisodeCount === 0) return;
+      map.set(liveSeries.id, {
+        item: liveSeries,
+        episodeNumber: Math.max(1, prog.episodeNumber || 1),
         updatedAt: prog.updatedAt || 0,
       });
     });
 
-    CONTINUE_READING_ITEMS.forEach((baseItem, idx) => {
-      const cid = getCanonicalWebtoonId(baseItem.id);
-      if (!map.has(cid)) {
-        map.set(cid, {
-          item: baseItem,
-          episodeNumber: baseItem.lastReadEpisode || 1,
-          updatedAt: CONTINUE_READING_ITEMS.length - idx,
-        });
-      }
-    });
-
     return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [progressTick]);
+  }, [catalogById, currentUser.id, progressTick]);
 
   const queueAveragePercent = useMemo(() => {
     if (liveContinueReading.length === 0) return 0;
     const sum = liveContinueReading.reduce((acc, entry) => {
       const pct = Math.min(
         100,
-        Math.round((entry.episodeNumber / Math.max(1, entry.item.totalEpisodes)) * 100)
+        Math.round((entry.episodeNumber / Math.max(1, entry.item.publishedEpisodeCount)) * 100)
       );
       return acc + pct;
     }, 0);
     return Math.round(sum / liveContinueReading.length);
   }, [liveContinueReading]);
 
-  const handleSelectWebtoon = (item: WebtoonItem, initialEpisodeNumber?: number) => {
-    const canonicalItem = resolveWebtoonById(item.id) || item;
+  const handleSelectSeries = (item: CatalogSeries, initialEpisodeNumber?: number) => {
     if (onOpenBook) {
-      onOpenBook(canonicalItem.id, initialEpisodeNumber);
+      onOpenBook(item.id, initialEpisodeNumber);
       return;
     }
+    const adapted = toLegacyWebtoonItem(item);
     if (onOpenWebtoon) {
-      onOpenWebtoon(canonicalItem);
+      onOpenWebtoon(adapted);
       return;
     }
     setReaderOpenState({
-      webtoon: canonicalItem,
+      webtoon: adapted,
       initialTab: 'episodes',
       episodeNumber: initialEpisodeNumber,
     });
   };
 
-  const handleReadNow = (item: WebtoonItem, e?: React.MouseEvent) => {
+  const handleReadNow = async (item: CatalogSeries, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const { canonical: canonicalItem, episode: targetEp } = prepareSeriesReadNow(item);
-
-    if (onOpenChapter && targetEp) {
-      onOpenChapter(targetEp.id, canonicalItem.id, targetEp.number);
+    if (item.publishedEpisodeCount === 0) {
+      handleSelectSeries(item);
       return;
     }
 
-    if (targetEp) {
+    try {
+      const chapters = await fetchCatalogChapters(item.id);
+      if (chapters.length === 0) {
+        handleSelectSeries(item);
+        return;
+      }
+
+      const saved = getBookReadingProgress(item.id, currentUser.id);
+      const targetChapter =
+        (saved
+          ? chapters.find(
+              (c) => c.id === saved.episodeId || c.episodeNumber === saved.episodeNumber
+            )
+          : undefined) || chapters[0];
+
+      if (!saved && currentUser.id) {
+        saveBookReadingProgress(
+          item.id,
+          {
+            episodeId: targetChapter.id,
+            episodeNumber: targetChapter.episodeNumber,
+            scrollTop: 0,
+            percent: 0,
+            updatedAt: Date.now(),
+          },
+          currentUser.id
+        );
+      }
+
+      if (onOpenChapter) {
+        onOpenChapter(targetChapter.id, item.id, targetChapter.episodeNumber);
+        return;
+      }
+
       setReaderOpenState({
-        webtoon: canonicalItem,
+        webtoon: toLegacyWebtoonItem(item, chapters),
         initialTab: 'reader',
-        episodeNumber: targetEp.number,
+        episodeId: targetChapter.id,
+        episodeNumber: targetChapter.episodeNumber,
       });
-      return;
+    } catch {
+      handleSelectSeries(item);
     }
-
-    handleSelectWebtoon(canonicalItem);
   };
 
   const handleCarouselScroll = () => {
     const el = carouselRef.current;
     if (!el || el.clientWidth <= 0) return;
-    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    const idx = Math.round(Math.abs(el.scrollLeft) / el.clientWidth);
     const clamped = Math.max(0, Math.min(featuredSlides.length - 1, idx));
     if (clamped !== activeBannerIdx) {
       setActiveBannerIdx(clamped);
@@ -484,34 +553,32 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
 
   const handleToggleSubscribe = (id: string, title?: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const canonicalId = getCanonicalWebtoonId(id);
-    const nextState = !isWebtoonSubscribed(subscribedIds, canonicalId);
+    const nextState = !isWebtoonSubscribed(subscribedIds, id, false);
     if (externalToggleSubscribe) {
-      externalToggleSubscribe(canonicalId);
+      externalToggleSubscribe(id);
     } else {
-      setLocalSubscribed((prev) => toggleWebtoonSubscription(prev, canonicalId).nextMap);
+      setLocalSubscribed((prev) => toggleWebtoonSubscription(prev, id).nextMap);
     }
     showToast(
       nextState
         ? `${title ? `${title} · ` : ''}${t('subscribed', 'Subscribed')}`
-        : `${title ? `${title} · ` : ''}Unsubscribed`,
+        : `${title ? `${title} · ` : ''}${t('unsubscribed', 'Unsubscribed')}`,
       { type: 'success', durationMs: 2000 }
     );
   };
 
   const handleToggleLike = (id: string, title?: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const canonicalId = getCanonicalWebtoonId(id);
-    const nextState = !isWebtoonLiked(likedIds, canonicalId);
+    const nextState = !isWebtoonLiked(likedIds, id);
     if (externalToggleLike) {
-      externalToggleLike(canonicalId);
+      externalToggleLike(id);
     } else {
-      setLocalLiked((prev) => toggleWebtoonLike(prev, canonicalId).nextMap);
+      setLocalLiked((prev) => toggleWebtoonLike(prev, id).nextMap);
     }
     showToast(
       nextState
-        ? `${title ? `${title} · ` : ''}${t('like', 'Liked')}`
-        : `${title ? `${title} · ` : ''}Removed from Likes`,
+        ? `${title ? `${title} · ` : ''}${t('liked', 'Liked')}`
+        : `${title ? `${title} · ` : ''}${t('removed_from_likes', 'Removed from Likes')}`,
       { type: 'success', durationMs: 1800 }
     );
   };
@@ -519,53 +586,85 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
   const scheduleTabs = ['POPULAR', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
   const filteredGridItems = useMemo(() => {
-    return WEBTOON_GRID_ITEMS.filter((item) => {
+    return catalogSeries.filter((item) => {
       if (activeScheduleTab === 'POPULAR') return true;
       return item.dayOfWeek === activeScheduleTab;
     });
-  }, [activeScheduleTab]);
+  }, [catalogSeries, activeScheduleTab]);
 
-  return (
-    <div
-      id="enmmoe-home-view"
-      className="w-full bg-white dark:bg-black text-black dark:text-white pb-10 select-none"
-    >
-      {/* Minimal Borderless Header (Left enmmoe Logo — Right Activity Heart) */}
-      <header
-        id="home-top-bar"
-        className="sticky top-0 z-30 bg-white dark:bg-black pt-safe"
-      >
-        <div className="h-[48px] px-4 flex items-center justify-between gap-3">
-          {/* Far Left: Official Logo */}
-          <h1
-            aria-label="enmmoe"
-            className="shrink-0 flex items-center select-none pointer-events-none"
-          >
-            <EnmmoeLogo
-              height={29}
-              className="h-[27px] sm:h-[30px] w-auto"
-              ariaLabel="enmmoe"
-            />
-          </h1>
+  const formatEpisodeSummary = (series: CatalogSeries) => {
+    if (series.publishedEpisodeCount === 0) {
+      return t('coming_soon', 'Coming Soon');
+    }
+    return series.publishedEpisodeCount === 1
+      ? t('episode_count_one', '1 episode')
+      : t('episode_count_many', '{count} episodes', {
+          count: formatLocalizedNumber(series.publishedEpisodeCount, language),
+        });
+  };
 
-          {/* Far Right: Clean Outline Heart */}
-          <div className="flex items-center justify-end gap-1 shrink-0 -mr-2.5">
-            <button
-              id="home-activity-btn"
-              type="button"
-              onClick={onOpenNotifications}
-              aria-label={t('notifications_title', 'Activity & Notifications')}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
-            >
-              <Heart className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </header>
+  const renderBody = () => {
+    if (isCatalogLoading && catalogSeries.length === 0) {
+      return <HomeFeedSkeleton />;
+    }
 
+    if (catalogError && catalogSeries.length === 0) {
+      return (
+        <ErrorState
+          title={t('catalog_unavailable_title', 'Catalog unavailable')}
+          description={
+            catalogError.status === 503
+              ? t(
+                  'catalog_service_pending',
+                  'The webtoon catalog is temporarily unavailable. Please try again shortly.'
+                )
+              : t(
+                  'catalog_load_error',
+                  'Unable to load webtoons right now. Check your connection and try again.'
+                )
+          }
+          onRetry={retryCatalog}
+          retryLabel={t('retry', 'Retry')}
+        />
+      );
+    }
+
+    if (catalogSeries.length === 0) {
+      return (
+        <EmptyState
+          icon={<BookOpen className="w-7 h-7" />}
+          title={t('catalog_empty_title', 'No webtoons published yet')}
+          description={t(
+            'catalog_empty_desc',
+            'New original stories will appear here as soon as they are published.'
+          )}
+          actionLabel={t('refresh', 'Refresh')}
+          onAction={retryCatalog}
+        />
+      );
+    }
+
+    return (
       <div className="space-y-6 pt-2">
+        {catalogError && (
+          <div className="px-4">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] px-3.5 py-2.5 text-[13px]">
+              <span className="text-[#8E8E93] truncate">
+                {t('catalog_refresh_failed', 'Showing cached catalog. Refresh failed.')}
+              </span>
+              <button
+                type="button"
+                onClick={retryCatalog}
+                className="font-semibold text-[#0A84FF] shrink-0 cursor-pointer"
+              >
+                {t('retry', 'Retry')}
+              </button>
+            </div>
+          </div>
+        )}
 
-          {/* Cinematic Edge-Aware Featured Series Carousel */}
+        {/* Cinematic Edge-Aware Featured Series Carousel */}
+        {featuredSlides.length > 0 && (
           <section aria-label={t('featured_series', 'Featured Series')} className="px-4">
             <div
               ref={carouselRef}
@@ -604,7 +703,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
                 if (st.dragged && el.clientWidth > 0) {
                   const targetIdx = Math.max(
                     0,
-                    Math.min(featuredSlides.length - 1, Math.round(el.scrollLeft / el.clientWidth))
+                    Math.min(featuredSlides.length - 1, Math.round(Math.abs(el.scrollLeft) / el.clientWidth))
                   );
                   scrollToBanner(targetIdx);
                   setTimeout(() => {
@@ -626,30 +725,28 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               className="w-full flex overflow-x-auto snap-x snap-mandatory no-scrollbar rounded-[20px]"
             >
               {featuredSlides.map((item, idx) => {
-                const canonicalId = getCanonicalWebtoonId(item.id);
-                const isSlideSubscribed = isWebtoonSubscribed(
-                  subscribedIds,
-                  canonicalId,
-                  Boolean(item.isSubscribed)
-                );
+                const isSlideSubscribed = isWebtoonSubscribed(subscribedIds, item.id, false);
                 return (
                   <FeaturedPosterSlide
                     key={item.id}
                     item={item}
                     index={idx}
                     isSubscribed={isSlideSubscribed}
-                    readsLabel={t('reads', 'reads')}
                     readNowLabel={t('read_now', 'Read Now')}
+                    comingSoonLabel={t('coming_soon', 'Coming Soon')}
                     subscribedLabel={t('subscribed', 'Subscribed')}
                     subscribeLabel={t('subscribe', 'Subscribe')}
+                    episodeSummary={formatEpisodeSummary(item)}
                     onOpenSeries={(series) => {
                       if (dragStateRef.current.dragged) {
                         dragStateRef.current.dragged = false;
                         return;
                       }
-                      handleSelectWebtoon(series);
+                      handleSelectSeries(series);
                     }}
-                    onReadNow={(series, e) => handleReadNow(series, e)}
+                    onReadNow={(series, e) => {
+                      void handleReadNow(series, e);
+                    }}
                     onToggleSubscribe={(series, e) =>
                       handleToggleSubscribe(series.id, series.title, e)
                     }
@@ -658,36 +755,42 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               })}
             </div>
 
-            {/* Minimal 3-Slide Indicators */}
-            <div
-              aria-label={t('featured_slides', 'Featured slides')}
-              className="flex items-center justify-center gap-1.5 mt-3"
-            >
-              {featuredSlides.map((slide, idx) => (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => scrollToBanner(idx)}
-                  aria-label={`Featured slide ${idx + 1}`}
-                  aria-current={idx === activeBannerIdx ? 'true' : undefined}
-                  className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
-                    idx === activeBannerIdx
-                      ? 'w-5 bg-[#0A84FF]'
-                      : 'w-1.5 bg-black/20 dark:bg-white/25 hover:bg-black/35 dark:hover:bg-white/40'
-                  }`}
-                />
-              ))}
-            </div>
+            {featuredSlides.length > 1 && (
+              <div
+                aria-label={t('featured_slides', 'Featured slides')}
+                className="flex items-center justify-center gap-1.5 mt-3"
+              >
+                {featuredSlides.map((slide, idx) => (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    onClick={() => scrollToBanner(idx)}
+                    aria-label={t('featured_slide_n', 'Featured slide {number}', {
+                      number: idx + 1,
+                    })}
+                    aria-current={idx === activeBannerIdx ? 'true' : undefined}
+                    className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
+                      idx === activeBannerIdx
+                        ? 'w-5 bg-[#0A84FF]'
+                        : 'w-1.5 bg-black/20 dark:bg-white/25 hover:bg-black/35 dark:hover:bg-white/40'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
           </section>
+        )}
 
-          {/* Continue Reading */}
+        {/* Continue Reading */}
+        {liveContinueReading.length > 0 && (
           <section aria-label={t('continue_reading', 'Continue Reading')}>
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('continue_reading', 'Continue Reading')}
               </h2>
               <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
-                {liveContinueReading.length} {t('in_progress', 'In Progress')}
+                {formatLocalizedNumber(liveContinueReading.length, language)}{' '}
+                {t('in_progress', 'In Progress')}
               </span>
             </div>
 
@@ -698,49 +801,59 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               {liveContinueReading.map(({ item, episodeNumber }) => {
                 const pct = Math.min(
                   100,
-                  Math.round((episodeNumber / Math.max(1, item.totalEpisodes)) * 100)
+                  Math.round((episodeNumber / Math.max(1, item.publishedEpisodeCount)) * 100)
                 );
                 return (
                   <div key={item.id} className="w-[146px] sm:w-[164px] shrink-0">
                     <HomePosterCard
                       item={item}
+                      userId={currentUser.id}
                       currentEpisode={episodeNumber}
                       progressPercent={pct}
                       priorityLoad
-                      onClick={() => handleSelectWebtoon(item, episodeNumber)}
+                      onClick={() => handleSelectSeries(item, episodeNumber)}
                     />
                   </div>
                 );
               })}
             </div>
           </section>
+        )}
 
-          {/* Trending Now */}
+        {/* Trending Now */}
+        {trendingSeries.length > 0 && (
           <section aria-label={t('trending_now', 'Trending Now')}>
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('feed_trending', 'Trending Now')}
               </h2>
-              <span className="text-[13px] font-medium text-[#8E8E93]">{t('top_n', 'Top {count}', { count: 6 })}</span>
+              <span className="text-[13px] font-medium text-[#8E8E93]">
+                {t('top_n', 'Top {count}', {
+                  count: formatLocalizedNumber(trendingSeries.length, language),
+                })}
+              </span>
             </div>
 
             <div
               style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
               className="px-4 flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1"
             >
-              {TRENDING_WEBTOONS.map((item, idx) => (
+              {trendingSeries.map((item, idx) => (
                 <div key={item.id} className="w-[146px] sm:w-[164px] shrink-0">
                   <HomePosterCard
                     item={item}
-                    rank={idx + 1}
-                    onClick={() => handleSelectWebtoon(item)}
+                    userId={currentUser.id}
+                    rank={item.rankOrder ?? idx + 1}
+                    onClick={() => handleSelectSeries(item)}
                   />
                 </div>
               ))}
             </div>
           </section>
+        )}
 
-          {/* New Releases */}
+        {/* New Releases */}
+        {newReleaseSeries.length > 0 && (
           <section aria-label={t('new_releases', 'New Releases')}>
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
@@ -755,20 +868,27 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
               className="px-4 flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1"
             >
-              {NEW_RELEASES_WEBTOONS.map((item) => (
+              {newReleaseSeries.map((item) => (
                 <div key={item.id} className="w-[146px] sm:w-[164px] shrink-0">
                   <HomePosterCard
                     item={item}
-                    kickerText={item.topBadgeText || 'New'}
+                    userId={currentUser.id}
+                    kickerText={
+                      item.publishedEpisodeCount === 0
+                        ? t('coming_soon', 'Coming Soon')
+                        : t('new_label', 'New')
+                    }
                     showEpisodesCount
-                    onClick={() => handleSelectWebtoon(item)}
+                    onClick={() => handleSelectSeries(item)}
                   />
                 </div>
               ))}
             </div>
           </section>
+        )}
 
-          {/* Recommended for You */}
+        {/* Recommended for You */}
+        {recommendedSeries.length > 0 && (
           <section aria-label={t('recommended_for_you', 'Recommended for You')}>
             <div className="px-4 flex items-baseline justify-between mb-3">
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
@@ -783,135 +903,202 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
               className="px-4 flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1"
             >
-              {RECOMMENDED_WEBTOONS.map((item) => (
+              {recommendedSeries.map((item) => (
                 <div key={item.id} className="w-[146px] sm:w-[164px] shrink-0">
                   <HomePosterCard
                     item={item}
+                    userId={currentUser.id}
                     showEpisodesCount
-                    onClick={() => handleSelectWebtoon(item)}
+                    onClick={() => handleSelectSeries(item)}
                   />
                 </div>
               ))}
             </div>
           </section>
+        )}
 
-          {/* Weekly Release Schedule & Catalog Posters */}
-          <section aria-label={t('release_schedule', 'Release Schedule')} className="pt-1">
-            <div className="px-4 flex items-baseline justify-between mb-3">
-              <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
-                {t('weekly_release_schedule', 'Weekly Schedule')}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setActiveScheduleTab('POPULAR')}
-                className="inline-flex items-center gap-0.5 text-[15px] font-medium text-[#0A84FF] cursor-pointer"
-              >
-                <span>{t('all_notifs', 'All')}</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div
-              style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
-              className="px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3.5"
+        {/* Weekly Release Schedule & Catalog Posters */}
+        <section aria-label={t('release_schedule', 'Release Schedule')} className="pt-1">
+          <div className="px-4 flex items-baseline justify-between mb-3">
+            <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
+              {t('weekly_release_schedule', 'Weekly Schedule')}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setActiveScheduleTab('POPULAR')}
+              className="inline-flex items-center gap-0.5 text-[15px] font-medium text-[#0A84FF] cursor-pointer"
             >
-              {scheduleTabs.map((tab) => {
-                const isActive = activeScheduleTab === tab;
-                const tabLabel =
-                  tab === 'POPULAR' ? t('popular', 'Popular') : t(tab.toLowerCase(), tab);
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setActiveScheduleTab(tab)}
-                    className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ios-press ${
-                      isActive
-                        ? 'bg-[#0A84FF] text-white'
-                        : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
-                    }`}
-                  >
-                    {tabLabel}
-                  </button>
-                );
-              })}
-            </div>
+              <span>{t('all_notifs', 'All')}</span>
+              <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+            </button>
+          </div>
 
-            <div className="px-4">
-              {filteredGridItems.length === 0 ? (
-                <EmptyState
-                  icon={<BookOpen className="w-6 h-6" />}
-                  title={t('no_series_found', 'No series found')}
-                  description={t(
-                    'no_webtoons_found',
-                    'No webtoons found matching your filter.'
-                  ).replace('{searchQuery}', '')}
-                  actionLabel="Show Popular"
-                  onAction={() => {
-                    setActiveScheduleTab('POPULAR');
-                  }}
-                />
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-3.5 gap-y-5">
-                  {filteredGridItems.map((item) => {
-                    const canonicalId = getCanonicalWebtoonId(item.id);
-                    const saved = getBookReadingProgress(canonicalId);
-                    const pct = saved
-                      ? Math.min(100, Math.round((saved.episodeNumber / item.totalEpisodes) * 100))
+          <div
+            style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
+            className="px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3.5"
+          >
+            {scheduleTabs.map((tab) => {
+              const isTabActive = activeScheduleTab === tab;
+              const tabLabel =
+                tab === 'POPULAR' ? t('popular', 'Popular') : t(tab.toLowerCase(), tab);
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveScheduleTab(tab)}
+                  className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ios-press ${
+                    isTabActive
+                      ? 'bg-[#0A84FF] text-white'
+                      : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                  }`}
+                >
+                  {tabLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="px-4">
+            {filteredGridItems.length === 0 ? (
+              <EmptyState
+                icon={<BookOpen className="w-7 h-7" />}
+                title={t('no_series_found', 'No series found')}
+                description={t(
+                  'no_series_scheduled_day',
+                  'No published webtoons are scheduled for this day.'
+                )}
+                actionLabel={t('show_popular', 'Show Popular')}
+                onAction={() => setActiveScheduleTab('POPULAR')}
+              />
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-3.5 gap-y-5">
+                {filteredGridItems.map((item) => {
+                  const saved = getBookReadingProgress(item.id, currentUser.id);
+                  const pct =
+                    saved && item.publishedEpisodeCount > 0
+                      ? Math.min(
+                          100,
+                          Math.round((saved.episodeNumber / item.publishedEpisodeCount) * 100)
+                        )
                       : undefined;
-                    return (
-                      <HomePosterCard
-                        key={item.id}
-                        item={item}
-                        progressPercent={pct}
-                        showEpisodesCount
-                        onClick={() => handleSelectWebtoon(item)}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Clean Hairline Reading Queue Footer (No Heavy Container Box) */}
-            {liveContinueReading.length > 0 && (
-              <div className="px-4 mt-7">
-                <div className="pt-4 flex items-center justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium text-[#8E8E93]">{t('reading_queue', 'Reading Queue')}</p>
-                    <p className="text-[15px] font-semibold text-black dark:text-white truncate mt-0.5">
-                      {liveContinueReading.length} active series in progress
-                    </p>
-                    <ProgressBar value={queueAveragePercent} className="mt-2 max-w-[200px]" />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleSelectWebtoon(
-                        liveContinueReading[0].item,
-                        liveContinueReading[0].episodeNumber
-                      )
-                    }
-                    className="h-9 px-4 rounded-xl bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold shrink-0 cursor-pointer ios-press whitespace-nowrap"
-                  >
-                    {t('continue', 'Resume')}
-                  </button>
-                </div>
+                  return (
+                    <HomePosterCard
+                      key={item.id}
+                      item={item}
+                      userId={currentUser.id}
+                      progressPercent={pct}
+                      showEpisodesCount
+                      onClick={() => handleSelectSeries(item)}
+                    />
+                  );
+                })}
               </div>
             )}
-          </section>
+          </div>
+
+          {/* Clean Hairline Reading Queue Footer */}
+          {liveContinueReading.length > 0 && (
+            <div className="px-4 mt-7">
+              <div className="pt-4 flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium text-[#8E8E93]">
+                    {t('reading_queue', 'Reading Queue')}
+                  </p>
+                  <p className="text-[15px] font-semibold text-black dark:text-white truncate mt-0.5">
+                    {t('active_series_in_progress', '{count} active series in progress', {
+                      count: formatLocalizedNumber(liveContinueReading.length, language),
+                    })}
+                  </p>
+                  <ProgressBar value={queueAveragePercent} className="mt-2 max-w-[200px]" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleSelectSeries(
+                      liveContinueReading[0].item,
+                      liveContinueReading[0].episodeNumber
+                    )
+                  }
+                  className="h-9 px-4 rounded-xl bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold shrink-0 cursor-pointer ios-press whitespace-nowrap"
+                >
+                  {t('continue', 'Resume')}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      id="enmmoe-home-view"
+      className="w-full bg-white dark:bg-black text-black dark:text-white pb-10 select-none"
+    >
+      {/* Minimal Borderless Header (Left enmmoe Logo — Right Activity Heart) */}
+      <header
+        id="home-top-bar"
+        className="sticky top-0 z-30 bg-white dark:bg-black pt-safe"
+      >
+        <div className="h-[48px] px-4 flex items-center justify-between gap-3">
+          <h1
+            aria-label="enmmoe"
+            className="shrink-0 flex items-center select-none pointer-events-none"
+          >
+            <EnmmoeLogo
+              height={29}
+              className="h-[27px] sm:h-[30px] w-auto"
+              ariaLabel="enmmoe"
+            />
+          </h1>
+
+          <div className="flex items-center justify-end gap-0.5 shrink-0 -me-2.5">
+            {onOpenGame && (
+              <button
+                id="home-game-btn"
+                type="button"
+                onClick={onOpenGame}
+                aria-label={t('nav_game', 'Play Game')}
+                title={t('nav_game', 'Play Game')}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+              >
+                <Gamepad2 className="w-[22px] h-[22px]" strokeWidth={1.9} />
+              </button>
+            )}
+            <button
+              id="home-activity-btn"
+              type="button"
+              onClick={onOpenNotifications}
+              aria-label={t('notifications_title', 'Activity & Notifications')}
+              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+            >
+              <Heart className="w-[22px] h-[22px]" strokeWidth={1.9} />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute top-1.5 end-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
+      </header>
+
+      {renderBody()}
 
       {/* Fallback Modal if onOpenBook/onOpenChapter wasn't passed */}
       {readerOpenState && (
         <WebtoonReaderModal
           webtoon={readerOpenState.webtoon}
           initialTab={readerOpenState.initialTab}
+          initialEpisodeId={readerOpenState.episodeId}
           initialEpisodeNumber={readerOpenState.episodeNumber}
           onClose={() => setReaderOpenState(null)}
+          currentUser={currentUser}
           isSubscribed={isWebtoonSubscribed(
             subscribedIds,
             readerOpenState.webtoon.id,
-            Boolean(readerOpenState.webtoon.isSubscribed)
+            false
           )}
           isLiked={isWebtoonLiked(likedIds, readerOpenState.webtoon.id)}
           onToggleSubscribe={(id) =>
@@ -925,4 +1112,4 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
       )}
     </div>
   );
-};
+});

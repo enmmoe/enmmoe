@@ -109,6 +109,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [resetCodeSent, setResetCodeSent] = useState(false);
+  const [resetPreviewCode, setResetPreviewCode] = useState<string | null>(null);
+  const [resetStatus, setResetStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [isSendingResetCode, setIsSendingResetCode] = useState(false);
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [activeTelegramProfile, setActiveTelegramProfile] =
     useState<TelegramOnboardingProfile | null>(telegramOnboarding);
 
@@ -120,6 +129,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isOpen) {
       setErrorMsg(null);
       setShowForgotPassword(false);
+      setResetStatus(null);
+      setResetCodeSent(false);
+      setResetCode('');
+      setResetPreviewCode(null);
       setAuthMode(initialMode);
     }
   }, [isOpen, initialMode]);
@@ -308,6 +321,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
+    if (!ageValid) {
+      setErrorMsg('You must be at least 18 years old.');
+      setStep(2);
+      return;
+    }
+
+    const formattedBirthDate = `${birthYear}-${birthMonth}-${birthDay}`;
     setIsSubmitting(true);
     try {
       const authRes = await authApi.register({
@@ -316,6 +336,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         email: cleanEmail,
         emailVerificationToken,
         password,
+        birthDate: formattedBirthDate,
         avatar: selectedAvatar,
         bio,
       });
@@ -457,6 +478,101 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setErrorMsg(err?.message || 'Invalid credentials. Please check your details and try again.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSendResetCode = async () => {
+    if (isSendingResetCode) return;
+    setResetStatus(null);
+    const normalized = resetEmail.trim().toLowerCase();
+    if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+      setResetStatus({
+        kind: 'error',
+        text: t('invalid_email_error', 'Please enter a valid email address.'),
+      });
+      return;
+    }
+    setIsSendingResetCode(true);
+    try {
+      const res = await apiFetch('/api/email/send-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalized, purpose: 'password_reset' }),
+        suppressSessionExpired: true,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setResetStatus({
+          kind: 'error',
+          text: data?.error || t('reset_code_send_failed', 'Could not send reset code.'),
+        });
+        return;
+      }
+      setResetCodeSent(true);
+      setResetPreviewCode(typeof data.previewCode === 'string' ? data.previewCode : null);
+      setResetStatus({
+        kind: 'success',
+        text: t('reset_code_sent', 'If an account matches that email, a 6-digit reset code was sent.'),
+      });
+    } catch {
+      setResetStatus({
+        kind: 'error',
+        text: t('network_error', 'Network error. Please try again.'),
+      });
+    } finally {
+      setIsSendingResetCode(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async () => {
+    if (isResettingPassword) return;
+    setResetStatus(null);
+    const normalized = resetEmail.trim().toLowerCase();
+    if (!/^\d{6}$/.test(resetCode.trim())) {
+      setResetStatus({
+        kind: 'error',
+        text: t('enter_6_digit_code', 'Please enter the 6-digit verification code.'),
+      });
+      return;
+    }
+    if (resetNewPassword.length < 8) {
+      setResetStatus({
+        kind: 'error',
+        text: t('at_least_8_chars', 'At least 8 characters'),
+      });
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setResetStatus({
+        kind: 'error',
+        text: t('passwords_do_not_match', 'New passwords do not match.'),
+      });
+      return;
+    }
+    setIsResettingPassword(true);
+    try {
+      await authApi.resetPassword({
+        email: normalized,
+        code: resetCode.trim(),
+        newPassword: resetNewPassword,
+      });
+      showToast(t('password_reset_success', 'Password reset. Please sign in.'), { type: 'success' });
+      setLoginIdentifier(normalized);
+      setLoginPassword('');
+      setResetCode('');
+      setResetNewPassword('');
+      setResetConfirmPassword('');
+      setResetCodeSent(false);
+      setResetPreviewCode(null);
+      setShowForgotPassword(false);
+      setResetStatus(null);
+    } catch (err: any) {
+      setResetStatus({
+        kind: 'error',
+        text: err?.message || t('password_reset_failed', 'Could not reset password.'),
+      });
+    } finally {
+      setIsResettingPassword(false);
     }
   };
 
@@ -632,7 +748,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             role="status"
             className="p-3 rounded-2xl bg-[#0A84FF]/10 border border-[#0A84FF]/25 text-black dark:text-white text-[13px] font-medium flex items-start gap-2"
           >
-            <Info className="w-4 h-4 text-[#0A84FF] shrink-0 mt-0.5" />
+            <Info className="w-4 h-4 text-[#0A84FF] shrink-0" />
             <span>{sessionExpiredMessage}</span>
           </div>
         )}
@@ -691,7 +807,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             role="alert"
             className="p-3 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/20 dark:border-white/20 text-black dark:text-white text-[13px] font-medium flex items-start gap-2"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -856,21 +972,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSignupMethod('phone');
-                      setIsCodeSent(false);
-                      setErrorMsg(null);
-                    }}
-                    className={`min-h-[44px] rounded-2xl border flex items-center justify-center gap-2 text-[14px] font-medium cursor-pointer transition-colors ${
-                      signupMethod === 'phone'
-                        ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
-                        : 'border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
-                    }`}
+                    disabled
+                    aria-disabled="true"
+                    title={t('sms_unavailable_notice', 'SMS verification is not connected yet.')}
+                    className="min-h-[44px] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93] flex items-center justify-center gap-2 text-[14px] font-medium opacity-55 cursor-not-allowed"
                   >
                     <Smartphone className="w-4 h-4 shrink-0" />
                     <span>{t('phone_label', 'Phone')}</span>
                   </button>
                 </div>
+                <p className="text-[12px] text-[#8E8E93] text-start px-1">
+                  {t(
+                    'sms_unavailable_notice',
+                    'SMS phone verification is not connected yet. Please register with Email or Telegram.'
+                  )}
+                </p>
 
                 {signupMethod === 'email' ? (
                   <div className="space-y-2">
@@ -966,7 +1082,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         Verification code
                       </label>
                       <span className="text-[#0A84FF] font-medium inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> {codeSentViaRelay ? 'Sent' : 'Preview'}
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" /> {codeSentViaRelay ? 'Sent' : 'Preview'}
                       </span>
                     </div>
                     {!codeSentViaRelay && devPreviewCode && (
@@ -1050,9 +1166,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity"
                     >
-                      {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
 
@@ -1298,19 +1414,110 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity"
                 >
-                  {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
             {showForgotPassword && (
-              <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[13px] text-[#8E8E93] leading-relaxed flex items-start gap-2.5">
-                <Info className="w-4 h-4 text-[#0A84FF] shrink-0 mt-0.5" />
-                <p>
-                  Automated password reset emails are not yet connected on this server. To protect your account, enmmoe does not send simulated reset links. Contact support or create a new account with a verified email.
+              <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-3 text-start">
+                <p className="text-[13px] font-semibold text-black dark:text-white">
+                  {t('reset_password_title', 'Reset Password')}
                 </p>
+                {resetStatus && (
+                  <p
+                    className={`text-[12px] font-medium ${
+                      resetStatus.kind === 'success'
+                        ? 'text-[#0A84FF]'
+                        : 'text-[#FF3B30] dark:text-[#FF453A]'
+                    }`}
+                  >
+                    {resetStatus.text}
+                  </p>
+                )}
+                <TextField
+                  label={t('email', 'Email')}
+                  type="email"
+                  autoComplete="email"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder={t('email_placeholder_example', 'name@example.com')}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={isSendingResetCode}
+                  disabled={isSendingResetCode || !resetEmail.trim()}
+                  onClick={handleSendResetCode}
+                >
+                  {resetCodeSent
+                    ? t('resend_code', 'Resend code')
+                    : t('send_reset_code', 'Send Reset Code')}
+                </Button>
+
+                {resetCodeSent && (
+                  <div className="space-y-2.5 pt-1">
+                    {resetPreviewCode && (
+                      <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[12px]">
+                        <span className="text-[#8E8E93]">
+                          {t('preview_code_label', 'Preview code')}:{' '}
+                          <strong className="text-black dark:text-white tabular-nums">
+                            {resetPreviewCode}
+                          </strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setResetCode(resetPreviewCode)}
+                          className="text-[#0A84FF] font-semibold cursor-pointer min-h-[32px] px-2"
+                        >
+                          {t('fill_code', 'Fill')}
+                        </button>
+                      </div>
+                    )}
+                    <TextField
+                      label={t('verification_code_label', 'Verification code')}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={resetCode}
+                      onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="000000"
+                    />
+                    <TextField
+                      label={t('new_password', 'New Password')}
+                      type="password"
+                      autoComplete="new-password"
+                      value={resetNewPassword}
+                      onChange={(e) => setResetNewPassword(e.target.value)}
+                      placeholder={t('at_least_8_chars', 'At least 8 characters')}
+                    />
+                    <TextField
+                      label={t('confirm_new_password', 'Confirm New Password')}
+                      type="password"
+                      autoComplete="new-password"
+                      value={resetConfirmPassword}
+                      onChange={(e) => setResetConfirmPassword(e.target.value)}
+                      placeholder={t('confirm_new_password', 'Confirm New Password')}
+                    />
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      fullWidth
+                      loading={isResettingPassword}
+                      disabled={
+                        isResettingPassword ||
+                        resetCode.trim().length !== 6 ||
+                        resetNewPassword.length < 8
+                      }
+                      onClick={handleConfirmPasswordReset}
+                    >
+                      {t('reset_password_confirm', 'Reset Password')}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
 

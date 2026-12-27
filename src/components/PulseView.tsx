@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Bookmark,
   ExternalLink,
+  Gamepad2,
   Heart,
   Image as ImageIcon,
   MessageCircle,
@@ -11,8 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { ReactionType, SocialPost, Story, User } from '../types';
-import { ALL_WEBTOONS } from '../data/webtoonData';
-import { useLanguage } from '../utils/i18n';
+import { useCachedCatalogSnapshot } from '../utils/useWebtoonCatalog';
+import { formatLocalizedTime, useLanguage } from '../utils/i18n';
 import { triggerHaptic } from '../utils/telegram';
 import { EmojiText } from './AppleEmoji';
 import { EnmmoeLogo } from './EnmmoeLogo';
@@ -33,6 +34,7 @@ export interface PulseViewProps {
   onOpenCreateStory?: () => void;
   onOpenNotifications?: () => void;
   onOpenSearch?: () => void;
+  onOpenGame?: () => void;
   unreadNotificationsCount?: number;
   onReactPost?: (postId: string, reaction: ReactionType) => void;
   onOpenComments?: (postId: string) => void;
@@ -48,7 +50,7 @@ export interface PulseViewProps {
   }) => void;
 }
 
-export const PulseView: React.FC<PulseViewProps> = ({
+export const PulseView: React.FC<PulseViewProps> = React.memo(({
   currentUser,
   stories,
   posts,
@@ -59,6 +61,8 @@ export const PulseView: React.FC<PulseViewProps> = ({
   onOpenCreateStory,
   onOpenNotifications,
   onOpenSearch,
+  onOpenGame,
+  unreadNotificationsCount = 0,
   onReactPost,
   onOpenComments,
   onToggleSave,
@@ -66,8 +70,9 @@ export const PulseView: React.FC<PulseViewProps> = ({
   onVotePoll,
   onOpenUserProfile,
 }) => {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const { showToast } = useToast();
+  const cachedCatalog = useCachedCatalogSnapshot();
 
   // X/TikTok-style feed control
   const [feedScope, setFeedScope] = useState<'for_you' | 'following'>('for_you');
@@ -126,15 +131,12 @@ export const PulseView: React.FC<PulseViewProps> = ({
     showToast(t('status_updated', 'Posted to enmmoe+'), { type: 'success', durationMs: 1800 });
   };
 
-  const formatRelativeTime = (ts: number) => {
-    const mins = Math.max(1, Math.floor((Date.now() - ts) / 60000));
-    if (mins < 60) return `${mins}m`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h`;
-    return `${Math.floor(hours / 24)}d`;
-  };
+  const formatRelativeTime = (ts: number) => formatLocalizedTime(ts, language);
 
-  const quickArtworkPool = ALL_WEBTOONS.slice(0, 6).map((w) => w.coverImage);
+  const quickArtworkPool = cachedCatalog
+    .map((s) => s.coverUrl)
+    .filter((u) => typeof u === 'string' && u.trim().length > 0)
+    .slice(0, 6);
 
   return (
     <div
@@ -159,8 +161,21 @@ export const PulseView: React.FC<PulseViewProps> = ({
             />
           </h1>
 
-          {/* Far Right: Search Entry & Clean Outline Heart */}
-          <div className="flex items-center justify-end gap-1 shrink-0 -mr-2.5">
+          {/* Far Right: Game, Search Entry & Notifications Heart */}
+          <div className="flex items-center justify-end gap-0.5 shrink-0 -me-2.5">
+            {onOpenGame && (
+              <button
+                id="enmmoe-plus-game-btn"
+                type="button"
+                onClick={onOpenGame}
+                aria-label={t('nav_game', 'Play Game')}
+                title={t('nav_game', 'Play Game')}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+              >
+                <Gamepad2 className="w-[22px] h-[22px]" strokeWidth={1.9} />
+              </button>
+            )}
+
             <button
               id="enmmoe-plus-search-btn"
               type="button"
@@ -169,7 +184,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
               title={t('search', 'Search')}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
-              <Search className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
+              <Search className="w-[22px] h-[22px]" strokeWidth={1.9} />
             </button>
 
             <button
@@ -177,9 +192,14 @@ export const PulseView: React.FC<PulseViewProps> = ({
               type="button"
               onClick={onOpenNotifications}
               aria-label={t('notifications_title', 'Activity & Notifications')}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
-              <Heart className="w-[22px] h-[22px] stroke-[1.8]" aria-hidden="true" />
+              <Heart className="w-[22px] h-[22px]" strokeWidth={1.9} />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute top-1.5 end-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -244,14 +264,16 @@ export const PulseView: React.FC<PulseViewProps> = ({
                     type="button"
                     onClick={() => setComposerMediaUrl('')}
                     aria-label={t('remove_image', 'Remove image')}
-                    className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                    className="absolute top-1.5 end-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    <span className="w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center">
+                      <X className="w-4 h-4" />
+                    </span>
                   </button>
                 </div>
               )}
 
-              {showMediaTray === 'artwork' && (
+              {showMediaTray === 'artwork' && quickArtworkPool.length > 0 && (
                 <div
                   style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
                   className="flex items-center gap-2 overflow-x-auto no-scrollbar py-2"
@@ -273,21 +295,23 @@ export const PulseView: React.FC<PulseViewProps> = ({
               )}
 
               <div className="flex items-center justify-between pt-2">
-                <div className="flex items-center gap-1 -ml-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowMediaTray((prev) => (prev === 'artwork' ? 'none' : 'artwork'))
-                    }
-                    aria-label={t('attach_photo', 'Attach photo')}
-                    className={`min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
-                      showMediaTray === 'artwork'
-                        ? 'text-[#0A84FF]'
-                        : 'text-[#8E8E93] hover:text-[#0A84FF]'
-                    }`}
-                  >
-                    <ImageIcon className="w-[19px] h-[19px] stroke-[1.85]" />
-                  </button>
+                <div className="flex items-center gap-1 -ms-2">
+                  {quickArtworkPool.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowMediaTray((prev) => (prev === 'artwork' ? 'none' : 'artwork'))
+                      }
+                      aria-label={t('attach_photo', 'Attach photo')}
+                      className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
+                        showMediaTray === 'artwork'
+                          ? 'text-[#0A84FF]'
+                          : 'text-[#8E8E93] hover:text-[#0A84FF]'
+                      }`}
+                    >
+                      <ImageIcon className="w-5 h-5" />
+                    </button>
+                  )}
 
                   {onOpenCreate && (
                     <button
@@ -296,9 +320,9 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       onClick={onOpenCreate}
                       aria-label={t('more_post_options', 'More post options')}
                       title={t('poll_link_or_story', 'Poll, Link or Story')}
-                      className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer"
                     >
-                      <Plus className="w-[19px] h-[19px] stroke-[1.85]" />
+                      <Plus className="w-5 h-5" />
                     </button>
                   )}
                 </div>
@@ -307,7 +331,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                   id="enmmoe-plus-post-submit"
                   type="submit"
                   disabled={!composerText.trim() && !composerMediaUrl}
-                  className="h-8 px-4 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold cursor-pointer ios-press disabled:opacity-40"
+                  className="min-h-[44px] px-5 rounded-xl bg-[#0A84FF] text-white text-[14px] font-semibold cursor-pointer ios-press disabled:opacity-40"
                 >
                   {t('post', 'Post')}
                 </button>
@@ -369,10 +393,13 @@ export const PulseView: React.FC<PulseViewProps> = ({
               return (
                 <div className="px-6 py-12 text-center space-y-2">
                   <p className="text-[16px] font-semibold text-black dark:text-white">
-                    No posts from people you follow yet
+                    {t('no_following_posts_title', 'No posts from people you follow yet')}
                   </p>
                   <p className="text-[14px] text-[#8E8E93]">
-                    Switch to For You or subscribe to creators in Search to fill your feed.
+                    {t(
+                      'no_following_posts_desc',
+                      'Switch to For You or subscribe to creators in Search to fill your feed.'
+                    )}
                   </p>
                 </div>
               );
@@ -422,7 +449,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                         isVerified: post.authorVerified,
                       })
                     }
-                    className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left cursor-pointer"
+                    className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-start cursor-pointer"
                   >
                     <span className="text-[15px] font-semibold text-black dark:text-white truncate">
                       {post.authorName}
@@ -490,7 +517,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       <div className="p-3 space-y-0.5">
                         <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
                           <span>{post.linkPreview.siteName || 'enmmoe'}</span>
-                          <ExternalLink className="w-3 h-3" />
+                          <ExternalLink className="w-3 h-3 shrink-0" />
                         </p>
                         <p className="text-[15px] font-semibold text-black dark:text-white line-clamp-1">
                           {post.linkPreview.title}
@@ -546,9 +573,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                         }`}
                       >
                         <Heart
-                          className={`w-[18px] h-[18px] stroke-[1.85] ${
-                            isLiked ? 'fill-current' : ''
-                          }`}
+                          className={`w-[18px] h-[18px] ${isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`}
                         />
                         <span className="tabular-nums">{post.likesCount}</span>
                       </button>
@@ -559,7 +584,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                         aria-label={t('comments', 'Comments')}
                         className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer ios-press"
                       >
-                        <MessageCircle className="w-[18px] h-[18px] stroke-[1.85]" />
+                        <MessageCircle className="w-[18px] h-[18px]" />
                         <span className="tabular-nums">{post.commentsCount}</span>
                       </button>
 
@@ -571,7 +596,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                           post.isReposted ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
                         }`}
                       >
-                        <Repeat2 className="w-[18px] h-[18px] stroke-[1.85]" />
+                        <Repeat2 className="w-[18px] h-[18px]" />
                         <span className="tabular-nums">{post.sharesCount}</span>
                       </button>
                     </div>
@@ -585,9 +610,7 @@ export const PulseView: React.FC<PulseViewProps> = ({
                       }`}
                     >
                       <Bookmark
-                        className={`w-[18px] h-[18px] stroke-[1.85] ${
-                          post.isSaved ? 'fill-current' : ''
-                        }`}
+                        className={`w-[18px] h-[18px] ${post.isSaved ? 'fill-current' : ''}`}
                       />
                     </button>
                   </div>
@@ -600,4 +623,4 @@ export const PulseView: React.FC<PulseViewProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -42,14 +42,10 @@ export const BackButton: React.FC<BackButtonProps> = ({
       onClick={onClick}
       aria-label={resolvedAriaLabel}
       title={title || resolvedAriaLabel}
-      className={`min-h-[44px] -ml-[7px] inline-flex items-center justify-start pl-0 pr-1.5 py-1 bg-transparent border-0 shadow-none text-[#0A84FF] ${overlayClass} hover:opacity-70 transition-opacity cursor-pointer ios-press select-none shrink-0 focus-visible:outline-none ${className}`}
+      className={`min-h-[44px] inline-flex items-center justify-start gap-1.5 pl-0 pr-1.5 py-1 bg-transparent border-0 shadow-none text-[#0A84FF] ${overlayClass} hover:opacity-75 transition-opacity cursor-pointer ios-press select-none shrink-0 focus-visible:outline-none ${className}`}
     >
-      <ChevronLeft
-        className="w-[24px] h-[24px] shrink-0 rtl:rotate-180"
-        strokeWidth={2.2}
-        aria-hidden="true"
-      />
-      <span className="-ml-[4px] text-[17px] font-normal tracking-[-0.022em] leading-none whitespace-nowrap">
+      <ChevronLeft className="w-[22px] h-[22px] -ml-1 shrink-0 rtl:rotate-180" strokeWidth={2.3} />
+      <span className="text-[17px] font-normal tracking-[-0.022em] leading-none whitespace-nowrap">
         {labelText}
       </span>
     </button>

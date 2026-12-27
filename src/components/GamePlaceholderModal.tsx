@@ -37,9 +37,7 @@ export const GamePlaceholderModal: React.FC<GamePlaceholderModalProps> = ({
     >
       <header className="shrink-0 pt-safe h-14 px-4 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] bg-white/95 dark:bg-black/95 backdrop-blur-xl">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#0A84FF]/10 dark:bg-[#0A84FF]/20 flex items-center justify-center shrink-0">
-            <Gamepad2 className="w-4 h-4 text-[#0A84FF]" />
-          </div>
+          <Gamepad2 className="w-5 h-5 text-[#0A84FF] shrink-0" />
           <h1
             id="game-placeholder-title"
             className="text-[17px] font-semibold tracking-tight truncate"
@@ -52,7 +50,7 @@ export const GamePlaceholderModal: React.FC<GamePlaceholderModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label={t('close', 'Close')}
-          className="min-w-[40px] min-h-[40px] rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-black dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
+          className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -60,13 +58,13 @@ export const GamePlaceholderModal: React.FC<GamePlaceholderModalProps> = ({
 
       <main className="flex-1 min-h-0 flex items-center justify-center p-6 overflow-y-auto">
         <div className="w-full max-w-sm bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-3xl p-7 text-center space-y-5">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-[#0A84FF]/12 dark:bg-[#0A84FF]/20 flex items-center justify-center">
-            <Gamepad2 className="w-8 h-8 text-[#0A84FF]" />
+          <div className="w-16 h-16 rounded-2xl bg-[#0A84FF]/10 dark:bg-[#0A84FF]/20 text-[#0A84FF] flex items-center justify-center mx-auto">
+            <Gamepad2 className="w-8 h-8" />
           </div>
 
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white dark:bg-[#2C2C2E] text-[12px] font-semibold text-[#0A84FF]">
-              <Sparkles className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white dark:bg-[#2C2C2E] text-[12px] font-semibold text-[#0A84FF]">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>{t('game_placeholder_badge', '2D Experience Coming Soon')}</span>
             </div>
 

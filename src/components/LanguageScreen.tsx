@@ -77,7 +77,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
       dir={isRtl ? 'rtl' : 'ltr'}
       className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
     >
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-2xl pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
+      <header className="sticky top-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
         <div className="max-w-2xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
           <div className="min-w-[76px] shrink-0 flex items-center justify-start">
             <BackButton id="btn-language-back" onClick={onBack} />
@@ -104,7 +104,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
       <div className="flex-1 overflow-y-auto w-full max-w-2xl mx-auto pb-12">
         {searchQuery.trim() && filteredLanguages.length === 0 ? (
           <EmptyState
-            icon={<Search className="w-6 h-6" />}
+            icon={<Search className="w-7 h-7" />}
             title={t('search_language', 'Search languages')}
             description={`"${searchQuery}"`}
             actionLabel={t('clear_search', 'Clear Search')}

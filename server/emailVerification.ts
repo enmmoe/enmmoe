@@ -22,8 +22,27 @@ export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const EMAIL_PROOF_TTL_MS = 15 * 60 * 1000; // 15 minutes
 export const EMAIL_CODE_MAX_ATTEMPTS = 5;
 
+export type EmailVerificationPurpose = 'signup' | 'password_reset' | 'email_confirm';
+
+export const ALLOWED_EMAIL_VERIFICATION_PURPOSES: ReadonlySet<EmailVerificationPurpose> = new Set([
+  'signup',
+  'password_reset',
+  'email_confirm',
+]);
+
+export function normalizeEmailVerificationPurpose(raw: unknown): EmailVerificationPurpose {
+  if (raw === 'password_reset') return 'password_reset';
+  if (raw === 'email_confirm') return 'email_confirm';
+  return 'signup';
+}
+
+function challengeKey(email: string, purpose: EmailVerificationPurpose): string {
+  return `${purpose}:${email}`;
+}
+
 export interface PendingEmailChallenge {
   email: string;
+  purpose: EmailVerificationPurpose;
   codeHash: string;
   salt: string;
   expiresAt: number;
@@ -130,14 +149,16 @@ export function generateEmailVerificationChallengeMaterial(
 export function createEmailVerificationChallenge(
   email: string,
   userId?: string,
-  now = Date.now()
+  now = Date.now(),
+  purpose: EmailVerificationPurpose = 'signup'
 ): { code: string; expiresAt: number } {
   pruneEmailVerificationState(now);
   const { code, codeHash, salt, expiresAt, maxAttempts } =
     generateEmailVerificationChallengeMaterial(email, now);
 
-  pendingChallenges.set(email, {
+  pendingChallenges.set(challengeKey(email, purpose), {
     email,
+    purpose,
     codeHash,
     salt,
     expiresAt,
@@ -151,12 +172,16 @@ export function createEmailVerificationChallenge(
   return { code, expiresAt };
 }
 
-export function deleteEmailVerificationChallenge(email: string): void {
-  pendingChallenges.delete(email);
+export function deleteEmailVerificationChallenge(
+  email: string,
+  purpose: EmailVerificationPurpose = 'signup'
+): void {
+  pendingChallenges.delete(challengeKey(email, purpose));
 }
 
 export function issueEmailProofToken(params: {
   email: string;
+  purpose?: EmailVerificationPurpose;
   userId?: string;
   now?: number;
   ttlMs?: number;
@@ -164,9 +189,11 @@ export function issueEmailProofToken(params: {
   const now = params.now ?? Date.now();
   const expiresAt = now + (params.ttlMs ?? EMAIL_PROOF_TTL_MS);
   const jti = crypto.randomBytes(18).toString('hex');
+  const purpose: EmailVerificationPurpose = params.purpose || 'signup';
   const payloadB64 = base64UrlEncode(
     JSON.stringify({
       typ: 'email_verified',
+      pur: purpose,
       email: params.email,
       jti,
       iat: now,
@@ -182,6 +209,7 @@ export type VerifyCodeResult =
   | {
       ok: true;
       email: string;
+      purpose: EmailVerificationPurpose;
       userId?: string;
       emailVerificationToken: string;
       verificationExpiresAt: number;
@@ -197,9 +225,11 @@ export type VerifyCodeResult =
 export function verifyEmailVerificationCode(
   email: string,
   rawCode: string,
-  now = Date.now()
+  now = Date.now(),
+  purpose: EmailVerificationPurpose = 'signup'
 ): VerifyCodeResult {
-  const record = pendingChallenges.get(email);
+  const key = challengeKey(email, purpose);
+  const record = pendingChallenges.get(key);
   if (!record) {
     pruneEmailVerificationState(now);
     return {
@@ -211,7 +241,7 @@ export function verifyEmailVerificationCode(
   }
 
   if (now > record.expiresAt) {
-    pendingChallenges.delete(email);
+    pendingChallenges.delete(key);
     pruneEmailVerificationState(now);
     return {
       ok: false,
@@ -231,7 +261,7 @@ export function verifyEmailVerificationCode(
     record.attempts = (record.attempts || 0) + 1;
     const maxAttempts = record.maxAttempts || EMAIL_CODE_MAX_ATTEMPTS;
     if (record.attempts >= maxAttempts) {
-      pendingChallenges.delete(email);
+      pendingChallenges.delete(key);
       return {
         ok: false,
         status: 429,
@@ -250,11 +280,14 @@ export function verifyEmailVerificationCode(
   }
 
   // Single-use: consume challenge immediately on valid match.
-  pendingChallenges.delete(email);
-  verifiedEmailOwners.set(email, record.userId || 'unassigned');
+  pendingChallenges.delete(key);
+  if (purpose === 'signup' || purpose === 'email_confirm') {
+    verifiedEmailOwners.set(email, record.userId || 'unassigned');
+  }
 
   const proof = issueEmailProofToken({
     email,
+    purpose,
     userId: record.userId,
     now,
   });
@@ -262,6 +295,7 @@ export function verifyEmailVerificationCode(
   return {
     ok: true,
     email,
+    purpose,
     userId: record.userId,
     emailVerificationToken: proof.token,
     verificationExpiresAt: proof.expiresAt,
@@ -272,6 +306,7 @@ export type VerifyEmailProofResult =
   | {
       ok: true;
       email: string;
+      purpose: EmailVerificationPurpose;
       jti: string;
       expiresAt: number;
       userId?: string;
@@ -286,7 +321,7 @@ export function verifyEmailProofToken(
   rawToken: unknown,
   expectedEmail: string,
   now = Date.now(),
-  options?: { skipMemoryReplayCheck?: boolean }
+  options?: { skipMemoryReplayCheck?: boolean; expectedPurpose?: EmailVerificationPurpose }
 ): VerifyEmailProofResult {
   if (!options?.skipMemoryReplayCheck) {
     pruneEmailVerificationState(now);
@@ -364,6 +399,17 @@ export function verifyEmailProofToken(
     };
   }
 
+  const tokenPurpose: EmailVerificationPurpose =
+    parsed.pur === 'password_reset' || parsed.pur === 'email_confirm' ? parsed.pur : 'signup';
+  const expectedPurpose: EmailVerificationPurpose = options?.expectedPurpose || 'signup';
+  if (tokenPurpose !== expectedPurpose) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Verification token purpose does not match this action. Please request a new code.',
+    };
+  }
+
   if (!options?.skipMemoryReplayCheck && consumedProofs.has(parsed.jti)) {
     return {
       ok: false,
@@ -375,6 +421,7 @@ export function verifyEmailProofToken(
   return {
     ok: true,
     email: parsed.email,
+    purpose: tokenPurpose,
     jti: parsed.jti,
     expiresAt: parsed.exp,
     userId: typeof parsed.uid === 'string' ? parsed.uid : undefined,
@@ -421,8 +468,11 @@ export function loadEmailVerificationState(raw: any): void {
         typeof row[1].expiresAt === 'number' &&
         now <= row[1].expiresAt
       ) {
-        pendingChallenges.set(row[0], {
-          email: row[0],
+        const purpose = normalizeEmailVerificationPurpose(row[1].purpose);
+        const recEmail = typeof row[1].email === 'string' ? row[1].email : row[0].replace(/^(signup|password_reset|email_confirm):/, '');
+        pendingChallenges.set(challengeKey(recEmail, purpose), {
+          email: recEmail,
+          purpose,
           codeHash: row[1].codeHash,
           salt: row[1].salt,
           expiresAt: row[1].expiresAt,
@@ -467,6 +517,7 @@ const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_FORMAT_REGEX = /^[a-z0-9_.]{2,32}$/;
 const SAFE_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/g;
+const CONTROL_CHARS_TEST_REGEX = /[\u0000-\u001F\u007F]/;
 
 export function normalizeAndValidateEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -510,12 +561,12 @@ export function validateAndSanitizeAvatar(
   if (typeof raw !== 'string') {
     return { ok: false, error: 'Invalid avatar format.' };
   }
+  if (CONTROL_CHARS_TEST_REGEX.test(raw)) {
+    return { ok: false, error: 'Invalid characters in avatar URL.' };
+  }
   const trimmed = raw.trim();
   if (!trimmed) {
     return { ok: true, avatar: '' };
-  }
-  if (CONTROL_CHARS_REGEX.test(trimmed)) {
-    return { ok: false, error: 'Invalid characters in avatar URL.' };
   }
   // Safe bundled relative asset paths (disallow protocol-relative //)
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {

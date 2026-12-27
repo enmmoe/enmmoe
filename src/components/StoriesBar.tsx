@@ -141,9 +141,9 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
                 onOpenCreateStory();
               }}
               aria-label={t('add_story', 'Your Story')}
-              className="absolute bottom-0 right-0 w-[22px] h-[22px] aspect-square rounded-full bg-[#0A84FF] text-white flex items-center justify-center border-2 border-white dark:border-black cursor-pointer ios-press"
+              className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-[#0A84FF] text-white ring-[2px] ring-white dark:ring-black flex items-center justify-center cursor-pointer ios-press"
             >
-              <Plus className="w-3 h-3 stroke-[3]" />
+              <Plus className="w-3.5 h-3.5" strokeWidth={2.75} />
             </button>
           </div>
 

@@ -1,16 +1,16 @@
 import { AchievementItem, ReadingStoryItem, User } from '../types';
-import wreckerImg from '../assets/images/achievement_wrecker_1787918356236.jpg';
-import threeStarsImg from '../assets/images/achievement_three_stars_1787918371575.jpg';
-import earlyAccessImg from '../assets/images/achievement_early_access_1787918387262.jpg';
-import firstFanImg from '../assets/images/achievement_first_fan_1787992336516.jpg';
-import devotedImg from '../assets/images/achievement_devoted_seven_1787992352425.jpg';
-import veteranImg from '../assets/images/achievement_veteran_thirty_1787992365903.jpg';
-import authorImg from '../assets/images/achievement_author_pen_1787992381209.jpg';
-import prolificImg from '../assets/images/achievement_prolific_paper_1787992393913.jpg';
-import otherworldlyFamilyCover from '../assets/images/otherworldly_family_cover_1795183229679.jpg';
-import downToEarthCover from '../assets/images/down_to_earth_cover_1795183229891.jpg';
-import mafiaNannyCover from '../assets/images/mafia_nanny_cover_1795183230245.jpg';
-import villainessMarriageCover from '../assets/images/villainess_marriage_cover_1795183230558.jpg';
+import wreckerImg from '../assets/images/achievement_wrecker_1787918356236.webp';
+import threeStarsImg from '../assets/images/achievement_three_stars_1787918371575.webp';
+import earlyAccessImg from '../assets/images/achievement_early_access_1787918387262.webp';
+import firstFanImg from '../assets/images/achievement_first_fan_1787992336516.webp';
+import devotedImg from '../assets/images/achievement_devoted_seven_1787992352425.webp';
+import veteranImg from '../assets/images/achievement_veteran_thirty_1787992365903.webp';
+import authorImg from '../assets/images/achievement_author_pen_1787992381209.webp';
+import prolificImg from '../assets/images/achievement_prolific_paper_1787992393913.webp';
+import otherworldlyFamilyCover from '../assets/images/otherworldly_family_cover_1795183229679.webp';
+import downToEarthCover from '../assets/images/down_to_earth_cover_1795183229891.webp';
+import mafiaNannyCover from '../assets/images/mafia_nanny_cover_1795183230245.webp';
+import villainessMarriageCover from '../assets/images/villainess_marriage_cover_1795183230558.webp';
 
 export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {

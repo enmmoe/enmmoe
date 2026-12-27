@@ -1,8 +1,8 @@
-import otherworldlyFamilyBanner from '../assets/images/otherworldly_family_banner_1795183230212.jpg';
-import otherworldlyFamilyCover from '../assets/images/otherworldly_family_cover_1795183229679.jpg';
-import downToEarthCover from '../assets/images/down_to_earth_cover_1795183229891.jpg';
-import mafiaNannyCover from '../assets/images/mafia_nanny_cover_1795183230245.jpg';
-import villainessMarriageCover from '../assets/images/villainess_marriage_cover_1795183230558.jpg';
+import otherworldlyFamilyBanner from '../assets/images/otherworldly_family_banner_1795183230212.webp';
+import otherworldlyFamilyCover from '../assets/images/otherworldly_family_cover_1795183229679.webp';
+import downToEarthCover from '../assets/images/down_to_earth_cover_1795183229891.webp';
+import mafiaNannyCover from '../assets/images/mafia_nanny_cover_1795183230245.webp';
+import villainessMarriageCover from '../assets/images/villainess_marriage_cover_1795183230558.webp';
 
 export interface WebtoonEpisode {
   id: string;
@@ -13,6 +13,16 @@ export interface WebtoonEpisode {
   likes: number;
   isFree: boolean;
   panels: string[];
+  isLiveCatalog?: boolean;
+  publishedAt?: number | null;
+  panelCount?: number;
+  panelItems?: Array<{
+    id: string;
+    cdnUrl: string;
+    width: number | null;
+    height: number | null;
+    panelOrder: number;
+  }>;
 }
 
 export interface WebtoonItem {
@@ -39,6 +49,10 @@ export interface WebtoonItem {
   lastReadEpisode?: number;
   totalEpisodes: number;
   episodes: WebtoonEpisode[];
+  isLiveCatalog?: boolean;
+  hasAggregateStats?: boolean;
+  placement?: 'featured' | 'trending' | 'new_release' | 'recommended' | 'standard';
+  publishedAt?: number | null;
 }
 
 export const SAMPLE_PANELS = [
