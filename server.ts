@@ -1031,6 +1031,31 @@ async function withMemRegistrationLock<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+const usernameCheckLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 45,
+  message: 'Too many username checks. Please wait a moment.',
+});
+
+app.get('/api/auth/username-available', usernameCheckLimiter, asyncHandler(async (req, res) => {
+  const raw = typeof req.query.username === 'string' ? req.query.username.trim().toLowerCase() : '';
+  const cleanUsername = validateRegistrationUsername(raw);
+  if (!cleanUsername) {
+    return res.json({ valid: false, available: false });
+  }
+
+  if (isDatabaseConfigured()) {
+    const existing = await findUserByUsernameLower(cleanUsername);
+    return res.json({ valid: true, available: !existing });
+  }
+
+  const takenInDir = Array.from(serverUserDirectory.values()).some(
+    (entry) => entry.username && entry.username.trim().toLowerCase() === cleanUsername
+  );
+  const taken = Boolean(findCredentialByIdentifier(cleanUsername) || takenInDir);
+  return res.json({ valid: true, available: !taken });
+}));
+
 app.post('/api/auth/register', authLimiter, asyncHandler(async (req, res) => {
   const { emailVerificationToken } = req.body || {};
   // Validates name, username, email, password (8-128), avatar, and mandatory 18+ birthDate

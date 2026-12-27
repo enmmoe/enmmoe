@@ -16,29 +16,47 @@ function assert(condition: boolean, label: string, details?: string) {
 
 const auth = fs.readFileSync(path.join(process.cwd(), 'src/components/AuthModal.tsx'), 'utf8');
 
-// 1. Minimal 2-mode + 2-phase progressive flow (no old 3-step wizard or dead Phone tab)
+// 1. Focused 4-step iOS onboarding + 2-step Forgot Password + no dead Phone tab
 assert(
-  !auth.includes('Step {step} of 3') &&
-    !auth.includes("setSignupMethod('phone')") &&
-    auth.includes("signupStage === 'verify'") &&
-    auth.includes("'details' | 'verify'"),
-  'AuthModal uses clean 2-phase progressive signup without 3-step clutter or dead Phone tab'
+  auth.includes('signupStep') &&
+    auth.includes("activeViewKey === 'signup-1'") &&
+    auth.includes("activeViewKey === 'signup-2'") &&
+    auth.includes("activeViewKey === 'signup-3'") &&
+    auth.includes("activeViewKey === 'signup-4'") &&
+    auth.includes("activeViewKey === 'reset-1'") &&
+    auth.includes("activeViewKey === 'reset-2'") &&
+    auth.includes('IOS_TRANSITION_ROUTE') &&
+    !auth.includes("setSignupMethod('phone')"),
+  'AuthModal uses focused 4-step iOS signup + 2-step forgot password with horizontal slide transitions and zero dead Phone tab'
 );
 
-// 2. No duplicate Send Code buttons on signup details view
-const sendCodeOccurrences = (auth.match(/t\('send_code'/g) || []).length;
+// 2. Native iOS UIPickerView scrolling wheel date picker & 6-box OTP input (zero raw <select> or <input type="date">)
+assert(
+  auth.includes('IosWheelDatePicker') &&
+    auth.includes('snap-y snap-mandatory') &&
+    auth.includes('h-[180px]') &&
+    auth.includes('h-[36px]') &&
+    auth.includes('IosOtpInput') &&
+    auth.includes('checkUsernameAvailability') &&
+    !/<select\b/i.test(auth) &&
+    !/type=["']date["']/i.test(auth),
+  'AuthModal uses custom UIPickerView scrolling wheel date picker, 6-box OTP input, live username check, and zero <select>/<input type="date">'
+);
+
+// 3. Single Send Verification Code CTA on Step 3 (no duplicate Send Code buttons)
+const sendCodeOccurrences = (auth.match(/auth_send_verification_code/g) || []).length;
 assert(
   sendCodeOccurrences === 1 && !auth.includes('Send Code & Continue'),
-  `Single primary Send Code button in signup (found ${sendCodeOccurrences} send_code reference, zero duplicate 'Send Code & Continue')`
+  `Single primary Send Verification Code CTA in signup Step 3 (found ${sendCodeOccurrences})`
 );
 
-// 3. No fake Apple Sign In or unbacked providers
+// 4. No fake Apple Sign In or unbacked providers
 assert(
   !/Sign in with Apple|Continue with Apple|Continue with Google|Facebook/i.test(auth),
   'No fake third-party authentication providers (Apple/Google/Facebook) introduced'
 );
 
-// 4. Genuine Telegram auth preserved and gated on telegramInitData
+// 5. Genuine Telegram auth preserved and gated on telegramInitData
 assert(
   auth.includes('getTelegramInitData()') &&
     auth.includes('{telegramInitData && (') &&
@@ -46,7 +64,7 @@ assert(
   'Telegram Web App auth is preserved and only rendered when telegramInitData exists'
 );
 
-// 5. All existing backend API calls and security/policy invariants preserved
+// 6. All existing backend API calls and security/policy invariants preserved
 assert(
   auth.includes("'/api/email/send-verification'") &&
     auth.includes("'/api/email/verify-code'") &&
@@ -61,29 +79,29 @@ assert(
   'All API endpoints, 18+ restriction, password reset, SMS-unavailable notice, and password clearing are preserved'
 );
 
-// 6. Conflict 409 preserves verified email proof token
+// 7. Conflict 409 preserves verified email proof token
 assert(
   auth.includes('err?.status === 409') && auth.includes('err?.status === 403'),
   '409 username conflict preserves verified email proof while 403 clears expired/invalid proof'
 );
 
-// 7. Visual, motion, autofill, RTL, contrast & accessibility tokens
+// 8. Visual, motion, autofill, RTL, contrast & accessibility tokens
 assert(
   auth.includes('AnimatePresence') &&
     auth.includes('IOS_EASE') &&
-    auth.includes('autoComplete="one-time-code"') &&
+    auth.includes("autoComplete={idx === 0 ? 'one-time-code' : 'off'}") &&
     auth.includes('autoComplete="current-password"') &&
     auth.includes('autoComplete="new-password"') &&
     auth.includes('autoComplete="email"') &&
     auth.includes('aria-pressed={showPassword}') &&
-    auth.includes('dir={isRtl ? \'rtl\' : \'ltr\'}') &&
+    auth.includes("dir={isRtl ? 'rtl' : 'ltr'}") &&
     !/\b(text-left|text-right)\b/.test(auth) &&
     !/text-\[#8E8E93\]/.test(auth) &&
     !/placeholder-\[#8E8E93\]/.test(auth),
   'AuthModal satisfies motion, autofill, OTP, RTL, WCAG AA contrast, and accessible toggle requirements'
 );
 
-// 8. Native iOS squircle hero icon, inset grouped cards, 50px primary buttons & bottom safe-area mode switch (zero green branding)
+// 9. Native iOS squircle hero icon, inset grouped cards, 50px primary buttons & bottom safe-area mode switch (zero green branding)
 assert(
   auth.includes('EnmmoeAppIcon') &&
     auth.includes('w-16 h-16') &&

@@ -598,6 +598,12 @@ async function apiJson<T>(
 let isRegisterInFlight = false;
 
 export const authApi = {
+  checkUsernameAvailability: (username: string, signal?: AbortSignal) =>
+    apiJson<{ valid: boolean; available: boolean }>(
+      `/api/auth/username-available?username=${encodeURIComponent(username)}`,
+      { suppressSessionExpired: true, signal }
+    ),
+
   register: async (payload: {
     name: string;
     username: string;
