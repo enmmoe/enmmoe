@@ -30,6 +30,7 @@ interface AuthModalProps {
   onClose: () => void;
   onSuccess: (user: User) => void;
   initialMode?: 'signup' | 'login';
+  initialIdentifier?: string;
   sessionExpiredMessage?: string;
   dismissible?: boolean;
   telegramOnboarding?: TelegramOnboardingProfile | null;
@@ -67,6 +68,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onSuccess,
   initialMode = 'signup',
+  initialIdentifier = '',
   sessionExpiredMessage,
   dismissible = true,
   telegramOnboarding = null,
@@ -134,8 +136,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setResetCode('');
       setResetPreviewCode(null);
       setAuthMode(initialMode);
+      if (initialIdentifier) {
+        setLoginIdentifier(initialIdentifier);
+      }
+      setLoginPassword('');
     }
-  }, [isOpen, initialMode]);
+  }, [isOpen, initialMode, initialIdentifier]);
 
   useEffect(() => {
     setActiveTelegramProfile(telegramOnboarding);
@@ -733,7 +739,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {/* Welcome Header */}
         <div className="text-center pt-1 pb-1 flex flex-col items-center">
           <EnmmoeLogo height={32} ariaLabel="enmmoe" />
-          <p className="text-[14px] text-[#8E8E93] mt-2">
+          <p className="text-[14px] text-[#636366] dark:text-[#98989D] mt-2">
             {activeTelegramProfile
               ? 'Verify your age and profile details to continue with Telegram.'
               : authMode === 'signup'
@@ -766,7 +772,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
                 authMode === 'signup'
                   ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                  : 'text-[#8E8E93]'
+                  : 'text-[#636366] dark:text-[#98989D]'
               }`}
             >
               Create Account
@@ -781,7 +787,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className={`min-h-[40px] py-2 rounded-[9px] text-[14px] font-medium cursor-pointer transition-all ${
                 authMode === 'login'
                   ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                  : 'text-[#8E8E93]'
+                  : 'text-[#636366] dark:text-[#98989D]'
               }`}
             >
               Sign In
@@ -850,7 +856,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <div>
               <div className="flex items-center justify-between mb-1.5 text-[13px]">
-                <span className="font-medium text-[#8E8E93]">
+                <span className="font-medium text-[#636366] dark:text-[#98989D]">
                   {t('date_of_birth_18', 'Date of birth (18+)')}
                 </span>
                 <span
@@ -964,7 +970,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     className={`min-h-[44px] rounded-2xl border flex items-center justify-center gap-2 text-[14px] font-medium cursor-pointer transition-colors ${
                       signupMethod === 'email'
                         ? 'border-[#0A84FF] bg-[#0A84FF]/10 text-[#0A84FF]'
-                        : 'border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
+                        : 'border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
                     }`}
                   >
                     <Mail className="w-4 h-4 shrink-0" />
@@ -975,13 +981,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     disabled
                     aria-disabled="true"
                     title={t('sms_unavailable_notice', 'SMS verification is not connected yet.')}
-                    className="min-h-[44px] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93] flex items-center justify-center gap-2 text-[14px] font-medium opacity-55 cursor-not-allowed"
+                    className="min-h-[44px] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D] flex items-center justify-center gap-2 text-[14px] font-medium opacity-55 cursor-not-allowed"
                   >
                     <Smartphone className="w-4 h-4 shrink-0" />
                     <span>{t('phone_label', 'Phone')}</span>
                   </button>
                 </div>
-                <p className="text-[12px] text-[#8E8E93] text-start px-1">
+                <p className="text-[12px] text-[#636366] dark:text-[#98989D] text-start px-1">
                   {t(
                     'sms_unavailable_notice',
                     'SMS phone verification is not connected yet. Please register with Email or Telegram.'
@@ -1048,7 +1054,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         ))}
                       </select>
                       <div className="flex-1 flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2">
-                        <Phone className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                        <Phone className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
                         <input
                           type="tel"
                           autoComplete="tel-national"
@@ -1087,7 +1093,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
                     {!codeSentViaRelay && devPreviewCode && (
                       <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[12px]">
-                        <span className="text-[#8E8E93]">
+                        <span className="text-[#636366] dark:text-[#98989D]">
                           Preview code (no email sent): <strong className="text-black dark:text-white tabular-nums">{devPreviewCode}</strong>
                         </span>
                         <button
@@ -1147,12 +1153,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div className="space-y-2">
                   <label
                     htmlFor="auth-signup-password"
-                    className="block text-[13px] font-medium text-[#8E8E93]"
+                    className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D]"
                   >
                     Create password
                   </label>
                   <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] pl-3.5 pr-1 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
-                    <Lock className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                    <Lock className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
                     <input
                       id="auth-signup-password"
                       type={showPassword ? 'text' : 'password'}
@@ -1177,14 +1183,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <div className="flex items-center justify-between text-[13px]">
                       <span
                         className={`inline-flex items-center gap-1.5 font-medium ${
-                          meetsMinLength ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                          meetsMinLength ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                         }`}
                       >
                         <Check className={`w-3.5 h-3.5 ${meetsMinLength ? 'opacity-100' : 'opacity-35'}`} />
                         <span>{t('at_least_8_chars', 'At least 8 characters')}</span>
                       </span>
                       {pwStrength.label && (
-                        <span className="text-[#8E8E93] font-medium">{pwStrength.label}</span>
+                        <span className="text-[#636366] dark:text-[#98989D] font-medium">{pwStrength.label}</span>
                       )}
                     </div>
                     <div className="grid grid-cols-3 gap-1" aria-hidden="true">
@@ -1204,7 +1210,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5 text-[13px]">
-                    <span className="font-medium text-[#8E8E93]">{t('date_of_birth_18', 'Date of birth (18+)')}</span>
+                    <span className="font-medium text-[#636366] dark:text-[#98989D]">{t('date_of_birth_18', 'Date of birth (18+)')}</span>
                     <span
                       className={
                         ageValid
@@ -1280,7 +1286,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {step === 3 && (
               <form onSubmit={handleFinalSignup} className="space-y-4">
                 <div>
-                  <p className="text-[13px] font-medium text-[#8E8E93] mb-2">{t('choose_avatar', 'Choose avatar')}</p>
+                  <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] mb-2">{t('choose_avatar', 'Choose avatar')}</p>
                   <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1 px-0.5">
                     {AVATAR_PRESETS.map((av, idx) => (
                       <button
@@ -1329,7 +1335,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       className={`min-h-[44px] py-2.5 rounded-xl text-[14px] font-medium cursor-pointer transition-colors ${
                         gender === g
                           ? 'bg-[#0A84FF] text-white font-semibold'
-                          : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
+                          : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
                       }`}
                     >
                       {g}
@@ -1365,12 +1371,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div>
               <label
                 htmlFor="auth-login-identifier"
-                className="block text-[13px] font-medium text-[#8E8E93] mb-1.5"
+                className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] mb-1.5"
               >
                 Email or username
               </label>
               <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
-                <UserIcon className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                <UserIcon className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
                 <input
                   id="auth-login-identifier"
                   type="text"
@@ -1387,7 +1393,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="flex items-center justify-between mb-1.5">
                 <label
                   htmlFor="auth-login-password"
-                  className="text-[13px] font-medium text-[#8E8E93]"
+                  className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]"
                 >
                   Password
                 </label>
@@ -1400,7 +1406,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </button>
               </div>
               <div className="flex items-center min-h-[44px] rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] pl-3.5 pr-1 gap-2 border border-transparent focus-within:border-[#0A84FF] transition-colors">
-                <Lock className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                <Lock className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
                 <input
                   id="auth-login-password"
                   type={showPassword ? 'text' : 'password'}
@@ -1462,7 +1468,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <div className="space-y-2.5 pt-1">
                     {resetPreviewCode && (
                       <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] flex items-center justify-between text-[12px]">
-                        <span className="text-[#8E8E93]">
+                        <span className="text-[#636366] dark:text-[#98989D]">
                           {t('preview_code_label', 'Preview code')}:{' '}
                           <strong className="text-black dark:text-white tabular-nums">
                             {resetPreviewCode}

@@ -79,6 +79,7 @@ interface SettingsViewProps {
   onDeleteAccount?: () => void;
   onPermanentAccountDeleted?: () => void;
   onOpenAuthModal?: () => void;
+  onOpenAccountSwitcher?: () => void;
   onLogout?: () => void;
   onOpenEditProfile?: () => void;
   onOpenStudio?: () => void;
@@ -95,6 +96,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   onDeleteAccount,
   onPermanentAccountDeleted,
   onOpenAuthModal,
+  onOpenAccountSwitcher,
   onLogout,
   onOpenStudio,
 }) => {
@@ -621,7 +623,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <IosSettingIcon icon={MonitorSmartphone} bg="#34C759" />
+                  <IosSettingIcon icon={MonitorSmartphone} bg="#5856D6" />
                   <span className="text-[17px] truncate">
                     {t('active_sessions', 'Active Sessions')}
                   </span>
@@ -671,7 +673,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {closeFriendsCount > 0 && (
-                    <span className="text-[15px] text-[#8E8E93] tabular-nums">
+                    <span className="text-[15px] text-[#636366] dark:text-[#98989D] tabular-nums">
                       {closeFriendsCount}
                     </span>
                   )}
@@ -691,7 +693,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {blockedCount > 0 && (
-                    <span className="text-[15px] text-[#8E8E93] tabular-nums">
+                    <span className="text-[15px] text-[#636366] dark:text-[#98989D] tabular-nums">
                       {blockedCount}
                     </span>
                   )}
@@ -710,7 +712,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <span className="text-[17px] truncate">{t('appearance_title', 'Appearance')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[15px] text-[#8E8E93]">{themeLabel}</span>
+                  <span className="text-[15px] text-[#636366] dark:text-[#98989D]">{themeLabel}</span>
                   <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
                 </div>
               </button>
@@ -741,7 +743,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <span className="text-[17px] truncate">{t('settings_language', 'Language')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[15px] text-[#8E8E93] truncate max-w-[110px]">{currentLangLabel}</span>
+                  <span className="text-[15px] text-[#636366] dark:text-[#98989D] truncate max-w-[110px]">{currentLangLabel}</span>
                   <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
                 </div>
               </button>
@@ -782,7 +784,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <span className="text-[17px] truncate">{t('saved_items', 'Saved Items')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[15px] text-[#8E8E93] tabular-nums">
+                  <span className="text-[15px] text-[#636366] dark:text-[#98989D] tabular-nums">
                     {favouritePosts.length}
                   </span>
                   <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
@@ -813,16 +815,19 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <span className="text-[17px] truncate">{t('about_enmmoe', 'About enmmoe')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[15px] text-[#8E8E93]">v2.0</span>
+                  <span className="text-[15px] text-[#636366] dark:text-[#98989D]">v2.0</span>
                   <ChevronRight className="w-4 h-4 text-[#C7C7CC] rtl:rotate-180" />
                 </div>
               </button>
 
-              {onOpenAuthModal && (
+              {(onOpenAccountSwitcher || onOpenAuthModal) && (
                 <button
                   id="settings-item-switch-account"
                   type="button"
-                  onClick={onOpenAuthModal}
+                  onClick={() => {
+                    if (onOpenAccountSwitcher) onOpenAccountSwitcher();
+                    else onOpenAuthModal?.();
+                  }}
                   className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -912,14 +917,14 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
           <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-[#8E8E93] uppercase text-start">
+              <span className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase text-start">
                 {t('linked_email', 'Linked Email')}
               </span>
               <span
                 className={`text-[13px] font-semibold ${
                   isEmailVerified
                     ? 'text-[#0A84FF]'
-                    : 'text-[#8E8E93]'
+                    : 'text-[#636366] dark:text-[#98989D]'
                 }`}
               >
                 {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
@@ -945,7 +950,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             <div
               id="email-change-unavailable-notice"
               role="note"
-              className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-[13px] text-[#8E8E93] leading-relaxed flex items-start gap-2.5 text-start"
+              className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-[13px] text-[#636366] dark:text-[#98989D] leading-relaxed flex items-start gap-2.5 text-start"
             >
               <ShieldCheck className="w-4 h-4 text-[#0A84FF] shrink-0 mt-0.5" />
               <span>{emailChangeUnavailableMsg}</span>
@@ -954,7 +959,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
           {emailLogs.length > 0 && (
             <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2">
-              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase text-start">
+              <p className="text-[12px] font-semibold text-[#636366] dark:text-[#98989D] uppercase text-start">
                 {t('recent_logs', 'Recent Logs')}
               </p>
               {emailLogs.slice(0, 3).map((log) => (
@@ -963,7 +968,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[13px] text-start"
                 >
                   <p className="font-semibold truncate">{log.subject}</p>
-                  <p className="text-[#8E8E93] text-[12px]">
+                  <p className="text-[#636366] dark:text-[#98989D] text-[12px]">
                     {formatLocalizedTime(log.timestamp, language)} · {log.status}
                   </p>
                 </div>
@@ -981,7 +986,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
       >
         <div className="p-4 space-y-5">
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
               {t('theme_mode', 'Theme')}
             </p>
             <div className="grid grid-cols-3 gap-2">
@@ -1012,7 +1017,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           </div>
 
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
               {t('text_size', 'Text Size')}
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -1046,7 +1051,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="text-start">
                 <p className="text-[16px] font-medium">{t('reduce_motion', 'Reduce Motion')}</p>
-                <p className="text-[12px] text-[#8E8E93]">
+                <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
                   {t('reduce_motion_desc', 'Minimize transitions and animations')}
                 </p>
               </div>
@@ -1061,7 +1066,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 <p className="text-[16px] font-medium">
                   {t('reduce_transparency', 'Reduce Transparency')}
                 </p>
-                <p className="text-[12px] text-[#8E8E93]">
+                <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
                   {t('reduce_transparency_desc', 'Use solid surfaces instead of blur')}
                 </p>
               </div>
@@ -1083,7 +1088,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
       >
         <div className="p-4 space-y-5">
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
               {t('image_quality', 'Image Quality')}
             </p>
             <div className="grid grid-cols-3 gap-2">
@@ -1111,7 +1116,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           </div>
 
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
               {t('story_audio_default', 'Story Audio Default')}
             </p>
             <div className="grid grid-cols-3 gap-2">
@@ -1139,7 +1144,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           </div>
 
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
               {t('video_autoplay', 'Video Autoplay')}
             </p>
             <div className="grid grid-cols-3 gap-2">
@@ -1274,7 +1279,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           )}
 
           {isLoadingSessions ? (
-            <p className="py-6 text-center text-[14px] text-[#8E8E93]">
+            <p className="py-6 text-center text-[14px] text-[#636366] dark:text-[#98989D]">
               {t('loading', 'Loading...')}
             </p>
           ) : sessionsList.length === 0 ? (
@@ -1301,7 +1306,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                         </span>
                       )}
                     </div>
-                    <p className="text-[12px] text-[#8E8E93]">
+                    <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
                       {formatLocalizedTime(s.lastSeenAt || s.issuedAt, language)}
                     </p>
                   </div>
@@ -1371,14 +1376,14 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
           {/* Quiet Hours Schedule */}
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1">
               {t('quiet_hours', 'Quiet Hours')}
             </p>
             <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
               <div className="p-3.5 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[16px] font-medium">{t('enable_quiet_hours', 'Enable Quiet Hours')}</p>
-                  <p className="text-[12px] text-[#8E8E93]">
+                  <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
                     {quietPrefs.quietHoursEnabled && isWithinQuietHours(quietPrefs)
                       ? t('quiet_hours_active_desc', 'Active now — alerts and chimes silenced')
                       : t('quiet_hours_inactive_desc', 'Silence alert chimes & streak popups during rest hours')}
@@ -1393,7 +1398,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
               {quietPrefs.quietHoursEnabled && (
                 <div className="p-3.5 grid grid-cols-2 gap-3">
                   <label className="space-y-1">
-                    <span className="text-[12px] text-[#8E8E93] block">{t('start_label', 'Start')}</span>
+                    <span className="text-[12px] text-[#636366] dark:text-[#98989D] block">{t('start_label', 'Start')}</span>
                     <input
                       type="time"
                       aria-label={t('quiet_hours_start_time', 'Quiet Hours start time')}
@@ -1405,7 +1410,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[12px] text-[#8E8E93] block">{t('end_label', 'End')}</span>
+                    <span className="text-[12px] text-[#636366] dark:text-[#98989D] block">{t('end_label', 'End')}</span>
                     <input
                       type="time"
                       aria-label={t('quiet_hours_end_time', 'Quiet Hours end time')}
@@ -1423,7 +1428,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
           {/* Notification Categories */}
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
               {t('notification_categories', 'Alert Categories')}
             </p>
             <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -1452,7 +1457,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
           {/* Streak Notifications */}
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 flex items-center gap-1.5">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 flex items-center gap-1.5">
               <EnmmoeFlame status="active" size="xs" />
               <span>{t('streak_notifications', 'Streak Notifications')}</span>
             </p>
@@ -1486,7 +1491,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
           {mutedUsers.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[13px] font-medium text-[#8E8E93] uppercase px-1 text-start">
+              <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] uppercase px-1 text-start">
                 {t('muted_accounts', 'Muted Accounts')}
               </p>
               {mutedUsers.map((u) => (
@@ -1538,7 +1543,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 >
                   <div className="min-w-0 text-start">
                     <p className="text-[15px] font-semibold truncate">{post.authorName}</p>
-                    <p className="text-[13px] text-[#8E8E93] line-clamp-1"><EmojiText text={post.content} /></p>
+                    <p className="text-[13px] text-[#636366] dark:text-[#98989D] line-clamp-1"><EmojiText text={post.content} /></p>
                   </div>
                   <Button
                     variant="secondary"
@@ -1573,7 +1578,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         title={t('help_feedback', 'Help')}
       >
         <div className="p-4 space-y-4">
-          <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2 text-[14px] text-[#8E8E93] text-start">
+          <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-2 text-[14px] text-[#636366] dark:text-[#98989D] text-start">
             <p className="font-semibold text-black dark:text-white text-[15px]">
               {t('reading_community_guide', 'Reading & Community Guide')}
             </p>
@@ -1592,7 +1597,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
               if (feedbackStatus) setFeedbackStatus(null);
             }}
             placeholder={t('feedback_placeholder', 'Share a suggestion or report an issue with enmmoe...')}
-            className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
+            className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
           />
           {feedbackStatus && (
             <p
@@ -1654,16 +1659,16 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           <div className="pt-1 flex justify-center">
             <EnmmoeLogo height={36} ariaLabel="enmmoe" />
           </div>
-          <p className="text-[14px] text-[#8E8E93]">
+          <p className="text-[14px] text-[#636366] dark:text-[#98989D]">
             {t('about_platform_tagline', 'Version 2.0 · Webtoon, Novel & Community Platform')}
           </p>
           <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] text-start text-[15px]">
             <div className="py-2.5 flex justify-between">
-              <span className="text-[#8E8E93]">{t('interface_label', 'Interface')}</span>
+              <span className="text-[#636366] dark:text-[#98989D]">{t('interface_label', 'Interface')}</span>
               <span className="font-medium">{t('design_system_label', 'iOS Design System')}</span>
             </div>
             <div className="py-2.5 flex justify-between">
-              <span className="text-[#8E8E93]">{t('settings_account', 'Account')}</span>
+              <span className="text-[#636366] dark:text-[#98989D]">{t('settings_account', 'Account')}</span>
               <span className="font-medium">@{currentUser.username}</span>
             </div>
           </div>

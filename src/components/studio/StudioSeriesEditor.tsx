@@ -381,7 +381,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
             {isNew ? t('studio_new_series', 'New Series') : series.title}
           </h2>
           {!isNew && (
-            <p className="text-[12px] text-[#8E8E93] font-mono truncate">{series.id}</p>
+            <p className="text-[12px] text-[#636366] dark:text-[#98989D] font-mono truncate">{series.id}</p>
           )}
         </div>
         {!isNew && (
@@ -411,7 +411,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
 
       {/* Metadata Form */}
       <section className="rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] p-4 space-y-3.5">
-        <h3 className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider">
+        <h3 className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider">
           {t('studio_series_details', 'Series Details')}
         </h3>
 
@@ -467,7 +467,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
         />
 
         <div className="space-y-1.5">
-          <label className="block text-[13px] font-medium text-[#8E8E93] px-1">
+          <label className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
             {t('synopsis', 'Synopsis')}
           </label>
           <textarea
@@ -481,7 +481,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-[#8E8E93] px-1">
+            <label className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
               {t('studio_release_day', 'Release Day')}
             </label>
             <select
@@ -498,7 +498,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-[#8E8E93] px-1">
+            <label className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
               {t('studio_placement', 'Placement')}
             </label>
             <select
@@ -530,10 +530,10 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
       {!isNew && (
         <section className="rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] p-4 space-y-4">
           <div>
-            <h3 className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider">
+            <h3 className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider">
               {t('studio_artwork', 'Artwork')}
             </h3>
-            <p className="text-[12px] text-[#8E8E93] mt-0.5">
+            <p className="text-[12px] text-[#636366] dark:text-[#98989D] mt-0.5">
               {t('studio_artwork_hint', 'JPEG, PNG, or WebP up to {mb} MB.', { mb: maxMb })}
             </p>
           </div>
@@ -585,7 +585,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                     className="object-cover"
                   />
                 ) : (
-                  <ImagePlus className="w-7 h-7 text-[#8E8E93]" />
+                  <ImagePlus className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />
                 )}
               </div>
 
@@ -627,7 +627,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                     className="object-cover"
                   />
                 ) : (
-                  <ImagePlus className="w-7 h-7 text-[#8E8E93]" />
+                  <ImagePlus className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />
                 )}
               </div>
 
@@ -665,7 +665,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
       {/* Publish Readiness Checklist */}
       {!isNew && (
         <section className="rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] p-4 space-y-2.5">
-          <h3 className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider">
+          <h3 className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider">
             {t('studio_publish_checklist', 'Publish Readiness')}
           </h3>
           <div className="space-y-2 text-[14px]">
@@ -673,7 +673,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
               {persistedMetadataComplete ? (
                 <CheckCircle2 className="w-4 h-4 text-[#0A84FF] shrink-0" />
               ) : (
-                <Circle className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                <Circle className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
               )}
               <span>{t('studio_check_metadata', 'Saved series metadata completed')}</span>
             </div>
@@ -681,7 +681,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
               {hasCover ? (
                 <CheckCircle2 className="w-4 h-4 text-[#0A84FF] shrink-0" />
               ) : (
-                <Circle className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                <Circle className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
               )}
               <span>{t('studio_check_cover', 'Valid cover artwork uploaded')}</span>
             </div>
@@ -696,7 +696,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                 </span>
               </div>
             )}
-            <p className="text-[12px] text-[#8E8E93] pt-1">
+            <p className="text-[12px] text-[#636366] dark:text-[#98989D] pt-1">
               {t(
                 'studio_coming_soon_note',
                 'You can publish a series with zero chapters as a Coming Soon title. Final validation runs on the server.'
@@ -728,7 +728,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
           </div>
 
           {isChaptersLoading ? (
-            <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-center text-[14px] text-[#8E8E93]">
+            <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-center text-[14px] text-[#636366] dark:text-[#98989D]">
               {t('loading', 'Loading...')}
             </div>
           ) : chapters.length === 0 ? (
@@ -762,7 +762,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                         className="object-cover"
                       />
                     ) : (
-                      <Layers className="w-4 h-4 text-[#8E8E93]" />
+                      <Layers className="w-4 h-4 text-[#636366] dark:text-[#98989D]" />
                     )}
                   </div>
 
@@ -777,7 +777,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                           : t('studio_status_draft', 'Draft')}
                       </Badge>
                     </div>
-                    <p className="text-[12px] text-[#8E8E93] tabular-nums mt-0.5">
+                    <p className="text-[12px] text-[#636366] dark:text-[#98989D] tabular-nums mt-0.5">
                       {t('studio_panel_count', '{count} panels', { count: ch.panelCount })}
                       {!ch.isFree ? ` · ${t('studio_restricted', 'Restricted')}` : ''}
                     </p>
@@ -797,7 +797,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
           <h3 className="text-[13px] font-semibold text-[#FF3B30] uppercase tracking-wider">
             {t('studio_danger_zone', 'Danger Zone')}
           </h3>
-          <p className="text-[13px] text-[#8E8E93]">
+          <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
             {series.status === 'published'
               ? t(
                   'studio_delete_published_hint',

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ENMMOE_ICON_WEIGHT } from './Icon';
 
 export interface IosSettingIconProps {
   icon: React.ComponentType<{ className?: string; strokeWidth?: number | string }>;
@@ -14,6 +15,6 @@ export const IosSettingIcon: React.FC<IosSettingIconProps> = ({ icon: Icon, bg }
     className="w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 text-white"
     style={{ backgroundColor: bg }}
   >
-    <Icon className="w-[17px] h-[17px]" strokeWidth={1.9} />
+    <Icon className="w-[17px] h-[17px]" strokeWidth={ENMMOE_ICON_WEIGHT.regular} />
   </span>
 );

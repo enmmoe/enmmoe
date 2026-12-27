@@ -516,7 +516,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
                   <p className="font-semibold text-black dark:text-white">
                     {t('studio_catalog_pending_title', 'Catalog setup pending')}
                   </p>
-                  <p className="text-[#8E8E93]">
+                  <p className="text-[#636366] dark:text-[#98989D]">
                     {t(
                       'studio_catalog_pending_desc',
                       'The database catalog migrations (004 and 005) have not been applied yet. Once applied, you can create, upload, and publish series here.'
@@ -534,7 +534,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
                   <p className="font-semibold text-black dark:text-white">
                     {t('studio_storage_unconfigured_title', 'Media storage not configured')}
                   </p>
-                  <p className="text-[#8E8E93]">
+                  <p className="text-[#636366] dark:text-[#98989D]">
                     {t(
                       'studio_storage_unconfigured_desc',
                       'You can manage series and chapter text now. Media uploads will be enabled once server storage is configured.'

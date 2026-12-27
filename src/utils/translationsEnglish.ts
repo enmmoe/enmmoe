@@ -1178,5 +1178,21 @@ export const ENGLISH_TRANSLATIONS: Record<string, string> = {
   "studio_placement_standard": "Standard",
   "studio_chapter_not_found": "This chapter could not be found.",
   "studio_panels_not_found": "This chapter is no longer available.",
-  "studio_series_not_found": "This series could not be found."
+  "studio_series_not_found": "This series could not be found.",
+  "sheet_label": "Sheet",
+  "error_generic_desc": "Unable to load content right now. Please try again.",
+  "play_video": "Play video",
+  "accounts_switcher_title": "Accounts",
+  "no_saved_accounts": "No accounts saved on this device yet.",
+  "active_account_label": "Active",
+  "session_expired_short": "Sign in again",
+  "remove_account_from_device": "Remove from device",
+  "add_existing_account": "Add Existing Account",
+  "create_new_account": "Create New Account",
+  "something_went_wrong": "Something went wrong",
+  "sign_out_current_account": "Sign Out Current Account",
+  "account_switcher_security_note": "Only display profiles are remembered on this device. Switching accounts always verifies securely and keeps each account separated.",
+  "remove_account_confirm_desc": "Remove @{username} from the switcher on this device? Your account itself will not be deleted.",
+  "session_expired_reauth": "Sign in again to continue as @{username}.",
+  "account_removed_device": "Removed from this device"
 };

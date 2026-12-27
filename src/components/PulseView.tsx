@@ -248,7 +248,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 onChange={(e) => setComposerText(e.target.value)}
                 placeholder={t('whats_on_your_mind', "What's happening?")}
                 rows={2}
-                className="w-full bg-transparent border-0 text-[16px] leading-snug text-black dark:text-white placeholder:text-[#8E8E93] resize-none outline-none select-text"
+                className="w-full bg-transparent border-0 text-[16px] leading-snug text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] resize-none outline-none select-text"
               />
 
               {composerMediaUrl && (
@@ -306,7 +306,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                       className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
                         showMediaTray === 'artwork'
                           ? 'text-[#0A84FF]'
-                          : 'text-[#8E8E93] hover:text-[#0A84FF]'
+                          : 'text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF]'
                       }`}
                     >
                       <ImageIcon className="w-5 h-5" />
@@ -320,7 +320,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                       onClick={onOpenCreate}
                       aria-label={t('more_post_options', 'More post options')}
                       title={t('poll_link_or_story', 'Poll, Link or Story')}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF] cursor-pointer"
                     >
                       <Plus className="w-5 h-5" />
                     </button>
@@ -364,7 +364,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 className={`relative min-h-[44px] text-[15px] font-semibold transition-colors cursor-pointer bg-transparent border-0 ${
                   isActive
                     ? 'text-black dark:text-white'
-                    : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                    : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -395,7 +395,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                   <p className="text-[16px] font-semibold text-black dark:text-white">
                     {t('no_following_posts_title', 'No posts from people you follow yet')}
                   </p>
-                  <p className="text-[14px] text-[#8E8E93]">
+                  <p className="text-[14px] text-[#636366] dark:text-[#98989D]">
                     {t(
                       'no_following_posts_desc',
                       'Switch to For You or subscribe to creators in Search to fill your feed.'
@@ -455,14 +455,14 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                       {post.authorName}
                     </span>
                     {post.authorVerified && <VerifiedBadge size={14} />}
-                    <span className="text-[14px] text-[#8E8E93] truncate">
+                    <span className="text-[14px] text-[#636366] dark:text-[#98989D] truncate">
                       @{post.authorUsername}
                     </span>
-                    <span className="text-[14px] text-[#8E8E93]">
+                    <span className="text-[14px] text-[#636366] dark:text-[#98989D]">
                       · {formatRelativeTime(post.createdAt)}
                     </span>
                     {post.location && (
-                      <span className="text-[13px] text-[#8E8E93] truncate">
+                      <span className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                         · {post.location}
                       </span>
                     )}
@@ -515,7 +515,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                         />
                       )}
                       <div className="p-3 space-y-0.5">
-                        <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
+                        <p className="text-[12px] text-[#636366] dark:text-[#98989D] flex items-center gap-1">
                           <span>{post.linkPreview.siteName || 'enmmoe'}</span>
                           <ExternalLink className="w-3 h-3 shrink-0" />
                         </p>
@@ -523,7 +523,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                           {post.linkPreview.title}
                         </p>
                         {post.linkPreview.description && (
-                          <p className="text-[13px] text-[#8E8E93] line-clamp-2">
+                          <p className="text-[13px] text-[#636366] dark:text-[#98989D] line-clamp-2">
                             {post.linkPreview.description}
                           </p>
                         )}
@@ -553,7 +553,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                               }`}
                             >
                               <span className="truncate">{opt.text}</span>
-                              <span className="tabular-nums text-[#8E8E93] ml-2">{pct}%</span>
+                              <span className="tabular-nums text-[#636366] dark:text-[#98989D] ml-2">{pct}%</span>
                             </button>
                           );
                         })}
@@ -569,7 +569,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                         onClick={() => onReactPost?.(post.id, 'love')}
                         aria-label={t('like_post', 'Like post')}
                         className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium cursor-pointer ios-press ${
-                          isLiked ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                          isLiked ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                         }`}
                       >
                         <Heart
@@ -582,7 +582,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                         type="button"
                         onClick={() => onOpenComments?.(post.id)}
                         aria-label={t('comments', 'Comments')}
-                        className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer ios-press"
+                        className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer ios-press"
                       >
                         <MessageCircle className="w-[18px] h-[18px]" />
                         <span className="tabular-nums">{post.commentsCount}</span>
@@ -593,7 +593,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                         onClick={() => onToggleRepost?.(post.id)}
                         aria-label={post.isReposted ? t('remove_repost', 'Remove repost') : t('repost', 'Repost')}
                         className={`min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium cursor-pointer ios-press ${
-                          post.isReposted ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                          post.isReposted ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                         }`}
                       >
                         <Repeat2 className="w-[18px] h-[18px]" />
@@ -606,7 +606,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                       onClick={() => onToggleSave?.(post.id)}
                       aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
                       className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
-                        post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                        post.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                       }`}
                     >
                       <Bookmark

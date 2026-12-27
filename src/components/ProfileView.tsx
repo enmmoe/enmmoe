@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bookmark,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -122,6 +123,7 @@ export interface ProfileViewProps {
   reels?: ShortVideo[];
   isFollowing?: boolean;
   onOpenSettings?: () => void;
+  onOpenAccountSwitcher?: () => void;
   onDeleteAccount?: () => void;
   onOpenEditProfile?: () => void;
   onOpenProfileViews?: () => void;
@@ -180,6 +182,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
   profileUser,
   posts = [],
   onOpenSettings,
+  onOpenAccountSwitcher,
   onDeleteAccount,
   onOpenEditProfile,
   onOpenProfileViews,
@@ -1039,9 +1042,22 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 )}
               </div>
               <div className="flex items-center gap-2 min-w-0 mt-0.5">
-                <p className="text-[14px] sm:text-[15px] text-[#8E8E93] truncate leading-snug">
-                  @{cleanUsername}
-                </p>
+                {!isOtherUser && onOpenAccountSwitcher ? (
+                  <button
+                    id="profile-account-switcher-btn"
+                    type="button"
+                    onClick={onOpenAccountSwitcher}
+                    aria-label={t('accounts_switcher_title', 'Accounts')}
+                    className="min-h-[44px] -my-2 inline-flex items-center gap-1 text-[14px] sm:text-[15px] text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white truncate leading-snug bg-transparent border-0 p-0 cursor-pointer ios-press max-w-full"
+                  >
+                    <span className="truncate">@{cleanUsername}</span>
+                    <ChevronDown className="w-4 h-4 shrink-0 opacity-80" />
+                  </button>
+                ) : (
+                  <p className="text-[14px] sm:text-[15px] text-[#636366] dark:text-[#98989D] truncate leading-snug">
+                    @{cleanUsername}
+                  </p>
+                )}
               </div>
 
               {/* Clean Tabular 3-Stat Row (Always Visible & Responsive Across Mobile Widths) */}
@@ -1064,7 +1080,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   <span className="text-[16px] sm:text-[18px] font-semibold block leading-tight truncate">
                     {formatLocalizedNumber(displayUser.followersCount ?? 0, language)}
                   </span>
-                  <span className="text-[12px] sm:text-[13px] text-[#8E8E93] block leading-tight truncate mt-0.5">
+                  <span className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D] block leading-tight truncate mt-0.5">
                     {t('subscribers', 'Subscribers')}
                   </span>
                 </button>
@@ -1092,7 +1108,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       language
                     )}
                   </span>
-                  <span className="text-[12px] sm:text-[13px] text-[#8E8E93] block leading-tight truncate mt-0.5">
+                  <span className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D] block leading-tight truncate mt-0.5">
                     {t('subscriptions', 'Subscriptions')}
                   </span>
                 </button>
@@ -1113,7 +1129,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   <span className="text-[16px] sm:text-[18px] font-semibold block leading-tight truncate">
                     {formatLocalizedNumber(totalLikesCount, language)}
                   </span>
-                  <span className="text-[12px] sm:text-[13px] text-[#8E8E93] block leading-tight truncate mt-0.5">
+                  <span className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D] block leading-tight truncate mt-0.5">
                     {t('profile_stat_likes', 'Likes')}
                   </span>
                 </button>
@@ -1269,7 +1285,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       className={`relative min-h-[44px] inline-flex items-center px-0 pt-1 pb-2 text-[14px] min-[390px]:text-[15px] sm:text-[16px] font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer bg-transparent border-0 ${
                         tabActive
                           ? 'text-black dark:text-white'
-                          : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                          : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
                       }`}
                     >
                       <span>{tab.label}</span>
@@ -1346,10 +1362,10 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               {(post.authorVerified || displayUser.isVerified) && (
                                 <VerifiedBadge size={13} />
                               )}
-                              <span className="text-[13px] text-[#8E8E93] truncate">
+                              <span className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                                 @{post.authorUsername || displayUser.username}
                               </span>
-                              <span className="text-[13px] text-[#8E8E93]">
+                              <span className="text-[13px] text-[#636366] dark:text-[#98989D]">
                                 · {formatLocalizedTime(post.createdAt, language)}
                               </span>
                             </div>
@@ -1402,7 +1418,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 />
                               )}
                               <div className="p-3 space-y-0.5">
-                                <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
+                                <p className="text-[12px] text-[#636366] dark:text-[#98989D] flex items-center gap-1">
                                   <span>{post.linkPreview.siteName || 'enmmoe'}</span>
                                   <ExternalLink className="w-3 h-3 shrink-0" />
                                 </p>
@@ -1437,7 +1453,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                       }`}
                                     >
                                       <span className="truncate">{opt.text}</span>
-                                      <span className="tabular-nums text-[#8E8E93] ms-2">
+                                      <span className="tabular-nums text-[#636366] dark:text-[#98989D] ms-2">
                                         {pct}%
                                       </span>
                                     </button>
@@ -1447,7 +1463,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             </div>
                           )}
 
-                          <div className="flex items-center justify-between pt-0.5 -ms-2 text-[13px] text-[#8E8E93]">
+                          <div className="flex items-center justify-between pt-0.5 -ms-2 text-[13px] text-[#636366] dark:text-[#98989D]">
                             <div className="flex items-center gap-3">
                               <button
                                 type="button"
@@ -1501,7 +1517,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               }}
                               aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
                               className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
-                                post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                                post.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                               }`}
                             >
                               <Bookmark className={`w-[18px] h-[18px] ${post.isSaved ? 'fill-current' : ''}`} />
@@ -1534,7 +1550,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         <h3 className="text-[18px] font-semibold tracking-tight text-black dark:text-white">
                           Published Series
                         </h3>
-                        <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
+                        <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] tabular-nums">
                           {otherAuthoredSeries.length === 1
                             ? '1 series'
                             : `${otherAuthoredSeries.length} series`}
@@ -1571,7 +1587,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               : `${continueReadingItems.length} series`,
                           thumbnail: continueReadingItems[0]?.coverImage || '',
                           icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Clock className="w-3.5 h-3.5" /></span>,
-                          emptyIcon: <Clock className="w-7 h-7 text-[#8E8E93]" />,
+                          emptyIcon: <Clock className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />,
                         },
                         {
                           id: 'saved' as const,
@@ -1584,7 +1600,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             savedPostsList.find((p) => p.mediaUrls?.length)?.mediaUrls?.[0] ||
                             '',
                           icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Bookmark className="w-3.5 h-3.5" /></span>,
-                          emptyIcon: <Bookmark className="w-7 h-7 text-[#8E8E93]" />,
+                          emptyIcon: <Bookmark className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />,
                         },
                         {
                           id: 'completed' as const,
@@ -1596,7 +1612,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               : `${completedList.length} series`,
                           thumbnail: completedList[0]?.coverImage || '',
                           icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><CheckCircle2 className="w-3.5 h-3.5" /></span>,
-                          emptyIcon: <CheckCircle2 className="w-7 h-7 text-[#8E8E93]" />,
+                          emptyIcon: <CheckCircle2 className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />,
                         },
                         {
                           id: 'likes' as const,
@@ -1609,7 +1625,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             likedPostsList.find((p) => p.mediaUrls?.length)?.mediaUrls?.[0] ||
                             '',
                           icon: <span className="w-6 h-6 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center"><Heart className="w-3.5 h-3.5 fill-current" /></span>,
-                          emptyIcon: <Heart className="w-7 h-7 text-[#8E8E93]" />,
+                          emptyIcon: <Heart className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />,
                         },
                       ] as const
                     ).map((collection) => (
@@ -1651,7 +1667,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                           <h3 className="text-[17px] font-semibold tracking-tight text-black dark:text-white leading-snug truncate">
                             {collection.title}
                           </h3>
-                          <p className="text-[13px] text-[#8E8E93] mt-0.5 truncate tabular-nums">
+                          <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 truncate tabular-nums">
                             {collection.countLabel}
                           </p>
                         </div>
@@ -1672,7 +1688,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         onClick={() => setLibraryTab(null)}
                       />
 
-                      <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
+                      <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] tabular-nums">
                         {libraryTab === 'continue'
                           ? continueReadingItems.length === 1
                             ? '1 series'
@@ -1769,7 +1785,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-[14px] font-semibold text-black dark:text-white truncate">
                                       {post.authorName}
-                                      <span className="text-[#8E8E93] font-normal ms-1.5">
+                                      <span className="text-[#636366] dark:text-[#98989D] font-normal ms-1.5">
                                         @{post.authorUsername}
                                       </span>
                                     </span>
@@ -1854,7 +1870,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[14px] font-semibold text-black dark:text-white truncate">
                                     {post.authorName}
-                                    <span className="text-[#8E8E93] font-normal ms-1.5">
+                                    <span className="text-[#636366] dark:text-[#98989D] font-normal ms-1.5">
                                       @{post.authorUsername}
                                     </span>
                                   </span>
@@ -1933,8 +1949,8 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               <Heart className="w-12 h-12 text-[#FF3B30] fill-[#FF3B30] drop-shadow-sm animate-ios-heart-pop" />
                             </div>
                           )}
-                          <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#8E8E93]">
-                            <Repeat2 className="w-3.5 h-3.5 text-[#8E8E93]" />
+                          <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#636366] dark:text-[#98989D]">
+                            <Repeat2 className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D]" />
                             <span>
                               {isOtherUser
                                 ? t('user_reposted', '{name} reposted', { name: displayUser.name })
@@ -1979,10 +1995,10 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 {post.authorName}
                               </span>
                               {post.authorVerified && <VerifiedBadge size={13} />}
-                              <span className="text-[13px] text-[#8E8E93] truncate">
+                              <span className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                                 @{post.authorUsername}
                               </span>
-                              <span className="text-[13px] text-[#8E8E93]">
+                              <span className="text-[13px] text-[#636366] dark:text-[#98989D]">
                                 · {formatLocalizedTime(post.createdAt, language)}
                               </span>
                             </button>
@@ -2035,7 +2051,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 />
                               )}
                               <div className="p-3 space-y-0.5">
-                                <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
+                                <p className="text-[12px] text-[#636366] dark:text-[#98989D] flex items-center gap-1">
                                   <span>{post.linkPreview.siteName || 'enmmoe'}</span>
                                   <ExternalLink className="w-3 h-3 shrink-0" />
                                 </p>
@@ -2070,7 +2086,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                       }`}
                                     >
                                       <span className="truncate">{opt.text}</span>
-                                      <span className="tabular-nums text-[#8E8E93] ms-2">
+                                      <span className="tabular-nums text-[#636366] dark:text-[#98989D] ms-2">
                                         {pct}%
                                       </span>
                                     </button>
@@ -2080,7 +2096,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             </div>
                           )}
 
-                          <div className="flex items-center justify-between pt-0.5 -ms-2 text-[13px] text-[#8E8E93]">
+                          <div className="flex items-center justify-between pt-0.5 -ms-2 text-[13px] text-[#636366] dark:text-[#98989D]">
                             <div className="flex items-center gap-3">
                               <button
                                 type="button"
@@ -2132,7 +2148,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               }}
                               aria-label={post.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
                               className={`min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press ${
-                                post.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                                post.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                               }`}
                             >
                               <Bookmark className={`w-[18px] h-[18px] ${post.isSaved ? 'fill-current' : ''}`} />
@@ -2200,7 +2216,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 <p className="text-[15px] font-semibold truncate text-black dark:text-white">
                                   {ach.name}
                                 </p>
-                                <p className="text-[13px] text-[#8E8E93] truncate">
+                                <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                                   {ach.shortDescription}
                                 </p>
                               </div>
@@ -2213,7 +2229,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     {displayUser.joinDate && (
                       <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
                         <div className="py-3 flex items-center justify-between">
-                          <span className="text-[#8E8E93]">{t('joined', 'Joined')}</span>
+                          <span className="text-[#636366] dark:text-[#98989D]">{t('joined', 'Joined')}</span>
                           <span className="font-medium">{displayUser.joinDate}</span>
                         </div>
                       </div>
@@ -2239,13 +2255,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       <p className="text-[20px] font-bold text-black dark:text-white">
                         {totalSeriesCount}
                       </p>
-                      <p className="text-[12px] text-[#8E8E93]">{t('series_label', 'Series')}</p>
+                      <p className="text-[12px] text-[#636366] dark:text-[#98989D]">{t('series_label', 'Series')}</p>
                     </div>
                     <div>
                       <p className="text-[20px] font-bold text-black dark:text-white">
                         {formatLocalizedNumber(totalEpisodesRead, language)}
                       </p>
-                      <p className="text-[12px] text-[#8E8E93]">{t('episodes', 'Episodes')}</p>
+                      <p className="text-[12px] text-[#636366] dark:text-[#98989D]">{t('episodes', 'Episodes')}</p>
                     </div>
                   </div>
                 </div>
@@ -2255,7 +2271,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-[18px] font-semibold">{t('badges', 'Badges')}</h3>
-                      <p className="text-[13px] text-[#8E8E93]">
+                      <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
                         {validPinnedAchievementIds.length} {t('pinned_to_showcase', 'pinned to showcase')}
                       </p>
                     </div>
@@ -2298,7 +2314,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               <p className="text-[15px] font-semibold truncate text-black dark:text-white">
                                 {ach.name}
                               </p>
-                              <p className="text-[13px] text-[#8E8E93] truncate">
+                              <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                                 {ach.shortDescription}
                               </p>
                             </div>
@@ -2308,14 +2324,14 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             className={`text-[13px] font-medium shrink-0 ${
                               isPinned
                                 ? 'text-[#0A84FF]'
-                                : 'text-[#8E8E93] inline-flex items-center gap-1'
+                                : 'text-[#636366] dark:text-[#98989D] inline-flex items-center gap-1'
                             }`}
                           >
                             {ach.isUnlocked ? (
                               isPinned ? t('pinned', 'Pinned') : t('unlocked_cap', 'Unlocked')
                             ) : (
                               <>
-                                <Lock className="w-3 h-3 text-[#8E8E93]" />
+                                <Lock className="w-3 h-3 text-[#636366] dark:text-[#98989D]" />
                                 <span>{t('locked', 'Locked')}</span>
                               </>
                             )}
@@ -2329,7 +2345,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 {/* Quiet Account Summary */}
                 <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
                   <div className="py-3 flex items-center justify-between gap-4">
-                    <span className="text-[#8E8E93]">{t('top_genres', 'Top Genres')}</span>
+                    <span className="text-[#636366] dark:text-[#98989D]">{t('top_genres', 'Top Genres')}</span>
                     <span className="font-medium text-end">
                       {(() => {
                         const realGenres = Array.from(
@@ -2347,7 +2363,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     </span>
                   </div>
                   <div className="py-3 flex items-center justify-between">
-                    <span className="text-[#8E8E93]">{t('reading_time', 'Reading Time')}</span>
+                    <span className="text-[#636366] dark:text-[#98989D]">{t('reading_time', 'Reading Time')}</span>
                     <span
                       data-testid="profile-reading-time"
                       className="font-medium tabular-nums"
@@ -2357,7 +2373,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   </div>
                   {(displayUser.joinDate || !IS_PRODUCTION_BUILD) && (
                     <div className="py-3 flex items-center justify-between">
-                      <span className="text-[#8E8E93]">{t('joined', 'Joined')}</span>
+                      <span className="text-[#636366] dark:text-[#98989D]">{t('joined', 'Joined')}</span>
                       <span className="font-medium">{displayUser.joinDate || 'March 2024'}</span>
                     </div>
                   )}
@@ -2486,7 +2502,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         </span>
                         {creator.isVerified && <VerifiedBadge size={14} />}
                       </div>
-                      <p className="text-[13px] text-[#8E8E93] truncate">
+                      <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                         @{creator.username}
                       </p>
                     </div>
@@ -2599,7 +2615,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 {currentUser.isVerified && <BlueVerifiedBadge size={18} />}
                 {selectedStatusIcon !== 'none' && <TelegramPremiumStar size={18} />}
               </div>
-              <p className="text-[14px] text-[#8E8E93] mt-0.5">
+              <p className="text-[14px] text-[#636366] dark:text-[#98989D] mt-0.5">
                 {selectedStatusIcon === 'none'
                   ? t('standard_account_desc', 'Standard account')
                   : t('premium_status_active', 'Premium status active')}
@@ -2608,7 +2624,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
           </div>
 
           <div className="space-y-2.5">
-            <p className="text-[13px] font-medium text-[#8E8E93]">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
               {t('profile_badge', 'Profile Badge')}
             </p>
             <div className="grid grid-cols-3 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] gap-1">
@@ -2626,7 +2642,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     className={`min-h-[44px] rounded-lg text-[13px] font-semibold transition-all cursor-pointer ${
                       selected
                         ? 'bg-white dark:bg-[#1C1C1E] text-[#0A84FF] shadow-xs'
-                        : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                        : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -2635,7 +2651,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
               })}
             </div>
             {currentUser.isVerified && (
-              <p className="text-[12px] text-[#8E8E93]">
+              <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
                 {t('verified_badge_server_managed', 'Verified status is granted and managed automatically by enmmoe.')}
               </p>
             )}
@@ -2693,7 +2709,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     </span>
                     {selectedPost.authorVerified && <VerifiedBadge size={14} />}
                   </div>
-                  <p className="text-[13px] text-[#8E8E93] truncate">
+                  <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                     @{selectedPost.authorUsername} · {formatLocalizedTime(selectedPost.createdAt, language)}
                   </p>
                 </div>
@@ -2738,7 +2754,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   />
                 )}
                 <div className="p-3 space-y-0.5">
-                  <p className="text-[12px] text-[#8E8E93] flex items-center gap-1">
+                  <p className="text-[12px] text-[#636366] dark:text-[#98989D] flex items-center gap-1">
                     <span>{selectedPost.linkPreview.siteName || 'enmmoe'}</span>
                     <ExternalLink className="w-3 h-3 shrink-0" />
                   </p>
@@ -2746,7 +2762,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     {selectedPost.linkPreview.title}
                   </p>
                   {selectedPost.linkPreview.description && (
-                    <p className="text-[13px] text-[#8E8E93]">
+                    <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
                       {selectedPost.linkPreview.description}
                     </p>
                   )}
@@ -2775,7 +2791,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         }`}
                       >
                         <span className="truncate">{opt.text}</span>
-                        <span className="tabular-nums text-[#8E8E93] ml-2">{pct}%</span>
+                        <span className="tabular-nums text-[#636366] dark:text-[#98989D] ml-2">{pct}%</span>
                       </button>
                     );
                   })}
@@ -2783,7 +2799,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
               </div>
             )}
 
-            <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between text-[14px] text-[#8E8E93]">
+            <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between text-[14px] text-[#636366] dark:text-[#98989D]">
               <div className="flex items-center gap-6">
                 <button
                   type="button"
@@ -2828,7 +2844,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 onClick={() => onToggleSave?.(selectedPost.id)}
                 aria-label={selectedPost.isSaved ? t('remove_bookmark', 'Remove bookmark') : t('save_post', 'Save post')}
                 className={`inline-flex items-center justify-center cursor-pointer ios-press ${
-                  selectedPost.isSaved ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                  selectedPost.isSaved ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                 }`}
               >
                 <Bookmark className={`w-[18px] h-[18px] ${selectedPost.isSaved ? 'fill-current' : ''}`} />
@@ -2869,13 +2885,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       <p className="text-[17px] font-bold truncate">{displayUser.name}</p>
                       {renderBadge() && <span className="shrink-0">{renderBadge()}</span>}
                     </div>
-                    <p className="text-[14px] text-[#8E8E93] truncate">@{cleanUsername}</p>
+                    <p className="text-[14px] text-[#636366] dark:text-[#98989D] truncate">@{cleanUsername}</p>
                   </div>
                 </div>
 
                 <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden text-[15px]">
                   <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                    <span className="text-[#8E8E93]">{t('account_status', 'Status')}</span>
+                    <span className="text-[#636366] dark:text-[#98989D]">{t('account_status', 'Status')}</span>
                     <span className="font-medium text-end">
                       {displayUser.isVerified
                         ? t('verified_creator', 'Verified Creator')
@@ -2884,18 +2900,18 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   </div>
                   {displayUser.joinDate && (
                     <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                      <span className="text-[#8E8E93]">{t('date_joined', 'Date Joined')}</span>
+                      <span className="text-[#636366] dark:text-[#98989D]">{t('date_joined', 'Date Joined')}</span>
                       <span className="font-medium text-end">{displayUser.joinDate}</span>
                     </div>
                   )}
                   {displayUser.location && (
                     <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                      <span className="text-[#8E8E93]">{t('location', 'Account Based In')}</span>
+                      <span className="text-[#636366] dark:text-[#98989D]">{t('location', 'Account Based In')}</span>
                       <span className="font-medium text-end">{displayUser.location}</span>
                     </div>
                   )}
                   <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                    <span className="text-[#8E8E93]">{t('subscribers', 'Subscribers')}</span>
+                    <span className="text-[#636366] dark:text-[#98989D]">{t('subscribers', 'Subscribers')}</span>
                     <span className="font-medium tabular-nums">
                       {formatLocalizedNumber(displayUser.followersCount ?? 0, language)}
                     </span>
@@ -2973,7 +2989,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <Star className={`w-5 h-5 shrink-0 ${isInCloseFriends ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#8E8E93]'}`} />
+                        <Star className={`w-5 h-5 shrink-0 ${isInCloseFriends ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'}`} />
                         <span className="font-medium truncate">
                           {isInCloseFriends
                             ? t('remove_close_friends', 'Remove from Close Friends')
@@ -3005,9 +3021,9 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       {isStoryMuted ? (
-                        <Volume2 className="w-5 h-5 text-[#8E8E93] shrink-0" />
+                        <Volume2 className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
                       ) : (
-                        <VolumeX className="w-5 h-5 text-[#8E8E93] shrink-0" />
+                        <VolumeX className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
                       )}
                       <span className="font-medium">
                         {isStoryMuted
@@ -3024,7 +3040,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     onClick={handleCopyProfileLink}
                     className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
-                    <Link2 className="w-5 h-5 text-[#8E8E93] shrink-0" />
+                    <Link2 className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
                     <span className="font-medium">{t('copy_profile_url', 'Copy Profile URL')}</span>
                   </button>
 
@@ -3036,7 +3052,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Info className="w-5 h-5 text-[#8E8E93] shrink-0" />
+                      <Info className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
                       <span className="font-medium">
                         {t('about_this_account', 'About This Account')}
                       </span>

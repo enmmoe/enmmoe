@@ -15,6 +15,8 @@ import {
   MoreHorizontal,
   Music2,
   Pencil,
+  Play,
+  RefreshCw,
   Send,
   Share2,
   Trash2,
@@ -156,6 +158,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   });
   const allowVideoAutoplay = shouldAutoplayVideo();
   const [mediaStatus, setMediaStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [mediaRetryNonce, setMediaRetryNonce] = useState(0);
 
   // Swipe-down-to-close gesture state
   const [dragY, setDragY] = useState(0);
@@ -323,13 +326,28 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     }
   }, [progress]);
 
-  // Pause video when held or sheet opens
+  // Pause video when held, sheet opens, or app moves to background (audio interruption handling)
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return;
-    if (isPaused || isSheetOpen || !allowVideoAutoplay) vid.pause();
-    else vid.play().catch(() => {});
+    if (isPaused || isSheetOpen || !allowVideoAutoplay || (typeof document !== 'undefined' && document.hidden)) {
+      vid.pause();
+    } else {
+      vid.play().catch(() => {});
+    }
   }, [isPaused, isSheetOpen, allowVideoAutoplay]);
+
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      if (document.hidden) {
+        setIsPaused(true);
+        videoRef.current?.pause();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isOpen]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -468,6 +486,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         >
           {currentStory.mediaType === 'photo' && (
             <img
+              key={`${currentStory.id}-${mediaRetryNonce}`}
               src={currentStory.mediaUrl}
               alt={currentStory.caption || 'Story'}
               referrerPolicy="no-referrer"
@@ -485,6 +504,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
           {currentStory.mediaType === 'video' && (
             <video
+              key={`${currentStory.id}-${mediaRetryNonce}`}
               ref={videoRef}
               src={currentStory.mediaUrl}
               poster={currentStory.thumbnailUrl}
@@ -516,10 +536,45 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             </div>
           )}
 
+          {mediaStatus === 'ready' &&
+            currentStory.mediaType === 'video' &&
+            (!allowVideoAutoplay || isPaused) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsPaused(false);
+                  videoRef.current?.play().catch(() => {});
+                }}
+                aria-label={t('play_video', 'Play video')}
+                className="absolute inset-0 z-15 flex items-center justify-center bg-black/25 cursor-pointer border-0"
+              >
+                <span className="w-16 h-16 rounded-full bg-black/55 backdrop-blur-md text-white flex items-center justify-center ios-press">
+                  <Play className="w-7 h-7 fill-white ms-0.5" />
+                </span>
+              </button>
+            )}
+
           {mediaStatus === 'error' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-white/75 gap-2">
-              <AlertCircle className="w-10 h-10 text-[#FF3B30]" />
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center px-6 text-center text-white/85 gap-3 bg-black/75">
+              <AlertCircle className="w-10 h-10 text-[#FF453A]" />
               <p className="text-[14px]">{t('could_not_load_story_media', 'Could not load this story media')}</p>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMediaStatus('loading');
+                  setMediaRetryNonce((n) => n + 1);
+                  const vid = videoRef.current;
+                  if (vid) {
+                    vid.load();
+                  }
+                }}
+                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[14px] font-semibold cursor-pointer border-0 ios-press"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>{t('retry', 'Retry')}</span>
+              </button>
             </div>
           )}
 
@@ -649,7 +704,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 <div className="w-[240px] p-3.5 rounded-2xl bg-white text-black shadow-2xl">
                   <p className="text-[13px] font-bold text-center">{st.question}</p>
                   {isOwnStory ? (
-                    <p className="text-[12px] text-[#8E8E93] text-center mt-2">
+                    <p className="text-[12px] text-[#636366] dark:text-[#98989D] text-center mt-2">
                       {(st.responses || []).length}
                     </p>
                   ) : (
@@ -704,7 +759,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                       className="flex-1 accent-[#0A84FF]"
                     />
                   </div>
-                  <p className="text-[11px] text-[#8E8E93] text-center mt-1 tabular-nums">
+                  <p className="text-[11px] text-[#636366] dark:text-[#98989D] text-center mt-1 tabular-nums">
                     Avg {sliderAvg}%
                   </p>
                 </div>
@@ -1052,13 +1107,13 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           {currentStory.poll && (
             <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] space-y-1.5">
               <p className="text-[13px] font-semibold">{currentStory.poll.question}</p>
-              <div className="flex justify-between text-[13px] text-[#8E8E93]">
+              <div className="flex justify-between text-[13px] text-[#636366] dark:text-[#98989D]">
                 <span>{currentStory.poll.optionA}</span>
                 <span className="font-semibold text-black dark:text-white tabular-nums">
                   {currentStory.poll.votesA} votes ({pollPctA}%)
                 </span>
               </div>
-              <div className="flex justify-between text-[13px] text-[#8E8E93]">
+              <div className="flex justify-between text-[13px] text-[#636366] dark:text-[#98989D]">
                 <span>{currentStory.poll.optionB}</span>
                 <span className="font-semibold text-black dark:text-white tabular-nums">
                   {currentStory.poll.votesB} votes ({pollPctB}%)
@@ -1071,7 +1126,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             .filter((s) => s.type === 'question' && (s.responses || []).length > 0)
             .map((q) => (
               <div key={q.id} className="space-y-2">
-                <p className="text-[13px] font-medium text-[#8E8E93] px-1">
+                <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
                   Answers · {q.question}
                 </p>
                 {(q.responses || []).map((ans) => (
@@ -1097,11 +1152,11 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             ))}
 
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] px-1">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
               Viewers ({(currentStory.viewers || []).length})
             </p>
             {(currentStory.viewers || []).length === 0 ? (
-              <p className="text-[14px] text-[#8E8E93] py-4 text-center">
+              <p className="text-[14px] text-[#636366] dark:text-[#98989D] py-4 text-center">
                 No individual viewers recorded yet.
               </p>
             ) : (
@@ -1125,7 +1180,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                       <Avatar src={v.avatar} name={v.name} size="sm" />
                       <div className="min-w-0">
                         <p className="text-[15px] font-semibold truncate">{v.name}</p>
-                        <p className="text-[12px] text-[#8E8E93] truncate">
+                        <p className="text-[12px] text-[#636366] dark:text-[#98989D] truncate">
                           @{v.username} · {formatRelativeStoryTime(v.viewedAt)} ago
                         </p>
                       </div>
@@ -1159,7 +1214,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               >
                 <div className="text-left">
                   <span className="font-medium block">{t('edit_story_details', 'Edit Story Details')}</span>
-                  <span className="text-[12px] text-[#8E8E93]">
+                  <span className="text-[12px] text-[#636366] dark:text-[#98989D]">
                     {canEditMetadata
                       ? 'Update caption, location, or audience (preserves views)'
                       : '15-minute post-publish edit window expired'}
@@ -1178,7 +1233,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] cursor-pointer"
                 >
                   <span className="font-medium">{t('add_to_highlight', 'Add to Profile Highlight')}</span>
-                  <Bookmark className="w-5 h-5 text-[#8E8E93] shrink-0" />
+                  <Bookmark className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
                 </button>
               )}
 
@@ -1207,7 +1262,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] cursor-pointer"
               >
                 <span>{t('settings_mute', 'Mute')} · {currentStory.authorName.split(' ')[0]}</span>
-                <EyeOff className="w-5 h-5 text-[#8E8E93] shrink-0" />
+                <EyeOff className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
               </button>
 
               <button
@@ -1233,7 +1288,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         title={t('edit_story_details', 'Edit Story Details')}
       >
         <div className="p-4 space-y-4">
-          <p className="text-[12px] text-[#8E8E93]">
+          <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
             Caption, location, and audience can be edited within 15 minutes without resetting views
             or reactions. Media pixels cannot be re-cropped after posting.
           </p>
@@ -1269,7 +1324,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className={`py-2 rounded-lg text-[13px] font-semibold cursor-pointer ${
                   editAudience === opt.id
                     ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
-                    : 'text-[#8E8E93]'
+                    : 'text-[#636366] dark:text-[#98989D]'
                 }`}
               >
                 {opt.label}

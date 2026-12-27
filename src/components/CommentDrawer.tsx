@@ -101,7 +101,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
               </span>
               {comment.authorVerified && <VerifiedBadge size={13} />}
             </button>
-            <span className="text-[11px] text-[#8E8E93] tabular-nums shrink-0">
+            <span className="text-[11px] text-[#636366] dark:text-[#98989D] tabular-nums shrink-0">
               {formatLocalizedTime(comment.createdAt, language)}
             </span>
           </div>
@@ -115,7 +115,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-4 px-2 mt-1 text-[13px] text-[#8E8E93]">
+        <div className="flex items-center gap-4 px-2 mt-1 text-[13px] text-[#636366] dark:text-[#98989D]">
           <button
             type="button"
             onClick={() => onLikeComment(comment.id)}
@@ -179,7 +179,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                 className={`px-2 py-0.5 rounded-md text-[12px] font-semibold capitalize cursor-pointer transition-colors ${
                   sortBy === mode
                     ? 'bg-white dark:bg-[#1C1C1E] text-[#0A84FF] shadow-xs'
-                    : 'text-[#8E8E93]'
+                    : 'text-[#636366] dark:text-[#98989D]'
                 }`}
               >
                 {mode}
@@ -204,7 +204,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
 
         <div className="sticky bottom-0 px-4 py-3 bg-white dark:bg-[#1C1C1E]">
           {replyingTo && (
-            <div className="flex items-center justify-between px-3 py-1.5 mb-2 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[13px] text-[#8E8E93]">
+            <div className="flex items-center justify-between px-3 py-1.5 mb-2 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[13px] text-[#636366] dark:text-[#98989D]">
               <div className="flex items-center gap-1.5">
                 <CornerDownRight className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                 <span>
@@ -217,7 +217,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                 aria-label={t('cancel', 'Cancel')}
                 className="inline-flex items-center justify-center hover:opacity-80 cursor-pointer transition-opacity"
               >
-                <X className="w-3.5 h-3.5 text-[#8E8E93]" />
+                <X className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D]" />
               </button>
             </div>
           )}
@@ -232,7 +232,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                   ? `${t('reply', 'Reply')} @${replyingTo.username}...`
                   : t('write_comment', 'Add a comment...')
               }
-              className="flex-1 h-10 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] px-4 text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#0A84FF]/25"
+              className="flex-1 h-10 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] px-4 text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none focus:ring-2 focus:ring-[#0A84FF]/25"
             />
             <button
               type="submit"

@@ -151,7 +151,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-[10px] text-[13px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   isActive
                     ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                    : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                    : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
                 }`}
               >
                 <tab.icon className="w-4 h-4 shrink-0" />
@@ -166,7 +166,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
           <Avatar src={currentUser.avatar} name={currentUser.name} size="sm" />
           <div>
             <p className="text-[15px] font-semibold leading-tight">{currentUser.name}</p>
-            <p className="text-[13px] text-[#8E8E93]">@{currentUser.username} · Public</p>
+            <p className="text-[13px] text-[#636366] dark:text-[#98989D]">@{currentUser.username} · Public</p>
           </div>
         </div>
 
@@ -180,7 +180,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               : t('whats_on_your_mind', "What's happening?")
           }
           rows={3}
-          className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
+          className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
         />
 
         {/* Poll Builder */}
@@ -193,7 +193,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               placeholder={t('ask_a_question_placeholder', 'Ask a question...')}
             />
 
-            <p className="text-[13px] font-medium text-[#8E8E93]">{t('options_label', 'Options')}</p>
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">{t('options_label', 'Options')}</p>
             {pollOptions.map((opt, i) => (
               <div key={i} className="flex items-center gap-2">
                 <input
@@ -211,7 +211,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRemovePollOption(i)}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4 text-[#FF3B30]" />
                   </button>
@@ -252,7 +252,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
 
         {/* Attach Artwork */}
         <div>
-          <p className="text-[13px] font-medium text-[#8E8E93] mb-2">{t('attach_artwork', 'Attach Artwork')}</p>
+          <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] mb-2">{t('attach_artwork', 'Attach Artwork')}</p>
           <div className="grid grid-cols-4 gap-2">
             {sampleImages.map((imgUrl, i) => {
               const selected = mediaUrl === imgUrl;
@@ -287,7 +287,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder={t('add_location', 'Add Location')}
-              className="flex-1 bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none"
+              className="flex-1 bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none"
             />
           </div>
 
@@ -298,7 +298,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               value={tags}
               onChange={(e) => setTags(e.target.value)}
               placeholder={t('add_tags_spaces', 'Add tags separated by spaces')}
-              className="flex-1 bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none"
+              className="flex-1 bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none"
             />
           </div>
         </div>

@@ -32,6 +32,19 @@ import { useLanguage } from './utils/i18n';
 // Views (keep PulseView eager as initial Home tab)
 import { BottomNav } from './components/BottomNav';
 import { PulseView } from './components/PulseView';
+import { AccountSwitcherSheet } from './components/AccountSwitcherSheet';
+import {
+  type SavedAccountEntry,
+  loadSavedAccounts,
+  markSavedAccountExpired,
+  removeSavedAccount,
+  upsertSavedAccount,
+} from './utils/accountSwitcher';
+import {
+  IOS_TRANSITION_ROUTE,
+  getRoutePushExit,
+  getRoutePushInitial,
+} from './utils/motion';
 
 // Overlays kept eager for instant first paint
 import { EnmmoeIntro } from './components/EnmmoeIntro';
@@ -678,7 +691,7 @@ const LiveChapterRouteView: React.FC<
 };
 
 function AppContent() {
-  const { t, language, setLanguage } = useLanguage();
+  const { t, language, setLanguage, isRtl } = useLanguage();
   const { showToast } = useToast();
   const cachedCatalogSeries = useCachedCatalogSnapshot();
   const liveWebtoonItems = useMemo(
@@ -963,6 +976,10 @@ function AppContent() {
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [reportingTargetId, setReportingTargetId] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+  const [authModalIdentifier, setAuthModalIdentifier] = useState('');
+  const [showAccountSwitcher, setShowAccountSwitcher] = useState(false);
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccountEntry[]>(() => loadSavedAccounts());
   const [messageToForward, setMessageToForward] = useState<SocialMessage | null>(null);
   const [storyToShare, setStoryToShare] = useState<Story | null>(null);
   const [gameOpen, setGameOpen] = useState(false);
@@ -993,6 +1010,11 @@ function AppContent() {
   useBackLayer(showNotificationsModal, () => setShowNotificationsModal(false), 'global-notifications');
   useBackLayer(showEditProfileModal, () => setShowEditProfileModal(false), 'global-edit-profile');
   useBackLayer(Boolean(reportingTargetId), () => setReportingTargetId(null), 'global-report');
+  useBackLayer(
+    showAccountSwitcher,
+    () => setShowAccountSwitcher(false),
+    'global-account-switcher'
+  );
   useBackLayer(
     showAuthModal && authStatus === 'authenticated',
     () => setShowAuthModal(false),
@@ -3571,11 +3593,58 @@ function AppContent() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !user.id || user.id === 'user-me') return;
+    setSavedAccounts(
+      upsertSavedAccount({
+        userId: user.id,
+        username: user.username,
+        name: user.name,
+        avatar: user.avatar,
+        isVerified: user.isVerified,
+        sessionExpired: false,
+      })
+    );
+  }, [authStatus, user.id, user.username, user.name, user.avatar, user.isVerified]);
+
+  const handleOpenAccountSwitcher = useCallback(() => {
+    setSavedAccounts(loadSavedAccounts());
+    setShowAccountSwitcher(true);
+  }, []);
+
+  const handleSwitchSavedAccount = useCallback((account: SavedAccountEntry) => {
+    setShowAccountSwitcher(false);
+    setAuthModalMode('login');
+    setAuthModalIdentifier(account.username || '');
+    setSessionExpiredNotice(
+      account.sessionExpired
+        ? t('session_expired_reauth', 'Sign in again to continue as @{username}.', {
+            username: account.username || account.name,
+          })
+        : null
+    );
+    setShowAuthModal(true);
+  }, [t]);
+
+  const handleRemoveSavedAccountFromDevice = useCallback((userId: string) => {
+    const next = removeSavedAccount(userId);
+    setSavedAccounts(next);
+    [
+      `${CONVS_STORAGE_KEY}:${userId}`,
+      getReadingStreakStorageKey(userId),
+      ...getAccountScopedCleanupKeys(userId),
+    ].forEach((k) => safeStorage.removeItem(k));
+    showToast(t('account_removed_device', 'Removed from this device'), { type: 'info' });
+  }, [showToast, t]);
+
   const handleLogout = useCallback(async () => {
     skipAutoTelegramRef.current = true;
     authGenerationRef.current += 1;
     setTelegramOnboarding(null);
     const outgoingId = userRef.current?.id;
+    if (outgoingId && outgoingId !== 'user-me') {
+      setSavedAccounts(markSavedAccountExpired(outgoingId, true));
+    }
     hydratedUserIdRef.current = null;
     setHydratedAuthKey('');
     closeActiveWebSocket();
@@ -3603,8 +3672,11 @@ function AppContent() {
     resetAccountWebtoonPreferences();
     setUser({ ...GUEST_USER_SHELL });
     setSessionExpiredNotice(null);
+    setAuthModalMode('login');
+    setAuthModalIdentifier('');
     setAuthStatus('unauthenticated');
     openHome();
+    setShowAccountSwitcher(false);
     setShowAuthModal(true);
     showToast(t('signed_out', 'Signed out'), { type: 'info' });
   }, [openHome, showToast, t, closeActiveWebSocket, clearAccountRuntimeState, resetAccountWebtoonPreferences]);
@@ -4745,6 +4817,7 @@ function AppContent() {
                     showBackButton={false}
                     onBack={goBack}
                     onOpenSettings={openSettings}
+                    onOpenAccountSwitcher={handleOpenAccountSwitcher}
                     onOpenGame={() => setGameOpen(true)}
                     onDeleteAccount={handleDeleteAccountLocal}
                     onOpenEditProfile={handleOpenEditProfileModal}
@@ -4776,10 +4849,10 @@ function AppContent() {
             {currentRoute.type === 'settings' && (
               <motion.div
                 key="route-settings"
-                initial={{ x: '100%', opacity: 0.9 }}
+                initial={getRoutePushInitial(isRtl)}
                 animate={{ x: 0, opacity: 1 }}
-                exit={{ x: '100%', opacity: 0.9 }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                exit={getRoutePushExit(isRtl)}
+                transition={IOS_TRANSITION_ROUTE}
                 className="absolute inset-0 z-20 overflow-y-auto bg-[#F2F2F7] dark:bg-black"
               >
                 <ChunkErrorBoundary
@@ -4802,7 +4875,12 @@ function AppContent() {
                       onToggleSavePost={handleToggleSavePost}
                       onDeleteAccount={handleDeleteAccountLocal}
                       onPermanentAccountDeleted={handlePermanentAccountDeleted}
-                      onOpenAuthModal={() => setShowAuthModal(true)}
+                      onOpenAuthModal={() => {
+                        setAuthModalMode('login');
+                        setAuthModalIdentifier('');
+                        setShowAuthModal(true);
+                      }}
+                      onOpenAccountSwitcher={handleOpenAccountSwitcher}
                       onLogout={handleLogout}
                       onOpenEditProfile={handleOpenEditProfileModal}
                       onOpenStudio={() => openStudio()}
@@ -4815,10 +4893,10 @@ function AppContent() {
             {currentRoute.type === 'studio' && (
               <motion.div
                 key="route-studio"
-                initial={{ x: '100%', opacity: 0.9 }}
+                initial={getRoutePushInitial(isRtl)}
                 animate={{ x: 0, opacity: 1 }}
-                exit={{ x: '100%', opacity: 0.9 }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                exit={getRoutePushExit(isRtl)}
+                transition={IOS_TRANSITION_ROUTE}
                 className="absolute inset-0 z-30 overflow-y-auto bg-white dark:bg-black"
               >
                 <ChunkErrorBoundary
@@ -4870,10 +4948,10 @@ function AppContent() {
                   onScroll={(e) => {
                     saveViewState(`route-scroll-${currentRoute.userId}`, e.currentTarget.scrollTop);
                   }}
-                  initial={{ x: '100%', opacity: 0.9 }}
+                  initial={getRoutePushInitial(isRtl)}
                   animate={{ x: 0, opacity: 1 }}
-                  exit={{ x: '100%', opacity: 0.9 }}
-                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  exit={getRoutePushExit(isRtl)}
+                  transition={IOS_TRANSITION_ROUTE}
                   className="absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-white dark:bg-black"
                 >
                   <ChunkErrorBoundary
@@ -4989,12 +5067,45 @@ function AppContent() {
             activeTab={isMyProfileRoute ? 'profile' : navActiveTab}
             onTabChange={handleBottomNavTabChange}
             onPrefetchTab={prefetchNavTab}
+            onOpenAccountSwitcher={handleOpenAccountSwitcher}
+            hasMultipleAccounts={savedAccounts.length > 1}
             unreadMessagesCount={unreadMessagesCount}
             userAvatar={user.avatar}
             userName={user.name}
             theme={effectiveTheme}
           />
         )}
+
+        <AccountSwitcherSheet
+          isOpen={showAccountSwitcher}
+          onClose={() => setShowAccountSwitcher(false)}
+          activeUserId={user.id}
+          savedAccounts={savedAccounts}
+          onSwitchAccount={handleSwitchSavedAccount}
+          onAddExistingAccount={() => {
+            setShowAccountSwitcher(false);
+            setAuthModalMode('login');
+            setAuthModalIdentifier('');
+            setSessionExpiredNotice(null);
+            setShowAuthModal(true);
+          }}
+          onCreateNewAccount={() => {
+            setShowAccountSwitcher(false);
+            setAuthModalMode('signup');
+            setAuthModalIdentifier('');
+            setSessionExpiredNotice(null);
+            setShowAuthModal(true);
+          }}
+          onRemoveSavedAccount={handleRemoveSavedAccountFromDevice}
+          onSignOutCurrent={() => {
+            setShowAccountSwitcher(false);
+            void handleLogout();
+          }}
+          onManageSessions={() => {
+            setShowAccountSwitcher(false);
+            openSettings();
+          }}
+        />
 
         {/* Global Modals & Sheets (lazy-loaded on first open) */}
         {showAuthModal && (
@@ -5008,7 +5119,8 @@ function AppContent() {
               <AuthModal
                 isOpen={showAuthModal}
                 dismissible={authStatus === 'authenticated'}
-                initialMode="login"
+                initialMode={authModalMode}
+                initialIdentifier={authModalIdentifier}
                 sessionExpiredMessage={sessionExpiredNotice || undefined}
                 telegramOnboarding={telegramOnboarding}
                 onClearTelegramOnboarding={() => setTelegramOnboarding(null)}

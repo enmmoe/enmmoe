@@ -51,7 +51,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
               : 'border-transparent'
           }`}
         >
-          <Search className="w-[18px] h-[18px] text-[#8E8E93] shrink-0 me-2" />
+          <Search className="w-[18px] h-[18px] text-[#636366] dark:text-[#98989D] shrink-0 me-2" />
           <input
             ref={ref}
             type="text"
@@ -70,7 +70,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
               aria-label={t('clear_search', 'Clear search')}
               className="min-w-[44px] min-h-[44px] -my-2 -me-2 flex items-center justify-center shrink-0 cursor-pointer hover:opacity-80 transition-opacity bg-transparent border-0"
             >
-              <span className="w-5 h-5 rounded-full bg-[#8E8E93]/25 dark:bg-white/20 text-[#8E8E93] dark:text-white/80 flex items-center justify-center">
+              <span className="w-5 h-5 rounded-full bg-[#8E8E93]/25 dark:bg-white/20 text-[#636366] dark:text-white/80 flex items-center justify-center">
                 <X className="w-3 h-3" />
               </span>
             </button>
@@ -112,7 +112,7 @@ export const TextField: React.FC<TextFieldProps> = ({
 }) => (
   <div className="space-y-1.5 w-full">
     {label && (
-      <label className="block text-[13px] font-medium text-[#8E8E93] px-1 text-start">
+      <label className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1 text-start">
         {label}
       </label>
     )}
@@ -127,7 +127,7 @@ export const TextField: React.FC<TextFieldProps> = ({
     {error ? (
       <p className="text-[13px] font-medium text-[#FF3B30] dark:text-[#FF453A] px-1 text-start">{error}</p>
     ) : helperText ? (
-      <p className="text-[13px] text-[#8E8E93] px-1 text-start">{helperText}</p>
+      <p className="text-[13px] text-[#636366] dark:text-[#98989D] px-1 text-start">{helperText}</p>
     ) : null}
   </div>
 );

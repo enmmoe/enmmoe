@@ -40,7 +40,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose} title={t('report', 'Report Content')}>
       <form onSubmit={handleSubmit} className="px-4 py-3 space-y-4">
-        <p className="text-[15px] text-[#8E8E93]">
+        <p className="text-[15px] text-[#636366] dark:text-[#98989D]">
           Select a reason why you are reporting this content:
         </p>
 
@@ -64,7 +64,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         </div>
 
         <div>
-          <label className="block text-[13px] font-medium text-[#8E8E93] mb-1.5">
+          <label className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] mb-1.5">
             Additional Details (optional)
           </label>
           <textarea
@@ -72,7 +72,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             onChange={(e) => setExtraDetails(e.target.value)}
             rows={3}
             placeholder={t('provide_context_placeholder', 'Provide context...')}
-            className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
+            className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none focus:ring-2 focus:ring-[#0A84FF]/25 resize-none"
           />
         </div>
 

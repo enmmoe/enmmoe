@@ -343,7 +343,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
             <h2 className="text-[17px] sm:text-[18px] font-bold tracking-tight">
               {t('bubble_styles', 'Bubble Styles')}
             </h2>
-            <p className="text-[12.5px] sm:text-[13px] text-[#8E8E93] mt-0.5 sm:mt-1 leading-normal">
+            <p className="text-[12.5px] sm:text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 sm:mt-1 leading-normal">
               Applies to new outgoing messages across all chats.
             </p>
           </div>
@@ -387,7 +387,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
                         >
                           {isDefault ? (
                             <div className="flex items-center gap-1">
-                              <Ban className="w-3.5 h-3.5 text-[#8E8E93]" />
+                              <Ban className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D]" />
                               <span className="text-[11px] font-medium text-white tracking-tight">
                                 Default
                               </span>

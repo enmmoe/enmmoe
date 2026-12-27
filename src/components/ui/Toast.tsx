@@ -104,7 +104,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       case 'error':
         return <AlertCircle className="w-[18px] h-[18px] text-[#FF3B30] shrink-0" />;
       case 'offline':
-        return <WifiOff className="w-[18px] h-[18px] text-[#8E8E93] shrink-0" />;
+        return <WifiOff className="w-[18px] h-[18px] text-[#636366] dark:text-[#98989D] shrink-0" />;
       default:
         return <Info className="w-[18px] h-[18px] text-[#0A84FF] shrink-0" />;
     }
@@ -148,7 +148,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 type="button"
                 onClick={() => dismissToast(toast.id)}
                 aria-label={tr('dismiss_notification', 'Dismiss notification')}
-                className="min-w-[44px] min-h-[44px] -my-2 -me-2 flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white rounded-full cursor-pointer shrink-0 bg-transparent border-0"
+                className="min-w-[44px] min-h-[44px] -my-2 -me-2 flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white rounded-full cursor-pointer shrink-0 bg-transparent border-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

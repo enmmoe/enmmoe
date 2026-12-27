@@ -65,14 +65,14 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                       />
                     </div>
                   ) : (
-                    <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center text-[#8E8E93] shrink-0"><Trophy className="w-6 h-6" /></div>
+                    <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-center text-[#636366] dark:text-[#98989D] shrink-0"><Trophy className="w-6 h-6" /></div>
                   )}
 
                   <div className="min-w-0 flex-1">
                     <h3 className="text-[16px] font-semibold truncate text-black dark:text-white">
                       {ach.name}
                     </h3>
-                    <p className="text-[13px] text-[#8E8E93] mt-0.5 line-clamp-2 leading-snug">
+                    <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 line-clamp-2 leading-snug">
                       {ach.shortDescription}
                     </p>
                   </div>
@@ -85,7 +85,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                       onClick={() => onTogglePinAchievement(ach.id)}
                       aria-label={isPinned ? t('unpin_achievement', 'Unpin achievement') : t('pin_achievement', 'Pin achievement')}
                       className={`min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center text-[13px] font-semibold cursor-pointer ios-press ${
-                        isPinned ? 'text-[#0A84FF]' : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                        isPinned ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
                       }`}
                     >
                       {isPinned ? t('pinned', 'Pinned') : t('pin', 'Pin')}
@@ -97,7 +97,7 @@ export const AchievementShowcaseModal: React.FC<AchievementShowcaseModalProps> =
                       <Check className="w-3.5 h-3.5 stroke-[2.8]" />
                     </span>
                   ) : (
-                    <Lock className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                    <Lock className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
                   )}
                 </div>
               </div>

@@ -80,7 +80,7 @@ export const BlockedAccountsScreen: React.FC<BlockedAccountsScreenProps> = ({
                     <p className="text-[16px] font-normal text-black dark:text-white truncate leading-snug">
                       {person.name}
                     </p>
-                    <p className="text-[13px] text-[#8E8E93] truncate leading-snug">
+                    <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate leading-snug">
                       @{person.username.replace(/^@/, '')}
                     </p>
                   </div>

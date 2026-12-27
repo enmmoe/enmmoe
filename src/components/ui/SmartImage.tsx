@@ -47,7 +47,22 @@ export const SmartImage: React.FC<SmartImageProps> = React.memo(({
   useEffect(() => {
     const syncQuality = () => setQualityTier(getActiveImageQualityTier());
     window.addEventListener('enmmoe:media-prefs-changed', syncQuality);
-    return () => window.removeEventListener('enmmoe:media-prefs-changed', syncQuality);
+    const conn =
+      typeof navigator !== 'undefined'
+        ? (
+            navigator as unknown as {
+              connection?: {
+                addEventListener?: (name: string, fn: () => void) => void;
+                removeEventListener?: (name: string, fn: () => void) => void;
+              };
+            }
+          ).connection
+        : undefined;
+    conn?.addEventListener?.('change', syncQuality);
+    return () => {
+      window.removeEventListener('enmmoe:media-prefs-changed', syncQuality);
+      conn?.removeEventListener?.('change', syncQuality);
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -106,9 +121,9 @@ export const SmartImage: React.FC<SmartImageProps> = React.memo(({
         <div
           className={`${
             preserveNaturalAspect ? 'min-h-[240px] w-full py-10' : 'absolute inset-0'
-          } flex flex-col items-center justify-center gap-2 p-3 text-center bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93]`}
+          } flex flex-col items-center justify-center gap-2 p-3 text-center bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#636366] dark:text-[#98989D]`}
         >
-          <ImageOff className="w-6 h-6 text-[#8E8E93]" />
+          <ImageOff className="w-6 h-6 text-[#636366] dark:text-[#98989D]" />
           {fallbackText && (
             <span className="text-[12px] font-medium line-clamp-2 max-w-[160px]">{fallbackText}</span>
           )}

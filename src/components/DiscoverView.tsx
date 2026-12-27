@@ -505,7 +505,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                   className={`relative min-h-[44px] py-1.5 text-[13px] font-semibold rounded-lg transition-colors cursor-pointer z-10 whitespace-nowrap ${
                     isTabActive
                       ? 'text-black dark:text-white'
-                      : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                      : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
                   }`}
                 >
                   {isTabActive && (
@@ -530,7 +530,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                 className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-[13px] font-medium shrink-0 cursor-pointer transition-colors ${
                   selectedGenre === null
                     ? 'bg-[#0A84FF] text-white'
-                    : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93]'
+                    : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#636366] dark:text-[#98989D]'
                 }`}
               >
                 {t('all_genres', 'All Genres')}
@@ -548,7 +548,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                     className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-[13px] font-medium shrink-0 cursor-pointer transition-colors ${
                       isSelected
                         ? 'bg-[#0A84FF] text-white'
-                        : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93] hover:text-black dark:hover:text-white'
+                        : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
                     }`}
                   >
                     {g}
@@ -565,7 +565,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
             {recentSearches.length > 0 && (
               <section aria-label={t('recent_searches_label', 'Recent Searches')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <h2 className="text-[15px] font-semibold text-[#8E8E93]">
+                  <h2 className="text-[15px] font-semibold text-[#636366] dark:text-[#98989D]">
                     {t('recent_searches', 'Recent Searches')}
                   </h2>
                   <button
@@ -591,7 +591,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                         }}
                         className="flex-1 min-h-[44px] flex items-center gap-2.5 text-start text-[16px] text-black dark:text-white cursor-pointer"
                       >
-                        <Clock className="w-4 h-4 text-[#8E8E93] shrink-0" />
+                        <Clock className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
                         <span className="truncate">{term}</span>
                       </button>
                       <button
@@ -600,7 +600,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                         onClick={() =>
                           setRecentSearches((prev) => prev.filter((item) => item !== term))
                         }
-                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -613,8 +613,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
             {dynamicSuggestions.length > 0 && (
               <section aria-label={t('suggestions_label', 'Suggestions')}>
                 <div className="flex items-center gap-1.5 mb-2">
-                  <TrendingUp className="w-4 h-4 text-[#8E8E93] shrink-0" />
-                  <h2 className="text-[15px] font-semibold text-[#8E8E93]">
+                  <TrendingUp className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+                  <h2 className="text-[15px] font-semibold text-[#636366] dark:text-[#98989D]">
                     {t('suggested_label', 'Suggested')}
                   </h2>
                 </div>
@@ -674,7 +674,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                 <div
                   role="status"
                   aria-live="polite"
-                  className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-5 flex items-center justify-center gap-2.5 text-[15px] text-[#8E8E93]"
+                  className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-5 flex items-center justify-center gap-2.5 text-[15px] text-[#636366] dark:text-[#98989D]"
                 >
                   <Loader2 className="w-4 h-4 animate-spin text-[#0A84FF] shrink-0" />
                   <span>{t('searching_users', 'Searching users...')}</span>
@@ -717,7 +717,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                     }}
                   />
                 ) : (
-                  <div className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 text-[14px] text-[#8E8E93]">
+                  <div className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 text-[14px] text-[#636366] dark:text-[#98989D]">
                     {t('no_users_found', 'No users found for "{query}"', {
                       query: searchQuery.trim(),
                     })}
@@ -756,7 +756,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                               </span>
                               {creator.isVerified && <VerifiedBadge size={14} />}
                             </div>
-                            <p className="text-[13px] text-[#8E8E93] truncate">
+                            <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                               @{creator.username} ·{' '}
                               {formatLocalizedNumber(creator.followersCount, language)}{' '}
                               {t('subscribers', 'subscribers')}
@@ -804,7 +804,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                   <h2 className="text-[22px] font-semibold tracking-tight text-black dark:text-white">
                     {t('top_charts', 'Top Charts')}
                   </h2>
-                  <span className="text-[13px] font-medium text-[#8E8E93]">
+                  <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
                     {t('top_n', 'Top {count}', {
                       count: formatLocalizedNumber(trendingSeries.length, language),
                     })}
@@ -821,7 +821,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                     >
                       <span
                         className={`w-6 text-center text-[17px] font-bold tabular-nums shrink-0 ${
-                          idx < 3 ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                          idx < 3 ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                         }`}
                       >
                         {formatLocalizedNumber(series.rankOrder ?? idx + 1, language)}
@@ -840,7 +840,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                         <p className="text-[17px] font-semibold text-black dark:text-white truncate leading-snug">
                           {series.title}
                         </p>
-                        <p className="text-[14px] text-[#8E8E93] truncate mt-0.5 tabular-nums">
+                        <p className="text-[14px] text-[#636366] dark:text-[#98989D] truncate mt-0.5 tabular-nums">
                           {series.genre} ·{' '}
                           {series.publishedEpisodeCount === 0
                             ? t('coming_soon', 'Coming Soon')
@@ -871,7 +871,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                     : t('explore_originals', 'Explore Originals')}
                 </h2>
                 {!isCatalogLoading && !catalogError && (
-                  <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
+                  <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] tabular-nums">
                     {t('titles_count', '{count} titles', {
                       count: formatLocalizedNumber(filteredSeries.length, language),
                     })}
@@ -927,7 +927,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                       }}
                     />
                   ) : (
-                    <div className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 text-[14px] text-[#8E8E93]">
+                    <div className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 text-[14px] text-[#636366] dark:text-[#98989D]">
                       {t('no_series_match', 'No published series matched "{query}".', {
                         query: searchQuery.trim(),
                       })}

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { Story, User } from '../types';
 import { StoryAuthorGroup, groupStoriesByAuthor } from '../utils/storyMedia';
 import { useLanguage } from '../utils/i18n';
+import { ENMMOE_ICON_WEIGHT } from './ui/Icon';
 
 export interface StoriesBarProps {
   currentUser: User;
@@ -55,7 +56,7 @@ const StoryAvatarCircle: React.FC<StoryAvatarCircleProps> = ({
           className="block w-full h-full aspect-square rounded-full object-cover"
         />
       ) : (
-        <span className="text-[18px] font-semibold text-[#8E8E93] leading-none">
+        <span className="text-[18px] font-semibold text-[#636366] dark:text-[#98989D] leading-none">
           {initials}
         </span>
       )}
@@ -141,13 +142,13 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
                 onOpenCreateStory();
               }}
               aria-label={t('add_story', 'Your Story')}
-              className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-[#0A84FF] text-white ring-[2px] ring-white dark:ring-black flex items-center justify-center cursor-pointer ios-press"
+              className="absolute bottom-0 end-0 w-6 h-6 rounded-full bg-[#0A84FF] text-white ring-[2px] ring-white dark:ring-black flex items-center justify-center cursor-pointer ios-press"
             >
-              <Plus className="w-3.5 h-3.5" strokeWidth={2.75} />
+              <Plus className="w-3.5 h-3.5" strokeWidth={ENMMOE_ICON_WEIGHT.emphasis} />
             </button>
           </div>
 
-          <span className="text-[11px] font-medium text-[#8E8E93] truncate w-full text-center leading-[14px] px-0.5">
+          <span className="text-[11px] font-medium text-[#636366] dark:text-[#98989D] truncate w-full text-center leading-[14px] px-0.5">
             {t('add_story', 'Your Story')}
           </span>
         </div>
@@ -180,7 +181,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
               className={`text-[11px] truncate w-full text-center leading-[14px] px-0.5 ${
                 group.hasUnseen
                   ? 'font-medium text-black dark:text-white'
-                  : 'font-normal text-[#8E8E93]'
+                  : 'font-normal text-[#636366] dark:text-[#98989D]'
               }`}
             >
               {group.authorName.split(' ')[0]}

@@ -92,7 +92,7 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
 
           <div className="min-w-[76px] shrink-0 flex items-center justify-end">
             {closeFriendIds.length > 0 && (
-              <span className="text-[15px] text-[#8E8E93] tabular-nums">
+              <span className="text-[15px] text-[#636366] dark:text-[#98989D] tabular-nums">
                 {closeFriendIds.length}
               </span>
             )}
@@ -104,21 +104,21 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
       <main className="flex-1 w-full max-w-2xl mx-auto pb-12">
         <div className="w-full bg-white dark:bg-[#1C1C1E] border-b border-black/[0.06] dark:border-white/[0.08] px-4 py-2.5">
           <div className="flex items-center gap-2 px-3 h-9 rounded-[10px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
-            <Search className="w-4 h-4 text-[#8E8E93] shrink-0" />
+            <Search className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
             <input
               id="close-friends-search-input"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('search_people', 'Search people...')}
-              className="w-full bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none"
+              className="w-full bg-transparent text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label={t('clear_all', 'Clear all')}
-                className="w-4 h-4 rounded-full bg-[#8E8E93]/30 text-[#8E8E93] inline-flex items-center justify-center hover:opacity-80 cursor-pointer shrink-0 transition-opacity"
+                className="w-4 h-4 rounded-full bg-[#8E8E93]/30 text-[#636366] dark:text-[#98989D] inline-flex items-center justify-center hover:opacity-80 cursor-pointer shrink-0 transition-opacity"
               >
                 <X className="w-2.5 h-2.5" />
               </button>
@@ -145,7 +145,7 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => toggleCloseFriend(person.id)}
-                  className="w-full min-h-[56px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                  className="w-full min-h-[56px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <Avatar src={person.avatar} name={person.name} size="sm" />
@@ -153,7 +153,7 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
                       <p className="text-[16px] font-normal text-black dark:text-white truncate leading-snug">
                         {person.name}
                       </p>
-                      <p className="text-[13px] text-[#8E8E93] truncate leading-snug">
+                      <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate leading-snug">
                         @{person.username.replace(/^@/, '')}
                       </p>
                     </div>

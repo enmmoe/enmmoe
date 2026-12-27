@@ -197,7 +197,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
               size={104}
               tapBurst={tapBurst}
             />
-            <span className="mt-0.5 text-[11px] font-medium text-[#8E8E93] flex items-center gap-1">
+            <span className="mt-0.5 text-[11px] font-medium text-[#636366] dark:text-[#98989D] flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
               <span>{t('tap_to_pet', 'Tap to pet')}</span>
             </span>
@@ -245,7 +245,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                       setDraftName(pet.name);
                       setIsEditingName(true);
                     }}
-                    className="p-1 text-[#8E8E93] hover:text-[#0A84FF] cursor-pointer"
+                    className="p-1 text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF] cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -253,7 +253,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
               </div>
             )}
 
-            <p className="text-[13px] font-medium text-[#8E8E93] mt-0.5">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] mt-0.5">
               {t('pet_level_short', 'Lv. {level}', { level: progress.level })} ·{' '}
               {stageLabelMap[progress.stage]} · {moodLabelMap[mood]}
             </p>
@@ -265,7 +265,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
               <span className="font-medium text-[#0A84FF]">
                 {progress.xp} XP
               </span>
-              <span className="text-[#8E8E93]">
+              <span className="text-[#636366] dark:text-[#98989D]">
                 {progress.xpIntoLevel}/{spanXp} XP
               </span>
             </div>
@@ -295,7 +295,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                   >
                     {headlineCount}
                   </span>
-                  <span className="text-[13px] font-medium text-[#8E8E93]">
+                  <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
                     {headlineCount === 1
                       ? t('day_singular', 'day')
                       : t('days_plural', 'days')}
@@ -307,7 +307,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                       ? 'text-[#0A84FF]'
                       : isAtRisk
                       ? 'text-[#FF9500]'
-                      : 'text-[#8E8E93]'
+                      : 'text-[#636366] dark:text-[#98989D]'
                   }`}
                 >
                   {isAtRisk && <Clock className="w-3.5 h-3.5 text-[#FF9500] shrink-0" />}
@@ -316,7 +316,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
               </div>
             </div>
             <div className="text-right shrink-0 tabular-nums">
-              <p className="text-[11px] text-[#8E8E93]">
+              <p className="text-[11px] text-[#636366] dark:text-[#98989D]">
                 {t('longest_streak', 'Longest streak')}
               </p>
               <p className="text-[15px] font-semibold text-black dark:text-white">
@@ -329,7 +329,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
         {/* Today's Mutual Reply Checklist */}
         {conversation.type !== 'group' && (
           <div className="space-y-2">
-            <p className="text-[13px] font-medium text-[#8E8E93] px-1">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
               {t('todays_activity', "Today's activity")}
             </p>
             <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -339,7 +339,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                 </span>
                 <span
                   className={`inline-flex items-center gap-1.5 text-[14px] font-medium ${
-                    info.mySentToday ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                    info.mySentToday ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                   }`}
                 >
                   {info.mySentToday ? (
@@ -358,7 +358,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                 </span>
                 <span
                   className={`inline-flex items-center gap-1.5 text-[14px] font-medium shrink-0 ${
-                    info.partnerSentToday ? 'text-[#0A84FF]' : 'text-[#8E8E93]'
+                    info.partnerSentToday ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                   }`}
                 >
                   {info.partnerSentToday ? (
@@ -377,7 +377,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
 
         {/* Shared Rewards & Accessories */}
         <div className="space-y-2">
-          <p className="text-[13px] font-medium text-[#8E8E93] px-1">
+          <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
             {t('shared_accessories', 'Pet rewards & accessories')}
           </p>
           <div className="grid grid-cols-3 gap-2">
@@ -396,7 +396,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                       ? 'bg-[#0A84FF]/14 ring-1.5 ring-[#0A84FF] text-[#0A84FF]'
                       : unlocked
                       ? 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white hover:bg-black/[0.06] dark:hover:bg-white/[0.1]'
-                      : 'bg-[#F2F2F7]/65 dark:bg-[#2C2C2E]/55 text-[#8E8E93] opacity-70'
+                      : 'bg-[#F2F2F7]/65 dark:bg-[#2C2C2E]/55 text-[#636366] dark:text-[#98989D] opacity-70'
                   }`}
                 >
                   <ChatCatMascot
@@ -410,7 +410,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                     {accessoryLabelMap[acc.id]}
                   </span>
                   {!unlocked && (
-                    <span className="text-[10px] text-[#8E8E93] inline-flex items-center gap-0.5 tabular-nums">
+                    <span className="text-[10px] text-[#636366] dark:text-[#98989D] inline-flex items-center gap-0.5 tabular-nums">
                       <Lock className="w-2.5 h-2.5" aria-hidden="true" />
                       <span>
                         {t('pet_unlock_level', 'Lv. {level}', {
@@ -423,7 +423,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
               );
             })}
           </div>
-          <p className="text-[12px] text-[#8E8E93] px-1 leading-snug">
+          <p className="text-[12px] text-[#636366] dark:text-[#98989D] px-1 leading-snug">
             {t(
               'pet_growth_rules',
               'Mutual messages, shared media, and daily streaks grow your shared cat together.'
@@ -433,7 +433,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
 
         {/* Streak Preferences */}
         <div className="space-y-2">
-          <p className="text-[13px] font-medium text-[#8E8E93] px-1">
+          <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
             {t('streak_preferences', 'Streak preferences')}
           </p>
           <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.08]">

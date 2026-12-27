@@ -11,4 +11,4 @@ export * from './States';
 export * from './Overlay';
 export * from './BookCover';
 export * from './IosSettingIcon';
-
+export * from './Icon';

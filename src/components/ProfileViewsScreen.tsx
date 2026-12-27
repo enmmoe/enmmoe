@@ -189,7 +189,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
             <p className="text-[16px] font-medium text-black dark:text-white leading-snug">
               {t('profile_views_history', 'Profile Views History')}
             </p>
-            <p className="text-[13px] text-[#8E8E93] leading-snug mt-0.5">
+            <p className="text-[13px] text-[#636366] dark:text-[#98989D] leading-snug mt-0.5">
               {t(
                 'profile_views_history_desc',
                 'See who viewed your profile and let others see when you viewed theirs.'
@@ -210,7 +210,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
         {enabled && !isLoading && !error && (
           <div
             id="profile-views-summary"
-            className="px-4 py-2.5 text-[13px] font-medium text-[#8E8E93] border-b border-black/[0.06] dark:border-white/[0.08]"
+            className="px-4 py-2.5 text-[13px] font-medium text-[#636366] dark:text-[#98989D] border-b border-black/[0.06] dark:border-white/[0.08]"
           >
             {summaryText}
           </div>
@@ -226,7 +226,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
         {/* Error State */}
         {!isLoading && error && (
           <div className="px-4 py-12 flex flex-col items-center justify-center gap-3 text-center">
-            <p className="text-[15px] text-[#8E8E93]">{error}</p>
+            <p className="text-[15px] text-[#636366] dark:text-[#98989D]">{error}</p>
             <Button
               variant="secondary"
               size="sm"
@@ -299,12 +299,12 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
                         </span>
                         {visitor.isVerified && <VerifiedBadge size={14} />}
                       </div>
-                      <p className="text-[13px] text-[#8E8E93] truncate leading-snug">
+                      <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate leading-snug">
                         @{handle}
                       </p>
                     </div>
                   </div>
-                  <span className="text-[13px] text-[#8E8E93] shrink-0 tabular-nums">
+                  <span className="text-[13px] text-[#636366] dark:text-[#98989D] shrink-0 tabular-nums">
                     {formatLocalizedTime(visitor.lastViewedAt, language)}
                   </span>
                 </button>

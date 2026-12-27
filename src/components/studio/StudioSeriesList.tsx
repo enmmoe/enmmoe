@@ -153,7 +153,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
               className={`min-h-[34px] px-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer truncate ${
                 active
                   ? 'bg-white dark:bg-[#2C2C2E] text-black dark:text-white shadow-sm'
-                  : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                  : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
               }`}
             >
               <span>{f.label}</span>
@@ -229,7 +229,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
                     className="object-cover"
                   />
                 ) : (
-                  <BookOpen className="w-5 h-5 text-[#8E8E93]" />
+                  <BookOpen className="w-5 h-5 text-[#636366] dark:text-[#98989D]" />
                 )}
               </div>
 
@@ -241,11 +241,11 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
                   {statusBadge(item.status)}
                 </div>
 
-                <p className="text-[13px] text-[#8E8E93] truncate">
+                <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
                   {item.authorName} · {item.genre}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-[#8E8E93] tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-[#636366] dark:text-[#98989D] tabular-nums">
                   <span className="inline-flex items-center gap-1">
                     <Layers className="w-3.5 h-3.5" />
                     {t('studio_published_eps_count', '{count} published ep', {

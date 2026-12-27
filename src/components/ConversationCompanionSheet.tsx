@@ -147,7 +147,7 @@ export const ConversationCompanionSheet: React.FC<
                     setDraftName(companion.name);
                     setIsEditingName(true);
                   }}
-                  className="p-1.5 text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer transition-colors"
+                  className="p-1.5 text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer transition-colors"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>

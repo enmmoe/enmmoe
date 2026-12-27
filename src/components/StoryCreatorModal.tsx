@@ -464,7 +464,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
           <div className="px-3.5 py-2.5 rounded-2xl bg-[#1C1C1E] border border-white/10 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[13px] font-semibold">{t('saved_draft_available', 'Saved Draft Available')}</p>
-              <p className="text-[11px] text-[#8E8E93] truncate">
+              <p className="text-[11px] text-[#636366] dark:text-[#98989D] truncate">
                 {savedDraftPrompt.caption || t('resume_unfinished_story', 'Resume your unfinished story')}
               </p>
             </div>
@@ -475,7 +475,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   saveStoryDraft(null);
                   setSavedDraftPrompt(null);
                 }}
-                className="px-2.5 py-1 rounded-lg text-[12px] text-[#8E8E93] hover:text-white cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-[12px] text-[#636366] dark:text-[#98989D] hover:text-white cursor-pointer"
               >
                 {t('discard', 'Discard')}
               </button>
@@ -699,7 +699,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 {st.type === 'question' && (
                   <div className="px-4 py-3 rounded-2xl bg-white text-black text-center shadow-xl min-w-[200px]">
                     <p className="text-[13px] font-bold">{st.question}</p>
-                    <div className="mt-2 py-1.5 px-3 rounded-lg bg-[#F2F2F7] text-[#8E8E93] text-[12px]">
+                    <div className="mt-2 py-1.5 px-3 rounded-lg bg-[#F2F2F7] text-[#636366] dark:text-[#98989D] text-[12px]">
                       {t('type_a_message', 'Type something...')}
                     </div>
                   </div>
@@ -1006,7 +1006,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   className={`px-3 py-1.5 rounded-xl text-[13px] font-semibold cursor-pointer ${
                     draftOverlaySize === sz
                       ? 'bg-[#0A84FF] text-white'
-                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
+                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
                   }`}
                 >
                   {sz.toUpperCase()}
@@ -1029,7 +1029,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer ${
                       draftOverlayAlign === a.id
                         ? 'bg-[#0A84FF] text-white'
-                        : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
+                        : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -1063,7 +1063,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   className={`px-2.5 py-1.5 rounded-xl text-[12px] font-medium capitalize cursor-pointer ${
                     draftOverlayBg === bg
                       ? 'bg-[#0A84FF] text-white'
-                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#8E8E93]'
+                      : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
                   }`}
                 >
                   {bg}
@@ -1116,7 +1116,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               </div>
 
               <div>
-                <p className="text-[12px] font-medium text-[#8E8E93] uppercase mb-2">
+                <p className="text-[12px] font-medium text-[#636366] dark:text-[#98989D] uppercase mb-2">
                   Emoji Stickers
                 </p>
                 <div className="grid grid-cols-5 gap-2">
@@ -1253,7 +1253,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                       <span className="text-[14px] font-semibold truncate">{c.name}</span>
                       {c.isVerified && <VerifiedBadge size={13} />}
                     </div>
-                    <p className="text-[12px] text-[#8E8E93] truncate">@{c.username}</p>
+                    <p className="text-[12px] text-[#636366] dark:text-[#98989D] truncate">@{c.username}</p>
                   </div>
                 </button>
               ))}
@@ -1490,7 +1490,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
       >
         {isEditingCloseFriends ? (
           <div className="p-4 space-y-3">
-            <p className="text-[13px] text-[#8E8E93]">
+            <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
               Only people selected here can view stories shared to Close Friends.
             </p>
             <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] max-h-64 overflow-y-auto">
@@ -1512,7 +1512,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                       <Avatar src={c.avatar} name={c.name} size="sm" />
                       <div>
                         <p className="text-[15px] font-semibold">{c.name}</p>
-                        <p className="text-[12px] text-[#8E8E93]">@{c.username}</p>
+                        <p className="text-[12px] text-[#636366] dark:text-[#98989D]">@{c.username}</p>
                       </div>
                     </div>
                     <span
@@ -1535,7 +1535,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
         ) : (
           <div className="p-4 space-y-4">
             <div className="space-y-2">
-              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase">{t('who_can_see', 'Who Can See')}</p>
+              <p className="text-[12px] font-semibold text-[#636366] dark:text-[#98989D] uppercase">{t('who_can_see', 'Who Can See')}</p>
               <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
                 {[
                   { id: 'everyone' as const, label: 'Everyone' },
@@ -1549,7 +1549,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     className={`py-2 rounded-lg text-[13px] font-semibold cursor-pointer ${
                       audience === opt.id
                         ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
-                        : 'text-[#8E8E93]'
+                        : 'text-[#636366] dark:text-[#98989D]'
                     }`}
                   >
                     {opt.label}
@@ -1566,7 +1566,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase">{t('allow_replies', 'Allow Replies')}</p>
+              <p className="text-[12px] font-semibold text-[#636366] dark:text-[#98989D] uppercase">{t('allow_replies', 'Allow Replies')}</p>
               <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
                 {[
                   { id: 'everyone' as const, label: t('everyone', 'Everyone') },
@@ -1580,7 +1580,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     className={`py-2 rounded-lg text-[13px] font-semibold cursor-pointer ${
                       replyPermission === opt.id
                         ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
-                        : 'text-[#8E8E93]'
+                        : 'text-[#636366] dark:text-[#98989D]'
                     }`}
                   >
                     {opt.label}
@@ -1590,7 +1590,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              <p className="text-[12px] font-semibold text-[#8E8E93] uppercase">
+              <p className="text-[12px] font-semibold text-[#636366] dark:text-[#98989D] uppercase">
                 Hide Story From ({hiddenFromIds.length})
               </p>
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -1621,7 +1621,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
             <div className="p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between">
               <div>
                 <p className="text-[15px] font-semibold">{t('save_to_archive', 'Save to Archive')}</p>
-                <p className="text-[12px] text-[#8E8E93]">{t('keep_in_private_archive', 'Keep in private archive for Highlights')}</p>
+                <p className="text-[12px] text-[#636366] dark:text-[#98989D]">{t('keep_in_private_archive', 'Keep in private archive for Highlights')}</p>
               </div>
               <Toggle checked={saveToArchive} onChange={setSaveToArchive} ariaLabel="Save to archive" />
             </div>

@@ -770,7 +770,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
           <h3 className="text-[17px] font-semibold text-black dark:text-white">
             {t('studio_panels_title', 'Chapter Panels')} ({panels.length})
           </h3>
-          <p className="text-[12px] text-[#8E8E93]">
+          <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
             {t('studio_panels_hint', 'JPEG, PNG, or WebP up to {mb} MB each. Uploaded one at a time.', {
               mb: maxMb,
             })}
@@ -899,7 +899,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[13px] font-semibold truncate">{item.fileName}</p>
-                    <span className="text-[11px] font-semibold text-[#8E8E93] tabular-nums shrink-0">
+                    <span className="text-[11px] font-semibold text-[#636366] dark:text-[#98989D] tabular-nums shrink-0">
                       {item.status === 'completed' ? (
                         <CheckCircle2 className="w-4 h-4 text-[#0A84FF]" />
                       ) : item.status === 'uploading' ? (
@@ -937,7 +937,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                     type="button"
                     onClick={() => handleRemoveQueueItem(item.localId)}
                     aria-label={t('studio_remove_item', 'Remove')}
-                    className="min-w-[32px] min-h-[32px] rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                    className="min-w-[32px] min-h-[32px] rounded-lg flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1020,11 +1020,11 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                   <div className="flex items-center gap-2">
                     <Badge variant="neutral">#{index + 1}</Badge>
                     {panel.width && panel.height && (
-                      <span className="text-[12px] text-[#8E8E93] tabular-nums">
+                      <span className="text-[12px] text-[#636366] dark:text-[#98989D] tabular-nums">
                         {panel.width}×{panel.height}
                       </span>
                     )}
-                    <span className="text-[12px] text-[#8E8E93] tabular-nums">
+                    <span className="text-[12px] text-[#636366] dark:text-[#98989D] tabular-nums">
                       {Math.max(1, Math.round(panel.sizeBytes / 1024))} KB
                     </span>
                   </div>

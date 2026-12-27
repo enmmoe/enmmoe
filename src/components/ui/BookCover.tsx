@@ -57,7 +57,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
       {title}
     </h3>
     {subtitle && (
-      <p className="text-[13px] text-[#8E8E93] truncate w-full mt-0.5 leading-tight tabular-nums">
+      <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate w-full mt-0.5 leading-tight tabular-nums">
         {subtitle}
       </p>
     )}

@@ -5,6 +5,7 @@ import { UPGRADE_COMPLETE_TRANSLATIONS_PART1 } from './translationsUpgradePart1'
 import { UPGRADE_COMPLETE_TRANSLATIONS_PART2 } from './translationsUpgradePart2';
 import { STUDIO_COMPLETE_TRANSLATIONS_PART1 } from './translationsStudioPart1';
 import { STUDIO_COMPLETE_TRANSLATIONS_PART2 } from './translationsStudioPart2';
+import { REDESIGN_COMPLETE_TRANSLATIONS } from './translationsRedesignComplete';
 
 const expand = (
   catalog: Record<string, Record<LanguageCode, string>>,
@@ -27,5 +28,6 @@ export function getGameAndExtraLanguageEntries(code: LanguageCode): Record<strin
     ...expand(UPGRADE_COMPLETE_TRANSLATIONS_PART2, code),
     ...expand(STUDIO_COMPLETE_TRANSLATIONS_PART1, code),
     ...expand(STUDIO_COMPLETE_TRANSLATIONS_PART2, code),
+    ...expand(REDESIGN_COMPLETE_TRANSLATIONS, code),
   };
 }

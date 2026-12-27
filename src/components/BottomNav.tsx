@@ -1,12 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { NavDestination } from '../types';
 import { useLanguage } from '../utils/i18n';
+import { triggerHaptic } from '../utils/telegram';
 import { User } from 'lucide-react';
+import { ENMMOE_ICON_WEIGHT } from './ui/Icon';
 
 interface BottomNavProps {
   activeTab: NavDestination;
   onTabChange: (tab: NavDestination) => void;
   onPrefetchTab?: (tab: NavDestination) => void;
+  onOpenAccountSwitcher?: () => void;
+  hasMultipleAccounts?: boolean;
   unreadMessagesCount?: number;
   userAvatar?: string;
   userName?: string;
@@ -122,7 +126,7 @@ const SearchNavIcon: React.FC<{ active: boolean }> = ({ active }) => (
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth={active ? 2.4 : 1.9}
+    strokeWidth={active ? ENMMOE_ICON_WEIGHT.emphasis : ENMMOE_ICON_WEIGHT.regular}
     strokeLinecap="round"
     strokeLinejoin="round"
     className={`w-[24px] h-[24px] transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-80'}`}
@@ -136,7 +140,7 @@ const SearchNavIcon: React.FC<{ active: boolean }> = ({ active }) => (
 const ProfileFallbackIcon: React.FC<{ active: boolean }> = ({ active }) => (
   <User
     className={`w-[24px] h-[24px] transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-80'}`}
-    strokeWidth={active ? 2.3 : 1.9}
+    strokeWidth={active ? ENMMOE_ICON_WEIGHT.active : ENMMOE_ICON_WEIGHT.regular}
     fill={active ? 'currentColor' : 'none'}
   />
 );
@@ -145,16 +149,35 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
   activeTab,
   onTabChange,
   onPrefetchTab,
+  onOpenAccountSwitcher,
+  hasMultipleAccounts = false,
   unreadMessagesCount = 0,
   userAvatar,
   userName,
 }) => {
   const { t } = useLanguage();
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
 
   useEffect(() => {
     setAvatarFailed(false);
   }, [userAvatar]);
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
 
   const navItems: Array<{ id: NavDestination; label: string }> = [
     { id: 'home', label: t('nav_home', 'Home') },
@@ -176,20 +199,51 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
       <div className="grid grid-cols-5 h-[56px] max-w-2xl mx-auto px-1.5">
         {navItems.map(({ id, label }) => {
           const isActive = activeTab === id;
+          const isProfile = id === 'profile';
           return (
             <button
               key={id}
               id={`nav-btn-${id}`}
               type="button"
-              onClick={() => onTabChange(id)}
+              onClick={() => {
+                if (isProfile && longPressTriggeredRef.current) {
+                  longPressTriggeredRef.current = false;
+                  return;
+                }
+                onTabChange(id);
+              }}
+              onPointerDown={() => {
+                if (!isProfile || !onOpenAccountSwitcher) return;
+                longPressTriggeredRef.current = false;
+                clearLongPress();
+                longPressTimerRef.current = setTimeout(() => {
+                  longPressTriggeredRef.current = true;
+                  triggerHaptic('medium');
+                  onOpenAccountSwitcher();
+                }, 480);
+              }}
+              onPointerUp={clearLongPress}
+              onPointerLeave={clearLongPress}
+              onPointerCancel={clearLongPress}
+              onContextMenu={(e) => {
+                if (isProfile && onOpenAccountSwitcher) {
+                  e.preventDefault();
+                  clearLongPress();
+                  onOpenAccountSwitcher();
+                }
+              }}
               onPointerEnter={() => onPrefetchTab?.(id)}
               onTouchStart={() => onPrefetchTab?.(id)}
               onFocus={() => onPrefetchTab?.(id)}
-              aria-label={label}
+              aria-label={
+                isProfile && onOpenAccountSwitcher
+                  ? `${label} — ${t('accounts_switcher_title', 'Accounts')}`
+                  : label
+              }
               title={label}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] h-full w-full bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-[#0A84FF] [-webkit-tap-highlight-color:transparent] transition-colors ${
-                isActive ? 'text-[#0A84FF]' : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] h-full w-full bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-[#0A84FF] [-webkit-tap-highlight-color:transparent] transition-colors ios-press ${
+                isActive ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
               }`}
             >
               <div className="relative flex items-center justify-center w-7 h-6">
@@ -217,6 +271,13 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
                   ) : (
                     <ProfileFallbackIcon active={isActive} />
                   ))}
+
+                {id === 'profile' && hasMultipleAccounts && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-0.5 -end-0.5 w-2 h-2 rounded-full bg-[#0A84FF] border-[1.5px] border-white dark:border-[#1C1C1E]"
+                  />
+                )}
 
                 {id === 'messages' && unreadMessagesCount > 0 && (
                   <span className="absolute -top-1 -end-2 z-20 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-semibold flex items-center justify-center leading-none border-[1.5px] border-white dark:border-[#1C1C1E] tabular-nums">

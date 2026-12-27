@@ -160,7 +160,7 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
               <span
                 id="account-info-email-value"
                 className={`text-[15px] truncate max-w-[200px] sm:max-w-[280px] ${
-                  displayEmail ? 'text-[#8E8E93]' : 'text-[#0A84FF]'
+                  displayEmail ? 'text-[#636366] dark:text-[#98989D]' : 'text-[#0A84FF]'
                 }`}
               >
                 {displayEmail || t('add_email', 'Add email')}
@@ -192,7 +192,7 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
               <div className="flex items-center gap-1.5 shrink-0">
                 <span
                   className={`text-[15px] ${
-                    isEmailVerified ? 'text-[#0A84FF] font-medium' : 'text-[#8E8E93]'
+                    isEmailVerified ? 'text-[#0A84FF] font-medium' : 'text-[#636366] dark:text-[#98989D]'
                   }`}
                 >
                   {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
@@ -212,7 +212,7 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
               <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
                 {row.label}
               </span>
-              <span className="text-[15px] text-[#8E8E93] text-end truncate min-w-0">
+              <span className="text-[15px] text-[#636366] dark:text-[#98989D] text-end truncate min-w-0">
                 {row.value}
               </span>
             </div>

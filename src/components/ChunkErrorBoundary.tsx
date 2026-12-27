@@ -106,7 +106,7 @@ export class ChunkErrorBoundary extends Component<
           <p className="text-[16px] font-semibold tracking-tight mb-1">
             {this.props.fallbackTitle || translateBoundary('chunk_error_title', 'Unable to load this section')}
           </p>
-          <p className="text-[13px] text-[#8E8E93] max-w-xs mb-4">
+          <p className="text-[13px] text-[#636366] dark:text-[#98989D] max-w-xs mb-4">
             {exhausted
               ? translateBoundary('chunk_error_exhausted_desc', 'Check your connection or reload the app to try again.')
               : translateBoundary('chunk_error_retry_desc', 'A connection hiccup interrupted loading. Try again without losing your place.')}

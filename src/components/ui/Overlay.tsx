@@ -1,7 +1,14 @@
 import React, { useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { X } from 'lucide-react';
 import { useLanguage } from '../../utils/i18n';
+import {
+  IOS_EASE,
+  IOS_SHEET_DISMISS_OFFSET,
+  IOS_SHEET_DISMISS_VELOCITY,
+  IOS_SPRING_SHEET,
+  IOS_TRANSITION_FAST,
+} from '../../utils/motion';
 
 export interface BottomSheetProps {
   isOpen: boolean;
@@ -25,6 +32,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   headerRight,
 }) => {
   const { t } = useLanguage();
+  const dragControls = useDragControls();
+
   useEffect(() => {
     if (!isOpen || !dismissible) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -44,7 +53,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.18, ease: IOS_EASE }}
             onClick={() => {
               if (dismissible) onClose();
             }}
@@ -52,33 +61,50 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           />
 
           <motion.div
-            initial={{ y: '100%', opacity: 0.9 }}
+            initial={{ y: '100%', opacity: 0.94 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.9 }}
-            transition={{ type: 'spring', damping: 32, stiffness: 360, mass: 0.9 }}
+            exit={{ y: '100%', opacity: 0.94 }}
+            transition={IOS_SPRING_SHEET}
             drag={dismissible ? 'y' : false}
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0 }}
             dragElastic={{ top: 0, bottom: 0.35 }}
             onDragEnd={(_, info) => {
-              if (dismissible && (info.offset.y > 90 || info.velocity.y > 450)) {
+              if (
+                dismissible &&
+                (info.offset.y > IOS_SHEET_DISMISS_OFFSET ||
+                  info.velocity.y > IOS_SHEET_DISMISS_VELOCITY)
+              ) {
                 onClose();
               }
             }}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            aria-label={title || 'Sheet'}
+            aria-label={title || t('sheet_label', 'Sheet')}
             className={`relative z-10 w-full sm:max-w-md bg-white dark:bg-[#1C1C1E] text-black dark:text-white rounded-t-[24px] sm:rounded-[24px] shadow-[0_-10px_40px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden ${maxHeightClass}`}
           >
-            {/* Drag Handle */}
+            {/* Drag Handle (exclusive drag trigger so inner scroll never fights dismissal) */}
             {dismissible && (
-              <div className="pt-2.5 pb-1 flex justify-center shrink-0">
-                <div className="w-9 h-1 rounded-full bg-black/[0.15] dark:bg-white/[0.22]" />
+              <div
+                onPointerDown={(e) => dragControls.start(e)}
+                className="pt-2.5 pb-1.5 flex justify-center shrink-0 cursor-grab active:cursor-grabbing touch-none"
+              >
+                <div className="w-9 h-1 rounded-full bg-black/[0.18] dark:bg-white/[0.26]" />
               </div>
             )}
 
             {(title || effectiveCloseButton || headerRight) && (
-              <div className={`px-4 ${dismissible ? 'py-1.5' : 'pt-4 pb-1.5'} flex items-center justify-between shrink-0`}>
+              <div
+                onPointerDown={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (dismissible && !target?.closest('button, a, input, select, textarea')) {
+                    dragControls.start(e);
+                  }
+                }}
+                className={`px-4 ${dismissible ? 'py-1.5' : 'pt-4 pb-1.5'} flex items-center justify-between shrink-0 touch-none`}
+              >
                 <h3 className="text-[18px] font-semibold truncate">{title}</h3>
                 <div className="flex items-center gap-1 -me-1.5">
                   {headerRight}
@@ -87,7 +113,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                       type="button"
                       onClick={onClose}
                       aria-label={t('close', 'Close')}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ios-press cursor-pointer bg-transparent border-0"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ios-press cursor-pointer bg-transparent border-0"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -96,7 +122,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto pb-safe">{children}</div>
+            <div className="flex-1 overflow-y-auto overscroll-contain pb-safe">{children}</div>
           </motion.div>
         </div>
       )}
@@ -126,61 +152,75 @@ export const Dialog: React.FC<DialogProps> = ({
   onConfirm,
   destructive = false,
   children,
-}) => (
-  <AnimatePresence>
-    {isOpen && (
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-6">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0 bg-black/35 dark:bg-black/65 backdrop-blur-[2px]"
-        />
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.94 }}
-          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          onClick={(e) => e.stopPropagation()}
-          role="alertdialog"
-          aria-modal="true"
-          aria-label={title}
-          className="relative z-10 w-full max-w-[320px] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-2xl rounded-[20px] border border-black/[0.08] dark:border-white/[0.12] shadow-2xl overflow-hidden text-center"
-        >
-          <div className="p-5">
-            <h3 className="text-[18px] font-semibold text-black dark:text-white">{title}</h3>
-            {description && (
-              <p className="text-[14px] text-[#8E8E93] mt-1.5 leading-snug">{description}</p>
-            )}
-            {children && <div className="mt-3 text-start">{children}</div>}
-          </div>
+}) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
 
-          <div className="grid grid-cols-2 border-t border-black/[0.08] dark:border-white/[0.1] divide-x rtl:divide-x-reverse divide-black/[0.08] dark:divide-white/[0.1]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[44px] py-3 text-[17px] font-normal text-[#0A84FF] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
-            >
-              {cancelLabel}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onConfirm?.();
-                onClose();
-              }}
-              className={`min-h-[44px] py-3 text-[17px] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer ${
-                destructive
-                  ? 'font-bold text-[#FF3B30]'
-                  : 'font-semibold text-[#0A84FF]'
-              }`}
-            >
-              {confirmLabel}
-            </button>
-          </div>
-        </motion.div>
-      </div>
-    )}
-  </AnimatePresence>
-);
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-6">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: IOS_EASE }}
+            onClick={onClose}
+            className="absolute inset-0 bg-black/35 dark:bg-black/65 backdrop-blur-[2px]"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.94 }}
+            transition={IOS_TRANSITION_FAST}
+            onClick={(e) => e.stopPropagation()}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={title}
+            className="relative z-10 w-full max-w-[320px] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-2xl rounded-[20px] border border-black/[0.08] dark:border-white/[0.12] shadow-2xl overflow-hidden text-center"
+          >
+            <div className="p-5">
+              <h3 className="text-[18px] font-semibold text-black dark:text-white">{title}</h3>
+              {description && (
+                <p className="text-[14px] text-[#636366] dark:text-[#98989D] mt-1.5 leading-snug">
+                  {description}
+                </p>
+              )}
+              {children && <div className="mt-3 text-start">{children}</div>}
+            </div>
+
+            <div className="grid grid-cols-2 border-t border-black/[0.08] dark:border-white/[0.1] divide-x rtl:divide-x-reverse divide-black/[0.08] dark:divide-white/[0.1]">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] py-3 text-[17px] font-normal text-[#0A84FF] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer transition-colors"
+              >
+                {cancelLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onConfirm?.();
+                  onClose();
+                }}
+                className={`min-h-[44px] py-3 text-[17px] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer transition-colors ${
+                  destructive
+                    ? 'font-bold text-[#FF3B30] dark:text-[#FF453A]'
+                    : 'font-semibold text-[#0A84FF]'
+                }`}
+              >
+                {confirmLabel}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};

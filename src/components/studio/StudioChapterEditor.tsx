@@ -304,7 +304,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
 
       {/* Chapter Details */}
       <section className="rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] p-4 space-y-3.5">
-        <h3 className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider">
+        <h3 className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider">
           {t('studio_chapter_details', 'Chapter Details')}
         </h3>
 
@@ -348,7 +348,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
         <div className="bg-white dark:bg-[#2C2C2E] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div>
             <p className="text-[15px] font-semibold">{t('studio_free_chapter', 'Free to read')}</p>
-            <p className="text-[12px] text-[#8E8E93]">
+            <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
               {isFree
                 ? t('studio_free_desc', 'Visible in the public catalog once published.')
                 : t('studio_restricted_desc', 'Marked as restricted episode access.')}
@@ -367,10 +367,10 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
         <section className="rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider">
+              <h3 className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider">
                 {t('studio_thumbnail_label', 'Episode Thumbnail (Optional)')}
               </h3>
-              <p className="text-[12px] text-[#8E8E93] mt-0.5">
+              <p className="text-[12px] text-[#636366] dark:text-[#98989D] mt-0.5">
                 {t('studio_thumbnail_fallback_hint', 'Readers see the series cover if no thumbnail is set.')}
               </p>
             </div>
@@ -399,7 +399,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
                   className="object-cover"
                 />
               ) : (
-                <ImagePlus className="w-6 h-6 text-[#8E8E93]" />
+                <ImagePlus className="w-6 h-6 text-[#636366] dark:text-[#98989D]" />
               )}
             </div>
 
@@ -437,7 +437,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
       {!isNew && (
         <section className="space-y-2">
           {isPanelsLoading ? (
-            <div className="p-6 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-center text-[14px] text-[#8E8E93]">
+            <div className="p-6 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-center text-[14px] text-[#636366] dark:text-[#98989D]">
               {t('loading', 'Loading...')}
             </div>
           ) : panelsError ? (
@@ -484,7 +484,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
           <h3 className="text-[13px] font-semibold text-[#FF3B30] uppercase tracking-wider">
             {t('studio_danger_zone', 'Danger Zone')}
           </h3>
-          <p className="text-[13px] text-[#8E8E93]">
+          <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
             {t(
               'studio_delete_chapter_hint',
               'Deleting removes this chapter and queues its thumbnail and panels for background cleanup.'

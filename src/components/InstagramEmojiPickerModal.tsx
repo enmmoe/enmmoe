@@ -481,7 +481,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
               onClick={handleResetDefaults}
               aria-label={t('reset', 'Reset')}
               title={t('reset', 'Reset')}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.1] cursor-pointer shrink-0 transition-colors"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.1] cursor-pointer shrink-0 transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -491,7 +491,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
               type="button"
               onClick={onClose}
               aria-label={t('close', 'Close')}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.1] cursor-pointer shrink-0 transition-colors"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.1] cursor-pointer shrink-0 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -499,7 +499,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
 
           {/* Search Bar */}
           <div className="relative mb-2">
-            <Search className="w-3.5 h-3.5 text-[#8E8E93] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -515,7 +515,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="w-4 h-4 rounded-full bg-[#8E8E93]/30 text-[#8E8E93] absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center cursor-pointer hover:opacity-80"
+                className="w-4 h-4 rounded-full bg-[#8E8E93]/30 text-[#636366] dark:text-[#98989D] absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center cursor-pointer hover:opacity-80"
               >
                 <X className="w-2.5 h-2.5" />
               </button>
@@ -579,7 +579,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
                 ))}
               </div>
             ) : (
-              <div className="py-10 text-center text-xs text-[#8E8E93]">
+              <div className="py-10 text-center text-xs text-[#636366] dark:text-[#98989D]">
                 {t('no_emojis_found', 'No emojis found')}
               </div>
             )}

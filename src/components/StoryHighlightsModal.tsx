@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Story, StoryHighlight, User } from '../types';
 import { formatRelativeStoryTime } from '../utils/storyMedia';
-import { Avatar, BottomSheet, Button, EmptyState, TextField, useToast } from './ui';
+import { Avatar, BottomSheet, Button, EmptyState, ENMMOE_ICON_WEIGHT, TextField, useToast } from './ui';
 import { EmojiText } from './AppleEmoji';
 import { useLanguage } from '../utils/i18n';
 
@@ -120,7 +120,7 @@ export const HighlightEditorModal: React.FC<HighlightEditorModalProps> = ({
 
         <div>
           <div className="flex items-center justify-between mb-2">
-            <p className="text-[13px] font-medium text-[#8E8E93]">
+            <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
               Select Stories ({selectedIds.length})
             </p>
             {selectedIds.length > 0 && (
@@ -253,7 +253,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
             className={`py-1.5 rounded-lg text-[13px] font-semibold cursor-pointer ${
               tab === 'archive'
                 ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
-                : 'text-[#8E8E93]'
+                : 'text-[#636366] dark:text-[#98989D]'
             }`}
           >
             Archive ({archiveStories.length})
@@ -264,7 +264,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
             className={`py-1.5 rounded-lg text-[13px] font-semibold cursor-pointer ${
               tab === 'close_friends'
                 ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
-                : 'text-[#8E8E93]'
+                : 'text-[#636366] dark:text-[#98989D]'
             }`}
           >
             Close Friends ({closeFriendIds.length})
@@ -324,9 +324,9 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                       onClick={() => onCreateHighlightFromStory(st)}
                       aria-label={t('add_to_highlight_short', 'Add to Highlight')}
                       title={t('add_to_highlight_short', 'Add to Highlight')}
-                      className="absolute top-1.5 right-1.5 w-7 h-7 flex items-center justify-center cursor-pointer ios-press"
+                      className="absolute top-1.5 end-1.5 w-7 h-7 flex items-center justify-center cursor-pointer ios-press"
                     >
-                      <span className="w-7 h-7 rounded-full bg-[#0A84FF] text-white shadow-md flex items-center justify-center"><Plus className="w-4 h-4" strokeWidth={2.5} /></span>
+                      <span className="w-7 h-7 rounded-full bg-[#0A84FF] text-white shadow-md flex items-center justify-center"><Plus className="w-4 h-4" strokeWidth={ENMMOE_ICON_WEIGHT.emphasis} /></span>
                     </button>
                   </div>
                 );
@@ -362,7 +362,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
                         <Avatar src={person.avatar} name={person.name} size="sm" />
                         <div className="text-left min-w-0">
                           <p className="text-[15px] font-semibold truncate">{person.name}</p>
-                          <p className="text-[12px] text-[#8E8E93] truncate">@{person.username}</p>
+                          <p className="text-[12px] text-[#636366] dark:text-[#98989D] truncate">@{person.username}</p>
                         </div>
                       </div>
                       <span

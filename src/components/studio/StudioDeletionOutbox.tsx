@@ -113,7 +113,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
           <h2 className="text-[20px] font-bold text-black dark:text-white">
             {t('studio_cleanup_queue', 'Cleanup Queue')}
           </h2>
-          <p className="text-[13px] text-[#8E8E93]">
+          <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
             {t(
               'studio_cleanup_desc',
               'Replaced or removed media files are retired safely in the background.'
@@ -144,7 +144,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
               className={`min-h-[32px] px-3 rounded-lg text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                 active
                   ? 'bg-[#0A84FF] text-white'
-                  : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#8E8E93] hover:text-black dark:hover:text-white'
+                  : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
               }`}
             >
               {opt.label}
@@ -187,7 +187,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
                     </span>
                     {renderStatusBadge(job.status)}
                   </div>
-                  <p className="text-[12px] text-[#8E8E93] mt-0.5 tabular-nums truncate">
+                  <p className="text-[12px] text-[#636366] dark:text-[#98989D] mt-0.5 tabular-nums truncate">
                     {t('studio_job_attempts', 'Attempts {attempts}/{max}', {
                       attempts: job.attempts,
                       max: job.maxAttempts,
@@ -217,7 +217,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
               )}
 
               {job.createdAt && (
-                <p className="text-[11px] text-[#8E8E93]">
+                <p className="text-[11px] text-[#636366] dark:text-[#98989D]">
                   {formatLocalizedDate(job.createdAt, language)}
                 </p>
               )}

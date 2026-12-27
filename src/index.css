@@ -9,16 +9,18 @@
     --ios-surface-elevated: #FFFFFF;
     --ios-surface-pressed: #E5E5EA;
     --ios-text: #000000;
-    --ios-text-secondary: #8E8E93;
-    --ios-text-tertiary: #AEAEB2;
+    --ios-text-secondary: #636366;
+    --ios-text-tertiary: #8E8E93;
     --ios-border: rgba(0, 0, 0, 0.08);
-    --ios-separator: rgba(60, 60, 67, 0.12);
+    --ios-separator: rgba(60, 60, 67, 0.14);
+    --ios-chrome-bg: rgba(255, 255, 255, 0.9);
+    --ios-chrome-solid: #FFFFFF;
     --ios-blue: #0A84FF;
     --ios-blue-hover: #0070E0;
     --ios-blue-soft: rgba(10, 132, 255, 0.12);
-    --ios-red: #FF3B30;
-    --ios-green: #34C759;
-    --ios-orange: #FF9500;
+    --ios-red: #D70015;
+    --ios-green: #248A3D;
+    --ios-orange: #C93400;
     --type-scale: 1;
     --font-sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
@@ -45,13 +47,15 @@
     --ios-surface-elevated: #2C2C2E;
     --ios-surface-pressed: #3A3A3C;
     --ios-text: #FFFFFF;
-    --ios-text-secondary: #8E8E93;
-    --ios-text-tertiary: #636366;
+    --ios-text-secondary: #98989D;
+    --ios-text-tertiary: #6E6E73;
     --ios-border: rgba(255, 255, 255, 0.1);
-    --ios-separator: rgba(255, 255, 255, 0.12);
+    --ios-separator: rgba(255, 255, 255, 0.14);
+    --ios-chrome-bg: rgba(28, 28, 30, 0.9);
+    --ios-chrome-solid: #1C1C1E;
     --ios-blue: #0A84FF;
     --ios-blue-hover: #2B96FF;
-    --ios-blue-soft: rgba(10, 132, 255, 0.18);
+    --ios-blue-soft: rgba(10, 132, 255, 0.2);
     --ios-red: #FF453A;
     --ios-green: #30D158;
     --ios-orange: #FF9F0A;
@@ -274,6 +278,45 @@ html.dark.reduce-transparency [class*="bg-[#2C2C2E]/"][class*="backdrop-blur"] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
+
+  html:not(.dark) header[class*="bg-white/"],
+  html:not(.dark) nav[class*="bg-white/"],
+  html:not(.dark) [class*="bg-white/"][class*="backdrop-blur"] {
+    background-color: #FFFFFF !important;
+  }
+
+  html.dark header[class*="bg-black/"],
+  html.dark header[class*="bg-[#1C1C1E]/"],
+  html.dark nav[class*="bg-black/"],
+  html.dark nav[class*="bg-[#1C1C1E]/"],
+  html.dark [class*="bg-[#1C1C1E]/"][class*="backdrop-blur"],
+  html.dark [class*="bg-[#2C2C2E]/"][class*="backdrop-blur"] {
+    background-color: #1C1C1E !important;
+  }
+}
+
+.ios-hairline-b {
+  border-bottom: 1px solid var(--ios-separator);
+}
+
+.ios-hairline-t {
+  border-top: 1px solid var(--ios-separator);
+}
+
+.ios-scrim-top {
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.ios-scrim-bottom {
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.34) 45%, rgba(0, 0, 0, 0) 100%);
+}
+
+.ios-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.keyboard-safe-pb {
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 12px));
 }
 
 /* Apple Typographic Hierarchy Helpers (Dynamic Type aware) */

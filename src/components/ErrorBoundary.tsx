@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="mb-3">
             <EnmmoeLogo height={28} ariaLabel="enmmoe" />
           </div>
-          <p className="text-[15px] text-[#8E8E93] max-w-sm mb-6">
+          <p className="text-[15px] text-[#636366] dark:text-[#98989D] max-w-sm mb-6">
             Something unexpected happened. Reload to restore your session.
           </p>
           <button

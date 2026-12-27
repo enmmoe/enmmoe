@@ -45,7 +45,7 @@ export const BadgesExplanationModal: React.FC<{ isOpen: boolean; onClose: () => 
           <BlueVerifiedBadge size={18} className="mt-0.5" />
           <div>
             <p className="text-[15px] font-semibold">{t('verified_account', 'Verified Account')}</p>
-          <p className="text-[13px] text-[#8E8E93] mt-0.5 leading-relaxed">
+          <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 leading-relaxed">
             Indicates authentic creators, studios, and verified community members.
           </p>
         </div>
@@ -55,7 +55,7 @@ export const BadgesExplanationModal: React.FC<{ isOpen: boolean; onClose: () => 
         <TelegramPremiumStar size={18} className="mt-0.5" />
         <div>
           <p className="text-[15px] font-semibold">enmmoe Premium</p>
-          <p className="text-[13px] text-[#8E8E93] mt-0.5 leading-relaxed">
+          <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 leading-relaxed">
             Supports creators directly and unlocks early series access.
           </p>
         </div>

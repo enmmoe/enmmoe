@@ -141,7 +141,7 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
       </h3>
 
       {typeof currentEpisode === 'number' && !isComingSoon ? (
-        <p className="text-[13px] text-[#8E8E93] truncate w-full mt-0.5 leading-tight tabular-nums">
+        <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate w-full mt-0.5 leading-tight tabular-nums">
           {t('ep_progress_summary', 'Ep. {current} of {total}', {
             current: formatLocalizedNumber(currentEpisode, language),
             total: formatLocalizedNumber(episodeCount, language),
@@ -149,7 +149,7 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
           {typeof progressPercent === 'number' ? ` · ${progressPercent}%` : ''}
         </p>
       ) : (
-        <p className="text-[13px] text-[#8E8E93] flex items-center gap-1.5 truncate w-full mt-0.5 leading-tight tabular-nums">
+        <p className="text-[13px] text-[#636366] dark:text-[#98989D] flex items-center gap-1.5 truncate w-full mt-0.5 leading-tight tabular-nums">
           {userRating !== null && (
             <span className="inline-flex items-center gap-1 text-black dark:text-white font-medium shrink-0">
               <Star
@@ -649,7 +649,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
         {catalogError && (
           <div className="px-4">
             <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] px-3.5 py-2.5 text-[13px]">
-              <span className="text-[#8E8E93] truncate">
+              <span className="text-[#636366] dark:text-[#98989D] truncate">
                 {t('catalog_refresh_failed', 'Showing cached catalog. Refresh failed.')}
               </span>
               <button
@@ -788,7 +788,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('continue_reading', 'Continue Reading')}
               </h2>
-              <span className="text-[13px] font-medium text-[#8E8E93] tabular-nums">
+              <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D] tabular-nums">
                 {formatLocalizedNumber(liveContinueReading.length, language)}{' '}
                 {t('in_progress', 'In Progress')}
               </span>
@@ -827,7 +827,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('feed_trending', 'Trending Now')}
               </h2>
-              <span className="text-[13px] font-medium text-[#8E8E93]">
+              <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
                 {t('top_n', 'Top {count}', {
                   count: formatLocalizedNumber(trendingSeries.length, language),
                 })}
@@ -859,7 +859,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('new_releases', 'New Releases')}
               </h2>
-              <span className="text-[13px] font-medium text-[#8E8E93]">
+              <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
                 {t('fresh_episodes', 'Fresh Episodes')}
               </span>
             </div>
@@ -894,7 +894,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
               <h2 className="text-[21px] font-semibold tracking-tight text-black dark:text-white">
                 {t('suggested_for_you', 'Recommended for You')}
               </h2>
-              <span className="text-[13px] font-medium text-[#8E8E93]">
+              <span className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
                 {t('based_on_your_taste', 'For You')}
               </span>
             </div>
@@ -949,7 +949,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
                   className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ios-press ${
                     isTabActive
                       ? 'bg-[#0A84FF] text-white'
-                      : 'text-[#8E8E93] hover:text-black dark:hover:text-white'
+                      : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
                   }`}
                 >
                   {tabLabel}
@@ -1001,7 +1001,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
             <div className="px-4 mt-7">
               <div className="pt-4 flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium text-[#8E8E93]">
+                  <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
                     {t('reading_queue', 'Reading Queue')}
                   </p>
                   <p className="text-[15px] font-semibold text-black dark:text-white truncate mt-0.5">

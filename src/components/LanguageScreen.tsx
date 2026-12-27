@@ -53,14 +53,14 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
         id={`lang-row-${lang.code}`}
         type="button"
         onClick={() => handleSelectLanguage(lang.code)}
-        className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-left cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.04] transition-colors"
+        className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.04] transition-colors"
       >
         <div className="min-w-0 pr-3">
           <p className="text-[16px] font-normal text-black dark:text-white leading-snug truncate">
             {lang.nativeName}
           </p>
           {lang.name !== lang.nativeName && (
-            <p className="text-[13px] text-[#8E8E93] truncate">{lang.name}</p>
+            <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">{lang.name}</p>
           )}
         </div>
 

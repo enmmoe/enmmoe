@@ -12,12 +12,12 @@ export const EmptyState: React.FC<{
   className?: string;
 }> = ({ icon, title, description, actionLabel, onAction, className = '' }) => (
   <div className={`py-14 px-6 flex flex-col items-center justify-center text-center ${className}`}>
-    <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#8E8E93] mb-3.5">
+    <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#636366] dark:text-[#98989D] mb-3.5">
       {icon}
     </div>
     <h3 className="text-[18px] font-semibold text-black dark:text-white">{title}</h3>
     {description && (
-      <p className="text-[15px] text-[#8E8E93] mt-1 max-w-xs leading-snug">{description}</p>
+      <p className="text-[15px] text-[#636366] dark:text-[#98989D] mt-1 max-w-xs leading-snug">{description}</p>
     )}
     {actionLabel && onAction && (
       <Button variant="secondary" size="sm" onClick={onAction} className="mt-4">
@@ -34,48 +34,59 @@ export const ErrorState: React.FC<{
   retryLabel?: string;
   className?: string;
 }> = ({
-  title = 'Something went wrong',
-  description = 'Unable to load content right now. Please try again.',
+  title,
+  description,
   onRetry,
-  retryLabel = 'Try Again',
+  retryLabel,
   className = '',
-}) => (
-  <div className={`py-14 px-6 flex flex-col items-center justify-center text-center ${className}`}>
-    <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#FF9500] mb-3.5">
-      <AlertTriangle className="w-7 h-7" />
+}) => {
+  const { t } = useLanguage();
+  const resolvedTitle = title ?? t('something_went_wrong', 'Something went wrong');
+  const resolvedDesc =
+    description ?? t('error_generic_desc', 'Unable to load content right now. Please try again.');
+  const resolvedRetry = retryLabel ?? t('try_again', 'Try Again');
+  return (
+    <div className={`py-14 px-6 flex flex-col items-center justify-center text-center ${className}`}>
+      <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#FF9500] mb-3.5">
+        <AlertTriangle className="w-7 h-7" />
+      </div>
+      <h3 className="text-[18px] font-semibold text-black dark:text-white">{resolvedTitle}</h3>
+      <p className="text-[15px] text-[#636366] dark:text-[#98989D] mt-1 max-w-xs leading-snug">
+        {resolvedDesc}
+      </p>
+      {onRetry && (
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={onRetry}
+          leftIcon={<RefreshCw className="w-4 h-4" />}
+          className="mt-4"
+        >
+          {resolvedRetry}
+        </Button>
+      )}
     </div>
-    <h3 className="text-[18px] font-semibold text-black dark:text-white">{title}</h3>
-    <p className="text-[15px] text-[#8E8E93] mt-1 max-w-xs leading-snug">{description}</p>
-    {onRetry && (
-      <Button
-        variant="primary"
-        size="sm"
-        onClick={onRetry}
-        leftIcon={<RefreshCw className="w-4 h-4" />}
-        className="mt-4"
-      >
-        {retryLabel}
-      </Button>
-    )}
-  </div>
-);
+  );
+};
 
 export const OfflineBanner: React.FC<{ onRetry?: () => void }> = ({ onRetry }) => {
   const { t } = useLanguage();
   return (
     <div
       role="status"
-      className="w-full px-4 py-2 bg-[#F2F2F7] dark:bg-[#1C1C1E] border-b border-black/[0.08] dark:border-white/[0.1] flex items-center justify-between gap-3 text-[13px] text-black dark:text-white shrink-0"
+      className="w-full px-4 py-1 bg-[#F2F2F7] dark:bg-[#1C1C1E] border-b border-black/[0.08] dark:border-white/[0.1] flex items-center justify-between gap-3 text-[13px] text-black dark:text-white shrink-0 min-h-[44px]"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <WifiOff className="w-4 h-4 text-[#8E8E93] shrink-0" />
-        <span className="font-medium truncate">{t('offline_banner', 'You are offline. Some actions may be unavailable.')}</span>
+        <WifiOff className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+        <span className="font-medium truncate">
+          {t('offline_banner', 'You are offline. Some actions may be unavailable.')}
+        </span>
       </div>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="text-[13px] font-semibold text-[#0A84FF] shrink-0 cursor-pointer"
+          className="min-h-[44px] px-2 text-[13px] font-semibold text-[#0A84FF] shrink-0 cursor-pointer flex items-center ios-press bg-transparent border-0"
         >
           {t('retry', 'Retry')}
         </button>

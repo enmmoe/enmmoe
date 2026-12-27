@@ -90,7 +90,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           type="button"
           onClick={onMarkAllAsRead}
           disabled={unreadCount === 0}
-          className="min-h-[44px] text-[14px] font-medium text-[#0A84FF] disabled:text-[#8E8E93] disabled:opacity-55 inline-flex items-center gap-1 px-2.5 rounded-lg cursor-pointer disabled:cursor-default ios-press"
+          className="min-h-[44px] text-[14px] font-medium text-[#0A84FF] disabled:text-[#636366] dark:text-[#98989D] disabled:opacity-55 inline-flex items-center gap-1 px-2.5 rounded-lg cursor-pointer disabled:cursor-default ios-press"
         >
           <CheckCheck className="w-4 h-4" />
           <span>{t('read_all', 'Read all')}</span>
@@ -107,7 +107,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               className={`min-h-[40px] py-1.5 rounded-[9px] text-[14px] font-medium transition-all cursor-pointer ${
                 activeFilter === filter
                   ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
-                  : 'text-[#8E8E93]'
+                  : 'text-[#636366] dark:text-[#98989D]'
               }`}
             >
               {filter === 'all' ? t('all_notifs', 'All') : t('mentions_notifs', 'Mentions')}
@@ -196,11 +196,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                       ) : (
                         <span className="font-semibold">{notif.actorName}</span>
                       )}{' '}
-                      <span className="text-[#8E8E93]">
+                      <span className="text-[#636366] dark:text-[#98989D]">
                         <EmojiText text={notif.text} emojiSize={14} />
                       </span>
                     </p>
-                    <p className="text-[12px] text-[#8E8E93] mt-0.5 tabular-nums">
+                    <p className="text-[12px] text-[#636366] dark:text-[#98989D] mt-0.5 tabular-nums">
                       {formatLocalizedTime(notif.createdAt, language)}
                     </p>
                   </div>

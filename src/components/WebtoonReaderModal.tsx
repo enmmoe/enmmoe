@@ -642,11 +642,15 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
   const nextEpisode = episodes[currentEpisodeIndex + 1];
 
   useEffect(() => {
+    const isSaveDataEnabled =
+      typeof navigator !== 'undefined' &&
+      Boolean((navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData);
     if (
       !isOpen ||
       isPreviewMode ||
       activeTab !== 'reader' ||
       !readerPrefs.preloadNextChapter ||
+      isSaveDataEnabled ||
       !bookId ||
       !nextEpisode
     ) {
@@ -1110,7 +1114,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     >
       <div className="p-4 space-y-5">
         <div className="space-y-2">
-          <p className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider px-1">
+          <p className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider px-1">
             {t('page_background', 'Page Background')}
           </p>
           <div className="grid grid-cols-4 gap-2">
@@ -1142,7 +1146,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         </div>
 
         <div className="space-y-2">
-          <p className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider px-1">
+          <p className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider px-1">
             {t('panel_spacing', 'Panel Spacing')}
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -1172,7 +1176,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         </div>
 
         <div className="space-y-2">
-          <p className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider px-1">
+          <p className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider px-1">
             {t('reader_display_width', 'Display Width')}
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -1204,7 +1208,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl px-4 py-3.5 space-y-2">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[15px] font-semibold">{t('reader_brightness_dimmer', 'Screen Dimmer')}</p>
-            <span className="text-[13px] text-[#8E8E93] tabular-nums">
+            <span className="text-[13px] text-[#636366] dark:text-[#98989D] tabular-nums">
               {Math.max(0, Math.min(50, readerPrefs.brightnessDim || 0))}%
             </span>
           </div>
@@ -1226,7 +1230,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-[15px] font-semibold">{t('auto_hide_controls', 'Auto-Hide Controls')}</p>
-            <p className="text-[13px] text-[#8E8E93]">{t('hide_reader_bars', 'Hide reader bars while scrolling')}</p>
+            <p className="text-[13px] text-[#636366] dark:text-[#98989D]">{t('hide_reader_bars', 'Hide reader bars while scrolling')}</p>
           </div>
           <Toggle
             checked={readerPrefs.autoHideControls}
@@ -1238,7 +1242,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
         <div className="bg-[#F2F2F7] dark:bg-[#2C2C2E] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-[15px] font-semibold">{t('reader_preload_next', 'Preload Next Episode')}</p>
-            <p className="text-[13px] text-[#8E8E93]">{t('reader_preload_next_desc', 'Warm upcoming panels before reaching the end')}</p>
+            <p className="text-[13px] text-[#636366] dark:text-[#98989D]">{t('reader_preload_next_desc', 'Warm upcoming panels before reaching the end')}</p>
           </div>
           <Toggle
             checked={readerPrefs.preloadNextChapter}
@@ -1259,7 +1263,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
       <div className="flex flex-col min-h-[300px]">
         <div className="p-4 space-y-3 flex-1">
           {currentComments.length === 0 ? (
-            <div className="py-10 text-center text-[14px] text-[#8E8E93]">
+            <div className="py-10 text-center text-[14px] text-[#636366] dark:text-[#98989D]">
               {t('no_comments_yet', 'No comments yet. Be the first to share a thought.')}
             </div>
           ) : (
@@ -1295,7 +1299,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   ) : (
                     <span className="text-[14px] font-semibold">{comment.authorName}</span>
                   )}
-                  <span className="text-[11px] text-[#8E8E93]">
+                  <span className="text-[11px] text-[#636366] dark:text-[#98989D]">
                     {formatLocalizedDate(comment.createdAt, language)}
                   </span>
                 </div>
@@ -1306,7 +1310,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   className={`min-h-[44px] inline-flex items-center gap-1.5 text-[12px] cursor-pointer ios-press ${
                     comment.isLiked
                       ? 'text-[#0A84FF] font-semibold'
-                      : 'text-[#8E8E93]'
+                      : 'text-[#636366] dark:text-[#98989D]'
                   }`}
                 >
                   <Heart className={`w-3.5 h-3.5 ${comment.isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
@@ -1326,7 +1330,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             value={commentInput}
             onChange={(e) => setCommentInput(e.target.value)}
             placeholder={t('write_comment', 'Share a thought on this episode...')}
-            className="flex-1 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] px-4 text-[15px] text-black dark:text-white placeholder:text-[#8E8E93] outline-none"
+            className="flex-1 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] px-4 text-[15px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] outline-none"
           />
           <button
             type="submit"
@@ -1374,7 +1378,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
           <h3 className="text-[18px] font-semibold text-black dark:text-white">
             {webtoon.title}
           </h3>
-          <p className="text-[14px] text-[#8E8E93]">
+          <p className="text-[14px] text-[#636366] dark:text-[#98989D]">
             {userRating !== null
               ? `${t('rating', 'Your rating')}: ${userRating} / 10`
               : t('tap_star_rate', 'Tap a star to rate this series')}
@@ -1396,7 +1400,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   className={`w-6 h-6 sm:w-7 sm:h-7 transition-colors ${
                     active
                       ? 'text-[#FFD60A] fill-[#FFD60A]'
-                      : 'text-[#8E8E93] stroke-[1.75]'
+                      : 'text-[#636366] dark:text-[#98989D] stroke-[1.75]'
                   }`}
                 />
               </button>
@@ -1522,7 +1526,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
                 <div className="flex-1 min-w-0 text-center">
                   <p className="text-[15px] font-semibold truncate">{webtoon.title}</p>
-                  <p className="text-[12px] text-[#8E8E93] tabular-nums">
+                  <p className="text-[12px] text-[#636366] dark:text-[#98989D] tabular-nums">
                     Ep. {currentEpisode.number} · {readPercent}%
                   </p>
                 </div>
@@ -1587,7 +1591,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 {webtoon.title}
               </p>
               <h1 className="text-[24px] font-bold tracking-tight mt-1">{currentEpisode.title}</h1>
-              <p className="text-[13px] text-[#8E8E93] mt-1">
+              <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-1">
                 {t('reader_opener_hint', 'Episode {num} · Tap anywhere for controls', {
                   num: currentEpisode.number,
                 })}
@@ -1678,7 +1682,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             {/* End of Chapter Actions */}
             <div className="px-5 py-8 text-center space-y-5">
               <div>
-                <p className="text-[13px] font-medium text-[#8E8E93]">
+                <p className="text-[13px] font-medium text-[#636366] dark:text-[#98989D]">
                   {t('end_of_episode', 'End of Episode {number}', {
                     number: formatLocalizedNumber(currentEpisode.number, language),
                   })}
@@ -1750,7 +1754,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowEpisodesSheet(true)}
-                  className="min-h-[44px] px-2 inline-flex items-center text-[14px] font-medium text-[#8E8E93] hover:text-black dark:hover:text-white cursor-pointer"
+                  className="min-h-[44px] px-2 inline-flex items-center text-[14px] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer"
                 >
                   {t('all_episodes_count', 'All Episodes ({count})', { count: webtoon.episodes.length })}
                 </button>
@@ -1782,7 +1786,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             >
               <div className="max-w-3xl mx-auto px-4 py-3 space-y-2.5">
                 <div className="flex items-center gap-3">
-                  <span className="text-[12px] font-medium text-[#8E8E93] tabular-nums w-9">
+                  <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D] tabular-nums w-9">
                     {readPercent}%
                   </span>
                   <input
@@ -1794,7 +1798,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     onChange={(e) => handleScrubProgress(Number(e.target.value))}
                     className="flex-1 accent-[#0A84FF] h-1.5 cursor-pointer"
                   />
-                  <span className="text-[12px] font-medium text-[#8E8E93] tabular-nums">
+                  <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D] tabular-nums">
                     {renderedPanelCount || currentEpisode.panelCount || 0}p
                   </span>
                 </div>
@@ -1872,7 +1876,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     >
                       Ep. {ep.number} · {ep.title}
                     </p>
-                    <p className="text-[13px] text-[#8E8E93] mt-0.5">
+                    <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5">
                       {ep.publishedAt
                         ? formatLocalizedDate(ep.publishedAt, language)
                         : ep.date}
@@ -2055,7 +2059,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
                     <Star
                       className={`w-3.5 h-3.5 ${
-                        userRating !== null ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#8E8E93]'
+                        userRating !== null ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'
                       }`}
                     />
                     <span>
@@ -2064,7 +2068,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                         : t('rate', 'Rate')}
                     </span>
                   </p>
-                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">
+                  <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">
                     {t('your_rating', 'Your Rating')}
                   </p>
                 </button>
@@ -2084,14 +2088,14 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 text-black dark:text-white">
                     <Heart
                       className={`w-3.5 h-3.5 ${
-                        seriesLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-[#8E8E93]'
+                        seriesLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-[#636366] dark:text-[#98989D]'
                       }`}
                     />
                     <span>
                       {seriesLiked ? t('liked', 'Liked') : t('like', 'Like')}
                     </span>
                   </p>
-                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">
+                  <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">
                     {t('favorite_label', 'Favorite')}
                   </p>
                 </button>
@@ -2113,26 +2117,26 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
                 >
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Star className={`w-3.5 h-3.5 ${userRating !== null ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#8E8E93]'}`} />
+                    <Star className={`w-3.5 h-3.5 ${userRating !== null ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'}`} />
                     <span>{effectiveRating.toFixed(2)}</span>
                   </p>
-                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('rating', 'Rating')}</p>
+                  <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">{t('rating', 'Rating')}</p>
                 </button>
 
                 <div>
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Eye className="w-3.5 h-3.5 text-[#8E8E93]" />
+                    <Eye className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D]" />
                     <span>{webtoon.viewsCount}</span>
                   </p>
-                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('views_label', 'Views')}</p>
+                  <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">{t('views_label', 'Views')}</p>
                 </div>
 
                 <div id="series-subscribers-stat">
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Users className="w-3.5 h-3.5 text-[#8E8E93]" />
+                    <Users className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D]" />
                     <span>{webtoon.subscribersCount}</span>
                   </p>
-                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">{t('subscribers', 'Subscribers')}</p>
+                  <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">{t('subscribers', 'Subscribers')}</p>
                 </div>
 
                 <button
@@ -2148,7 +2152,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
                 >
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Heart className={`w-3.5 h-3.5 ${seriesLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-[#8E8E93]'}`} />
+                    <Heart className={`w-3.5 h-3.5 ${seriesLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-[#636366] dark:text-[#98989D]'}`} />
                     <span>
                       {formatLocalizedNumber(
                         getSeriesDisplayLikesCount(webtoon, seriesLiked),
@@ -2156,7 +2160,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                       )}
                     </span>
                   </p>
-                  <p className="text-[12px] sm:text-[13px] text-[#8E8E93]">
+                  <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">
                     {t('profile_stat_likes', 'Likes')}
                   </p>
                 </button>
@@ -2165,7 +2169,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
             {savedProgress && (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[13px] text-[#8E8E93]">
+                <div className="flex items-center justify-between text-[13px] text-[#636366] dark:text-[#98989D]">
                   <span>
                     {t('last_read_episode', 'Last read: Episode {num}', {
                       num: savedProgress.episodeNumber,
@@ -2212,7 +2216,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
           {/* Synopsis */}
           <div className="px-4 py-4 space-y-2">
-            <h3 className="text-[13px] font-semibold text-[#8E8E93] uppercase tracking-wider">
+            <h3 className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider">
               {t('synopsis', 'Synopsis')}
             </h3>
             <p className="text-[15px] leading-relaxed text-black/85 dark:text-white/85">
@@ -2351,7 +2355,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                             {ep.title}
                           </p>
                         </div>
-                        <p className="text-[13px] text-[#8E8E93] mt-0.5 tabular-nums">
+                        <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 tabular-nums">
                           {isLiveCatalog
                             ? `${t('ep_short', 'Ep.')} ${ep.number}${
                                 formattedEpDate ? ` · ${formattedEpDate}` : ''

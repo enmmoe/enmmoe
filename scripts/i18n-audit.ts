@@ -19,6 +19,7 @@ import { UPGRADE_COMPLETE_TRANSLATIONS_PART1 } from '../src/utils/translationsUp
 import { UPGRADE_COMPLETE_TRANSLATIONS_PART2 } from '../src/utils/translationsUpgradePart2';
 import { STUDIO_COMPLETE_TRANSLATIONS_PART1 } from '../src/utils/translationsStudioPart1';
 import { STUDIO_COMPLETE_TRANSLATIONS_PART2 } from '../src/utils/translationsStudioPart2';
+import { REDESIGN_COMPLETE_TRANSLATIONS } from '../src/utils/translationsRedesignComplete';
 
 const PLACEHOLDER_RE = /\{\{?([a-zA-Z0-9_]+)\}?\}/g;
 function extractPlaceholders(str: string): string {
@@ -111,6 +112,10 @@ const rawCatalogFiles = [
     name: 'src/utils/translationsStudioPart2.ts',
     data: { en: expandKeyFirst(STUDIO_COMPLETE_TRANSLATIONS_PART2, 'en') } as Record<string, Record<string, string>>,
   },
+  {
+    name: 'src/utils/translationsRedesignComplete.ts',
+    data: { en: expandKeyFirst(REDESIGN_COMPLETE_TRANSLATIONS, 'en') } as Record<string, Record<string, string>>,
+  },
 ];
 
 // Dynamically check source files for intra-file duplicates
@@ -130,6 +135,7 @@ const auditFilePaths = [
   'src/utils/translationsUpgradePart2.ts',
   'src/utils/translationsStudioPart1.ts',
   'src/utils/translationsStudioPart2.ts',
+  'src/utils/translationsRedesignComplete.ts',
 ].filter((p) => fs.existsSync(p));
 
 // Parse ADDITIONAL_UI_TRANSLATIONS from src/utils/i18n.tsx so it is audited directly too
@@ -248,6 +254,7 @@ const keyFirstCatalogs: Array<Record<string, Record<string, string>>> = [
   UPGRADE_COMPLETE_TRANSLATIONS_PART2,
   STUDIO_COMPLETE_TRANSLATIONS_PART1,
   STUDIO_COMPLETE_TRANSLATIONS_PART2,
+  REDESIGN_COMPLETE_TRANSLATIONS,
 ];
 const langFirstCatalogs: Array<Record<string, Record<string, string>>> = [
   TRANSLATIONS as Record<string, Record<string, string>>,

@@ -50,7 +50,7 @@ export const GamePlaceholderModal: React.FC<GamePlaceholderModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label={t('close', 'Close')}
-          className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#8E8E93] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+          className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -72,7 +72,7 @@ export const GamePlaceholderModal: React.FC<GamePlaceholderModalProps> = ({
               {t('game_placeholder_title', 'Rebuilding Game in 2D')}
             </h2>
 
-            <p className="text-[15px] text-[#8E8E93] leading-relaxed">
+            <p className="text-[15px] text-[#636366] dark:text-[#98989D] leading-relaxed">
               {t(
                 'game_placeholder_description',
                 "We're crafting a faster, lighter 2D game experience for enmmoe. Thanks for your patience while we get it ready."

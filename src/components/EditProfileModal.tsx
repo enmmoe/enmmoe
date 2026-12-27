@@ -123,7 +123,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     <p className="text-[16px] font-semibold text-black dark:text-white leading-snug">
                       Profile Photo
                     </p>
-                    <p className="text-[13px] text-[#8E8E93] mt-0.5">
+                    <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5">
                       {selectedAvatarOption
                         ? selectedAvatarOption.label
                         : isCustomStudioAvatar
@@ -201,7 +201,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 />
 
                 <div className="space-y-1.5">
-                  <label className="block text-[13px] font-medium text-[#8E8E93] px-1">
+                  <label className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
                     {t('bio', 'Bio')}
                   </label>
                   <textarea

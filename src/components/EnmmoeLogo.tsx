@@ -77,7 +77,7 @@ export const EnmmoeInlineLoader: React.FC<{
     aria-live="polite"
   >
     <EnmmoeLogo height={30} />
-    <div className="flex items-center gap-2 text-[14px] font-medium text-[#8E8E93]">
+    <div className="flex items-center gap-2 text-[14px] font-medium text-[#636366] dark:text-[#98989D]">
       <span
         aria-hidden="true"
         className="w-4 h-4 rounded-full border-2 border-[#0D83FE] border-t-transparent animate-spin"
