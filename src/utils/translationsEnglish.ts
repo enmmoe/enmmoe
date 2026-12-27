@@ -1223,5 +1223,15 @@ export const ENGLISH_TRANSLATIONS: Record<string, string> = {
   "auth_reset_step1_subtitle": "Enter your email address and we'll send a 6-digit reset code.",
   "auth_reset_step2_title": "Enter reset code",
   "auth_reset_step2_subtitle": "Enter the 6-digit code sent to {email} and choose a new password.",
-  "complete_your_profile": "Complete your profile"
+  "complete_your_profile": "Complete your profile",
+  "add_account": "Add Account",
+  "delete_account_dialog_title": "Delete Account?",
+  "delete_action": "Delete",
+  "delete_account_warning_title": "This action is permanent",
+  "delete_account_bullet_profile": "Your profile, bio, stories, and published posts will be erased.",
+  "delete_account_bullet_messages": "Your conversations, messages, and media history cannot be recovered.",
+  "delete_account_bullet_sessions": "All active sessions and saved credentials on every device will be revoked.",
+  "delete_account_confirm_section": "Verification",
+  "hide": "Hide",
+  "show": "Show"
 };

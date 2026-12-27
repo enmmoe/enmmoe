@@ -64,7 +64,6 @@ const fullScreenComponents = [
   'src/components/NotificationsModal.tsx',
   'src/components/EditProfileModal.tsx',
   'src/components/ProfilePrivacyModal.tsx',
-  'src/components/AccountSwitcherSheet.tsx',
   'src/components/AchievementShowcaseModal.tsx',
   'src/components/CreateModal.tsx',
   'src/components/StoryHighlightsModal.tsx',
@@ -78,6 +77,17 @@ for (const file of fullScreenComponents) {
     `${file} uses FullScreenScreen without constrained BottomSheet wrappers`
   );
 }
+
+const accountSwitcher = read('src/components/AccountSwitcherSheet.tsx');
+const overlayUi = read('src/components/ui/Overlay.tsx');
+assert(
+  accountSwitcher.includes('<BottomSheet') &&
+    accountSwitcher.includes('rounded-[14px]') &&
+    accountSwitcher.includes('<Dialog') &&
+    overlayUi.includes('rounded-t-[20px]') &&
+    overlayUi.includes('w-9 h-[5px]'),
+  'AccountSwitcherSheet uses native iOS BottomSheet detent with insetGrouped cards and confirmation Dialog'
+);
 
 // 5. MessagesHubView screen-level flows (Compose & Create Group) use FullScreenScreen while contextual sheets stay BottomSheet
 const messages = read('src/components/MessagesHubView.tsx');

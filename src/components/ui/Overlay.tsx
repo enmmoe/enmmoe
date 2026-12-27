@@ -21,6 +21,7 @@ export interface BottomSheetProps {
   showCloseButton?: boolean;
   dismissible?: boolean;
   headerRight?: React.ReactNode;
+  surfaceClassName?: string;
 }
 
 export const BottomSheet: React.FC<BottomSheetProps> = ({
@@ -32,6 +33,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   showCloseButton = true,
   dismissible = true,
   headerRight,
+  surfaceClassName = 'bg-white dark:bg-[#1C1C1E]',
 }) => {
   const { t } = useLanguage();
   const dragControls = useDragControls();
@@ -101,7 +103,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={title || t('sheet_label', 'Sheet')}
-            className={`relative z-10 w-full sm:max-w-md bg-white dark:bg-[#1C1C1E] text-black dark:text-white rounded-t-[24px] sm:rounded-[24px] shadow-[0_-10px_40px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden outline-none ${maxHeightClass}`}
+            className={`relative z-10 w-full sm:max-w-md ${surfaceClassName} text-black dark:text-white rounded-t-[20px] sm:rounded-[20px] shadow-[0_-10px_40px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden outline-none ${maxHeightClass}`}
           >
             {/* Drag Handle (exclusive drag trigger so inner scroll never fights dismissal) */}
             {dismissible && (
@@ -109,7 +111,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 onPointerDown={(e) => dragControls.start(e)}
                 className="pt-2.5 pb-1.5 flex justify-center shrink-0 cursor-grab active:cursor-grabbing touch-none"
               >
-                <div className="w-9 h-1 rounded-full bg-black/[0.18] dark:bg-white/[0.26]" />
+                <div className="w-9 h-[5px] rounded-full bg-black/[0.2] dark:bg-white/[0.28]" />
               </div>
             )}
 

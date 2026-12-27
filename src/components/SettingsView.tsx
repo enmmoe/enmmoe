@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Bell,
   BookOpen,
   Bookmark,
   CheckCircle2,
   ChevronRight,
+  Eye,
+  EyeOff,
   Globe,
   HelpCircle,
   Info,
@@ -197,9 +200,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
   // Permanent Account Deletion State
   const [deletePassword, setDeletePassword] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [showPermanentDeleteDialog, setShowPermanentDeleteDialog] = useState(false);
 
   // Email & Verification State (always sourced from the real signed-in user)
   const [email, setEmail] = useState<string>(currentUser.email || '');
@@ -473,7 +478,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     }
   };
 
-  const handleConfirmPermanentDelete = async (e: React.FormEvent) => {
+  const handleConfirmPermanentDelete = (e: React.FormEvent) => {
     e.preventDefault();
     if (isDeletingAccount) return;
     setDeleteError(null);
@@ -481,9 +486,18 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
       setDeleteError(t('type_delete_to_confirm', 'Type DELETE to confirm permanent account removal.'));
       return;
     }
+    setShowPermanentDeleteDialog(true);
+  };
+
+  const executePermanentDelete = async () => {
+    if (isDeletingAccount) return;
+    setDeleteError(null);
     setIsDeletingAccount(true);
     try {
       await authApi.deleteAccount(deletePassword || undefined);
+      setShowPermanentDeleteDialog(false);
+      setDeletePassword('');
+      setDeleteConfirmText('');
       setActiveSubModal(null);
       if (onPermanentAccountDeleted) {
         onPermanentAccountDeleted();
@@ -981,7 +995,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
               <button
                 id="settings-item-permanent-delete"
                 type="button"
-                onClick={() => setActiveSubModal('permanent_delete')}
+                onClick={() => {
+                  setDeleteError(null);
+                  setShowPermanentDeleteDialog(false);
+                  setActiveSubModal('permanent_delete');
+                }}
                 className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -1782,57 +1800,157 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
       {/* Permanent Delete Account Full-Screen */}
       <FullScreenScreen
         isOpen={activeSubModal === 'permanent_delete'}
-        onClose={() => setActiveSubModal(null)}
+        onClose={() => {
+          setActiveSubModal(null);
+          setShowPermanentDeleteDialog(false);
+          setDeleteError(null);
+          setShowDeletePassword(false);
+        }}
         leftAction="back"
         title={t('delete_account_permanently', 'Delete Account Permanently')}
         largeTitle={t('delete_account_permanently', 'Delete Account Permanently')}
         bgClassName="bg-[#F2F2F7] dark:bg-black"
+        headerBgClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl"
       >
-        <form onSubmit={handleConfirmPermanentDelete} className="p-4 space-y-4">
-          <div className="p-3.5 rounded-[14px] bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] leading-relaxed text-start">
-            {t(
-              'delete_account_permanent_warning',
-              'This permanently deletes your account, sessions, messages, posts, and preferences on the server. This action cannot be undone.'
-            )}
+        <form onSubmit={handleConfirmPermanentDelete} className="px-4 py-4 pb-8 space-y-6">
+          {/* Calm iOS Inset Grouped Warning Card */}
+          <div className="rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] p-4 space-y-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-[#FF3B30] dark:text-[#FF453A] flex items-center justify-center shrink-0">
+                <AppIcon icon={AlertTriangle} size={20} weight="medium" />
+              </div>
+              <div className="min-w-0 flex-1 text-start">
+                <h3 className="text-[16px] font-semibold text-black dark:text-white leading-snug">
+                  {t('delete_account_warning_title', 'This action is permanent')}
+                </h3>
+                <p className="text-[13.5px] text-[#636366] dark:text-[#98989D] leading-relaxed mt-1">
+                  {t(
+                    'delete_account_permanent_warning',
+                    'This permanently deletes your account, sessions, messages, posts, and preferences on the server. This action cannot be undone.'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t-[0.5px] border-black/[0.08] dark:border-white/[0.12] pt-3">
+              <ul className="space-y-2.5 text-[13.5px] text-[#636366] dark:text-[#98989D] text-start">
+                <li className="flex items-start gap-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] mt-2 shrink-0" />
+                  <span>
+                    {t(
+                      'delete_account_bullet_profile',
+                      'Your profile, bio, stories, and published posts will be erased.'
+                    )}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] mt-2 shrink-0" />
+                  <span>
+                    {t(
+                      'delete_account_bullet_messages',
+                      'Your conversations, messages, and media history cannot be recovered.'
+                    )}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] mt-2 shrink-0" />
+                  <span>
+                    {t(
+                      'delete_account_bullet_sessions',
+                      'All active sessions and saved credentials on every device will be revoked.'
+                    )}
+                  </span>
+                </li>
+              </ul>
+            </div>
           </div>
 
           {deleteError && (
-            <div className="p-3 rounded-[14px] bg-[#FF3B30]/10 text-[#FF3B30] dark:text-[#FF453A] text-[14px] flex items-start gap-2 text-start">
+            <div className="p-3.5 rounded-[14px] bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-[#FF3B30] dark:text-[#FF453A] text-[14px] flex items-start gap-2.5 text-start">
               <AppIcon icon={AlertCircle} size="sm" className="shrink-0 mt-0.5" />
               <span>{deleteError}</span>
             </div>
           )}
 
-          {currentUser.email && (
-            <TextField
-              label={t('current_password', 'Current Password')}
-              type="password"
-              autoComplete="current-password"
-              value={deletePassword}
-              onChange={(e) => setDeletePassword(e.target.value)}
-              placeholder={t('current_password', 'Current Password')}
-            />
-          )}
+          {/* Verification Inset Grouped Card */}
+          <div className="space-y-1.5">
+            <h4 className="px-4 text-[13px] font-medium uppercase tracking-wide text-[#636366] dark:text-[#98989D] text-start">
+              {t('delete_account_confirm_section', 'Verification')}
+            </h4>
+            <div className="rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] divide-y-[0.5px] divide-black/[0.08] dark:divide-white/[0.12] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              {currentUser.email && (
+                <div className="min-h-[50px] px-4 flex items-center gap-2">
+                  <label htmlFor="delete-account-password" className="sr-only">
+                    {t('current_password', 'Current Password')}
+                  </label>
+                  <input
+                    id="delete-account-password"
+                    type={showDeletePassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    placeholder={t('current_password', 'Current Password')}
+                    className="flex-1 min-w-0 min-h-[50px] bg-transparent text-[16px] text-black dark:text-white placeholder:text-[#636366]/70 dark:placeholder:text-[#98989D]/70 outline-none text-start"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowDeletePassword((v) => !v)}
+                    aria-label={showDeletePassword ? t('hide', 'Hide') : t('show', 'Show')}
+                    className="min-w-[44px] min-h-[44px] -me-2 flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white bg-transparent border-0 cursor-pointer transition-colors"
+                  >
+                    <AppIcon icon={showDeletePassword ? EyeOff : Eye} size={18} />
+                  </button>
+                </div>
+              )}
 
-          <TextField
-            label={t('type_delete_label', 'Type DELETE to confirm')}
-            value={deleteConfirmText}
-            onChange={(e) => setDeleteConfirmText(e.target.value)}
-            placeholder={t('delete_keyword', 'DELETE')}
-          />
+              <div className="min-h-[50px] px-4 flex items-center">
+                <label htmlFor="delete-account-confirm-input" className="sr-only">
+                  {t('type_delete_label', 'Type DELETE to confirm')}
+                </label>
+                <input
+                  id="delete-account-confirm-input"
+                  type="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder={t('type_delete_label', 'Type DELETE to confirm')}
+                  className="w-full min-h-[50px] bg-transparent text-[16px] text-black dark:text-white placeholder:text-[#636366]/70 dark:placeholder:text-[#98989D]/70 outline-none text-start"
+                />
+              </div>
+            </div>
+          </div>
 
           <Button
             type="submit"
             variant="destructive"
-            size="md"
+            size="lg"
             fullWidth
             loading={isDeletingAccount}
             disabled={isDeletingAccount || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+            className="!h-[50px] !min-h-[50px] !rounded-[14px] !bg-[#FF3B30] hover:!bg-[#E5342A] dark:!bg-[#FF453A] dark:hover:!bg-[#FF594F] !text-white !text-[17px] !font-semibold shadow-sm"
           >
             {t('delete_account_permanently', 'Delete Account Permanently')}
           </Button>
         </form>
       </FullScreenScreen>
+
+      <Dialog
+        isOpen={showPermanentDeleteDialog}
+        onClose={() => setShowPermanentDeleteDialog(false)}
+        title={t('delete_account_dialog_title', 'Delete Account?')}
+        description={t(
+          'delete_account_permanent_warning',
+          'This permanently deletes your account, sessions, messages, posts, and preferences on the server. This action cannot be undone.'
+        )}
+        cancelLabel={t('cancel', 'Cancel')}
+        confirmLabel={t('delete_action', 'Delete')}
+        destructive
+        onConfirm={() => {
+          void executePermanentDelete();
+        }}
+      />
     </div>
   );
 });
