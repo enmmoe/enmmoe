@@ -5109,7 +5109,6 @@ function AppContent() {
             unreadMessagesCount={unreadMessagesCount}
             userAvatar={user.avatar}
             userName={user.name}
-            theme={effectiveTheme}
           />
         )}
 
