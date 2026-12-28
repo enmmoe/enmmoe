@@ -72,7 +72,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       onClose={onClose}
       title={t('edit_profile', 'Edit Profile')}
       bgClassName="bg-[#F2F2F7] dark:bg-black"
-      headerBgClassName="bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl"
+      headerBgClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl"
       leftAction={
         <button
           id="edit-profile-back-btn"

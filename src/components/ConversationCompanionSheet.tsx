@@ -125,7 +125,7 @@ export const ConversationCompanionSheet: React.FC<
                 data-testid="companion-name-save-btn"
                 disabled={isSaving || !draftName.trim()}
                 onClick={handleSaveName}
-                className="px-3.5 py-1.5 rounded-xl bg-black dark:bg-white text-white dark:text-black text-[14px] font-semibold cursor-pointer disabled:opacity-40"
+                className="px-4 py-1.5 rounded-full bg-black dark:bg-white text-white dark:text-black text-[14px] font-semibold cursor-pointer disabled:opacity-40"
               >
                 {t('save_label', 'Save')}
               </button>

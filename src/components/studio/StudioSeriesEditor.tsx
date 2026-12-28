@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  AppIcon,
   Badge,
   Button,
   Dialog,
@@ -424,7 +425,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
         />
 
         <TextField
-          label={t('studio_slug_label', 'Series ID (URL slug)')}
+          label={t('studio_slug_label', 'Series ID')}
           value={slug}
           disabled={!isNew}
           onChange={(e) => {
@@ -515,7 +516,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
           </div>
 
           <TextField
-            label={t('studio_rank_order', 'Rank Order (optional)')}
+            label={t('studio_rank_order', 'Rank Order')}
             type="number"
             min={1}
             value={rankOrderText}
@@ -566,7 +567,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
             <div className="rounded-xl bg-white dark:bg-[#2C2C2E] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[14px] font-semibold">
-                  {t('studio_cover_label', 'Cover (Required)')}
+                  {t('studio_cover_label', 'Cover')}
                 </span>
                 {hasCover ? (
                   <Badge variant="success">{t('studio_ready', 'Ready')}</Badge>
@@ -585,7 +586,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                     className="object-cover"
                   />
                 ) : (
-                  <ImagePlus className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />
+                  <AppIcon icon={ImagePlus} size="hero" className="text-[#636366] dark:text-[#98989D]" />
                 )}
               </div>
 
@@ -608,7 +609,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
             <div className="rounded-xl bg-white dark:bg-[#2C2C2E] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[14px] font-semibold">
-                  {t('studio_banner_label', 'Banner (Optional)')}
+                  {t('studio_banner_label', 'Banner')}
                 </span>
                 {series.bannerUrl ? (
                   <Badge variant="neutral">{t('studio_set', 'Set')}</Badge>
@@ -627,7 +628,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                     className="object-cover"
                   />
                 ) : (
-                  <ImagePlus className="w-7 h-7 text-[#636366] dark:text-[#98989D]" />
+                  <AppIcon icon={ImagePlus} size="hero" className="text-[#636366] dark:text-[#98989D]" />
                 )}
               </div>
 
@@ -671,23 +672,23 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
           <div className="space-y-2 text-[14px]">
             <div className="flex items-center gap-2">
               {persistedMetadataComplete ? (
-                <CheckCircle2 className="w-4 h-4 text-[#0A84FF] shrink-0" />
+                <AppIcon icon={CheckCircle2} size="sm" className="text-[#0A84FF]" />
               ) : (
-                <Circle className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+                <AppIcon icon={Circle} size="sm" className="text-[#636366] dark:text-[#98989D]" />
               )}
               <span>{t('studio_check_metadata', 'Saved series metadata completed')}</span>
             </div>
             <div className="flex items-center gap-2">
               {hasCover ? (
-                <CheckCircle2 className="w-4 h-4 text-[#0A84FF] shrink-0" />
+                <AppIcon icon={CheckCircle2} size="sm" className="text-[#0A84FF]" />
               ) : (
-                <Circle className="w-4 h-4 text-[#636366] dark:text-[#98989D] shrink-0" />
+                <AppIcon icon={Circle} size="sm" className="text-[#636366] dark:text-[#98989D]" />
               )}
               <span>{t('studio_check_cover', 'Valid cover artwork uploaded')}</span>
             </div>
             {hasUnsavedChanges && (
               <div className="flex items-center gap-2 text-[#FF9500]">
-                <Circle className="w-4 h-4 shrink-0" />
+                <AppIcon icon={Circle} size="sm" />
                 <span>
                   {t(
                     'studio_unsaved_before_publish',
@@ -711,7 +712,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[17px] font-semibold text-black dark:text-white flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#0A84FF]" />
+              <AppIcon icon={Layers} size="sm" className="text-[#0A84FF]" />
               <span>
                 {t('episodes', 'Episodes')} ({chapters.length})
               </span>
@@ -720,7 +721,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
               id="studio-new-chapter-btn"
               variant="primary"
               size="sm"
-              leftIcon={<Plus className="w-4 h-4" />}
+              leftIcon={<AppIcon icon={Plus} size="sm" />}
               onClick={onCreateChapter}
             >
               {t('studio_new_chapter', 'New Chapter')}
@@ -733,7 +734,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
             </div>
           ) : chapters.length === 0 ? (
             <EmptyState
-              icon={<Layers className="w-7 h-7" />}
+              icon={<AppIcon icon={Layers} size="hero" />}
               title={t('studio_no_chapters_yet', 'No chapters yet')}
               description={t(
                 'studio_no_chapters_desc',
@@ -762,7 +763,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                         className="object-cover"
                       />
                     ) : (
-                      <Layers className="w-4 h-4 text-[#636366] dark:text-[#98989D]" />
+                      <AppIcon icon={Layers} size="sm" className="text-[#636366] dark:text-[#98989D]" />
                     )}
                   </div>
 
@@ -783,7 +784,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                     </p>
                   </div>
 
-                  <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180" />
+                  <AppIcon icon={ChevronRight} size="md" rtlFlip className="text-[#C7C7CC] dark:text-[#636366]" />
                 </button>
               ))}
             </div>
@@ -814,7 +815,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                 variant="secondary"
                 size="sm"
                 loading={isStatusBusy}
-                leftIcon={<Archive className="w-4 h-4" />}
+                leftIcon={<AppIcon icon={Archive} size="sm" />}
                 onClick={() => handleStatusChange('archive')}
               >
                 {t('studio_archive', 'Archive')}
@@ -824,7 +825,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
               variant="destructive"
               size="sm"
               loading={isDeleting}
-              leftIcon={<Trash2 className="w-4 h-4" />}
+              leftIcon={<AppIcon icon={Trash2} size="sm" />}
               onClick={() => setShowDeleteDialog(true)}
             >
               {t('studio_delete_series', 'Delete Series')}
@@ -851,7 +852,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
               <Button
                 variant="secondary"
                 size="md"
-                leftIcon={<Eye className="w-4 h-4" />}
+                leftIcon={<AppIcon icon={Eye} size="sm" />}
                 onClick={() =>
                   onPreviewSeries({
                     ...series,

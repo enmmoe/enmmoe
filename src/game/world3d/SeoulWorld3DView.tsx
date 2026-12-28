@@ -911,7 +911,7 @@ export const SeoulWorld3DView: React.FC<SeoulWorld3DViewProps> = ({
             type="button"
             onClick={handleAdvanceHour}
             aria-label={t('advance_time_3h', 'Advance time by 3 hours')}
-            title={t('advance_time_3h_short', 'Advance time (+3h)')}
+            title={t('advance_time_3h_short', 'Advance 3h')}
             className="w-9 h-9 rounded-xl bg-white/92 dark:bg-[#141822]/92 border border-black/10 dark:border-white/15 shadow-sm flex items-center justify-center text-[#111827] dark:text-white cursor-pointer"
           >
             <Clock className="w-4 h-4 text-[#0A84FF]" />

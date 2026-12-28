@@ -81,6 +81,12 @@ import {
   TelegramPremiumStar,
 } from './Badges';
 import { AchievementShowcaseModal } from './AchievementShowcaseModal';
+import { AchievementDetailSheet } from './AchievementDetailSheet';
+import {
+  AchievementShieldBadge,
+  PersonalRecordCardData,
+  getAchievementBadgeNumber,
+} from './AchievementShieldBadge';
 import { ProfilePrivacyModal } from './ProfilePrivacyModal';
 import { ReportModal } from './ReportModal';
 import { HighlightEditorModal, StoryArchiveModal } from './StoryHighlightsModal';
@@ -311,6 +317,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
   }, [isOtherUser, isBlocked, currentUser.id, currentUser.profileViewsEnabled, displayUser.id]);
   const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
+  const [selectedAchievement, setSelectedAchievement] = useState<AchievementItem | null>(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [showBadgesExplanation, setShowBadgesExplanation] = useState(false);
   const [showHighlightEditor, setShowHighlightEditor] = useState(false);
@@ -813,6 +820,70 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
     const showcasedIds = displayUser.showcasedAchievementIds || [];
     return achievements.filter((a) => showcasedIds.includes(a.id));
   }, [isOtherUser, displayUser.showcasedAchievementIds, achievements]);
+
+  const personalRecords = useMemo<PersonalRecordCardData[]>(() => {
+    const activeStreak = currentUser.readingStreak || localReadingStreak;
+    const longestStreakVal = Math.max(
+      activeStreak?.longestStreak || 0,
+      Object.keys(activeStreak?.dailyCompletedKeys || {}).length
+    );
+    const hoursReadVal = Math.floor(readingSeconds / 3600);
+    const joinedSubtitle = displayUser.joinDate || formatReadingDuration(readingSeconds);
+
+    return [
+      {
+        id: 'awards',
+        badgeId: 'record_awards',
+        value: formatLocalizedNumber(earnedAchievements.length, language),
+        label: t('awards_unlocked', 'Awards Unlocked'),
+        subtitle: t('award_progress_of', '{current} of {max}', {
+          current: formatLocalizedNumber(earnedAchievements.length, language),
+          max: formatLocalizedNumber(achievements.length, language),
+        }),
+      },
+      {
+        id: 'streak',
+        badgeId: 'record_streak',
+        value: formatLocalizedNumber(longestStreakVal, language),
+        label: t('longest_streak', 'Longest streak'),
+        subtitle: t('days_plural', 'days'),
+      },
+      {
+        id: 'episodes',
+        badgeId: 'record_episodes',
+        value: formatLocalizedNumber(totalEpisodesRead, language),
+        label: t('episodes_read_label', 'Episodes Read'),
+        subtitle: joinedSubtitle,
+      },
+      {
+        id: 'hours',
+        badgeId: 'record_hours',
+        value: formatLocalizedNumber(hoursReadVal, language),
+        label: t('reading_hours_label', 'Hours Read'),
+        subtitle: formatReadingDuration(readingSeconds),
+      },
+    ];
+  }, [
+    currentUser.readingStreak,
+    localReadingStreak,
+    readingSeconds,
+    displayUser.joinDate,
+    earnedAchievements.length,
+    achievements.length,
+    totalEpisodesRead,
+    language,
+    t,
+  ]);
+
+  const handleTogglePinAchievement = (id: string) => {
+    if (!earnedAchievements.some((a) => a.id === id)) return;
+    const next = validPinnedAchievementIds.includes(id)
+      ? validPinnedAchievementIds.filter((i) => i !== id)
+      : [...validPinnedAchievementIds, id].slice(-4);
+    setPinnedAchievementIds(next);
+    savePinnedAchievementIds(next, currentUser.id);
+    onUpdateUser?.({ showcasedAchievementIds: next });
+  };
 
   const followingIds = currentUser.followingIds || [];
   const allDirectoryPool = useMemo(
@@ -1453,7 +1524,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                         e.stopPropagation();
                                         onVotePoll?.(post.id, opt.id);
                                       }}
-                                      className={`w-full px-3.5 py-2 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
+                                      className={`w-full px-4 py-2 rounded-full text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
                                         voted
                                           ? 'bg-[#0A84FF]/12 text-[#0A84FF] font-semibold'
                                           : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
@@ -2105,7 +2176,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                         e.stopPropagation();
                                         onVotePoll?.(post.id, opt.id);
                                       }}
-                                      className={`w-full px-3.5 py-2 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
+                                      className={`w-full px-4 py-2 rounded-full text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
                                         voted
                                           ? 'bg-[#0A84FF]/12 text-[#0A84FF] font-semibold'
                                           : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
@@ -2199,7 +2270,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 </div>
               ) : isOtherUser ? (
                 /* Public Achievements Tab (Scoped Strictly to Target User) */
-                <div id="profile-achievements-section" className="px-4 pt-3 space-y-5">
+                <div id="profile-achievements-section" className="px-4 pt-3 space-y-6">
                   {displayUser.isAchievementsPublic === false ? (
                     <EmptyState
                       icon={<AppIcon icon={Lock} size="hero" />}
@@ -2212,211 +2283,200 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       title={t('no_public_achievements', 'No public achievements yet')}
                       description={`Badges showcased by ${displayUser.name} will appear here.`}
                     />
-                ) : (
-                  <>
-                    {typeof displayUser.achievementsCount === 'number' &&
-                      displayUser.achievementsCount > 0 && (
-                        <div className="space-y-2">
-                          <div className="flex items-baseline justify-between">
-                            <h3 className="text-[18px] font-semibold">{t('progress', 'Progress')}</h3>
-                            <span className="text-[14px] font-semibold text-[#0A84FF] tabular-nums">
-                              {displayUser.achievementsCount} {t('unlocked_label', 'unlocked')}
-                            </span>
+                  ) : (
+                    <>
+                      {typeof displayUser.achievementsCount === 'number' &&
+                        displayUser.achievementsCount > 0 && (
+                          <div className="space-y-2">
+                            <div className="flex items-baseline justify-between">
+                              <h3 className="text-[20px] font-bold tracking-tight text-[#1C1C1E] dark:text-white">
+                                {t('awards', 'Awards')}
+                              </h3>
+                              <span className="text-[13px] font-semibold text-[#0A84FF] tabular-nums">
+                                {displayUser.achievementsCount} {t('unlocked_label', 'unlocked')}
+                              </span>
+                            </div>
+                            <ProgressBar
+                              value={displayUser.achievementsCount}
+                              max={achievements.length}
+                              heightClass="h-1.5"
+                            />
                           </div>
-                          <ProgressBar
-                            value={displayUser.achievementsCount}
-                            max={achievements.length}
-                            heightClass="h-1.5"
-                          />
-                        </div>
+                        )}
+
+                      {publicShowcasedBadges.length > 0 && (
+                        <section className="space-y-4">
+                          <h3 className="text-[20px] font-bold tracking-tight text-[#1C1C1E] dark:text-white">
+                            {t('showcased_badges', 'Showcased Badges')}
+                          </h3>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-6">
+                            {publicShowcasedBadges.map((ach) => (
+                              <button
+                                key={ach.id}
+                                type="button"
+                                onClick={() => setSelectedAchievement(ach)}
+                                className="flex flex-col items-center text-center bg-transparent border-0 p-1 rounded-[16px] cursor-pointer ios-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
+                              >
+                                <AchievementShieldBadge
+                                  id={ach.id}
+                                  size={64}
+                                  label={getAchievementBadgeNumber(ach)}
+                                />
+                                <span className="text-[13px] font-semibold leading-tight text-[#1C1C1E] dark:text-white mt-2 line-clamp-2">
+                                  {ach.name}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </section>
                       )}
 
-                    {publicShowcasedBadges.length > 0 && (
-                      <div className="space-y-2">
-                        <h3 className="text-[18px] font-semibold">{t('showcased_badges', 'Showcased Badges')}</h3>
-                        <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-                          {publicShowcasedBadges.map((ach) => (
-                            <div key={ach.id} className="py-3 flex items-center gap-3.5">
-                              <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] overflow-hidden shrink-0 flex items-center justify-center p-1.5">
-                                {ach.imageUrl ? (
-                                  <SmartImage
-                                    src={ach.imageUrl}
-                                    alt={ach.name}
-                                    aspectClassName="w-full h-full"
-                                    className="object-contain"
-                                  />
-                                ) : (
-                                  <span className="text-xl">{ach.icon}</span>
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-[15px] font-semibold truncate text-black dark:text-white">
-                                  {ach.name}
-                                </p>
-                                <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
-                                  {ach.shortDescription}
-                                </p>
-                              </div>
-                            </div>
-                          ))}
+                      {displayUser.joinDate && (
+                        <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
+                          <div className="py-3 flex items-center justify-between">
+                            <span className="text-[#636366] dark:text-[#98989D]">{t('joined', 'Joined')}</span>
+                            <span className="font-medium">{displayUser.joinDate}</span>
+                          </div>
                         </div>
-                      </div>
-                    )}
-
-                    {displayUser.joinDate && (
-                      <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
-                        <div className="py-3 flex items-center justify-between">
-                          <span className="text-[#636366] dark:text-[#98989D]">{t('joined', 'Joined')}</span>
-                          <span className="font-medium">{displayUser.joinDate}</span>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            ) : (
-              /* Own Achievements Tab */
-              <div id="profile-achievements-section" className="px-4 pt-3 space-y-6">
-                {/* Clean Overall Progress */}
-                <div className="space-y-2.5">
-                  <div className="flex items-baseline justify-between">
-                    <h3 className="text-[18px] font-semibold">{t('progress', 'Progress')}</h3>
-                    <span className="text-[14px] font-semibold text-[#0A84FF] tabular-nums">
-                      {earnedAchievements.length} / {achievements.length} {t('unlocked_label', 'unlocked')}
-                    </span>
-                  </div>
-                  <ProgressBar value={earnedAchievements.length} max={achievements.length} heightClass="h-1.5" />
-
-                  <div className="grid grid-cols-2 gap-4 pt-2 tabular-nums">
-                    <div>
-                      <p className="text-[20px] font-bold text-black dark:text-white">
-                        {totalSeriesCount}
-                      </p>
-                      <p className="text-[12px] text-[#636366] dark:text-[#98989D]">{t('series_label', 'Series')}</p>
-                    </div>
-                    <div>
-                      <p className="text-[20px] font-bold text-black dark:text-white">
-                        {formatLocalizedNumber(totalEpisodesRead, language)}
-                      </p>
-                      <p className="text-[12px] text-[#636366] dark:text-[#98989D]">{t('episodes', 'Episodes')}</p>
-                    </div>
-                  </div>
+                      )}
+                    </>
+                  )}
                 </div>
+              ) : (
+                /* Own Achievements Tab */
+                <div id="profile-achievements-section" className="px-4 pt-3 space-y-7">
+                  {/* Section 1 — Personal Records */}
+                  <section className="space-y-3.5">
+                    <h3 className="text-[20px] font-bold tracking-tight text-[#1C1C1E] dark:text-white">
+                      {t('personal_records', 'Personal Records')}
+                    </h3>
 
-                {/* Clean Achievements Grid */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-[18px] font-semibold">{t('badges', 'Badges')}</h3>
-                      <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
-                        {validPinnedAchievementIds.length} {t('pinned_to_showcase', 'pinned to showcase')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowAchievementsModal(true)}
-                      className="min-h-[44px] px-2 -me-2 inline-flex items-center text-[15px] font-medium text-[#0A84FF] cursor-pointer ios-press"
-                    >
-                      {t('see_all', 'See All')}
-                    </button>
-                  </div>
-
-                  <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-                    {achievements.slice(0, 6).map((ach) => {
-                      const isPinned = validPinnedAchievementIds.includes(ach.id);
-                      return (
-                        <button
-                          key={ach.id}
-                          type="button"
-                          onClick={() => setShowAchievementsModal(true)}
-                          className={`w-full py-3 flex items-center justify-between gap-3.5 text-start cursor-pointer ios-press ${
-                            !ach.isUnlocked ? 'opacity-65' : ''
-                          }`}
+                    <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4 sm:overflow-visible">
+                      {personalRecords.map((rec) => (
+                        <div
+                          key={rec.id}
+                          className="shrink-0 w-[108px] sm:w-auto rounded-[16px] border border-[#E5E5EA] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] p-3 flex flex-col items-center text-center"
                         >
-                          <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                            <div className="w-12 h-12 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] overflow-hidden shrink-0 flex items-center justify-center p-1.5">
-                              {ach.imageUrl && (
-                                <SmartImage
-                                  src={ach.imageUrl}
-                                  alt={ach.name}
-                                  aspectClassName="w-full h-full"
-                                  className={`object-contain ${
-                                    !ach.isUnlocked ? 'grayscale opacity-55' : ''
-                                  }`}
+                          <AchievementShieldBadge id={rec.badgeId} size={56} label={rec.value} />
+                          <p className="text-[13px] font-bold leading-tight text-[#1C1C1E] dark:text-white mt-2.5 line-clamp-2">
+                            {rec.label}
+                          </p>
+                          <p className="text-[11px] leading-snug text-[#636366] dark:text-[#98989D] mt-0.5 tabular-nums line-clamp-1">
+                            {rec.subtitle}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* Section 2 — Awards Shield Grid */}
+                  <section className="space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-[20px] font-bold tracking-tight text-[#1C1C1E] dark:text-white">
+                        {t('awards', 'Awards')}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setShowAchievementsModal(true)}
+                        className="min-h-[44px] px-2 -me-2 inline-flex items-center text-[15px] font-medium text-[#0A84FF] cursor-pointer ios-press bg-transparent border-0"
+                      >
+                        {t('see_all', 'See All')}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-6">
+                      {achievements.map((ach) => {
+                        const isPinned = validPinnedAchievementIds.includes(ach.id);
+                        const badgeNum = getAchievementBadgeNumber(ach);
+                        const hasMultiProgress = Boolean(ach.progress && ach.progress.max > 1);
+                        const showProgressText =
+                          hasMultiProgress &&
+                          (ach.isUnlocked || (ach.progress && ach.progress.current > 0));
+
+                        return (
+                          <button
+                            key={ach.id}
+                            type="button"
+                            onClick={() => setSelectedAchievement(ach)}
+                            className="flex flex-col items-center text-center bg-transparent border-0 p-1 rounded-[16px] cursor-pointer ios-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
+                          >
+                            <div className="relative inline-flex items-center justify-center">
+                              <AchievementShieldBadge
+                                id={ach.id}
+                                size={64}
+                                label={badgeNum}
+                                locked={!ach.isUnlocked}
+                              />
+                              {ach.isUnlocked && isPinned && (
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full bg-[#0A84FF] ring-2 ring-white dark:ring-black absolute top-0.5 end-0.5"
+                                  aria-hidden="true"
                                 />
                               )}
                             </div>
 
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[15px] font-semibold truncate text-black dark:text-white">
-                                {ach.name}
-                              </p>
-                              <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
-                                {ach.shortDescription}
-                              </p>
-                            </div>
-                          </div>
+                            <span
+                              className={`text-[13px] leading-tight mt-2 line-clamp-2 ${
+                                ach.isUnlocked
+                                  ? 'font-semibold text-[#1C1C1E] dark:text-white'
+                                  : 'font-medium text-[#636366] dark:text-[#98989D]'
+                              }`}
+                            >
+                              {ach.name}
+                            </span>
 
-                          <span
-                            className={`text-[13px] font-medium shrink-0 ${
-                              isPinned
-                                ? 'text-[#0A84FF]'
-                                : 'text-[#636366] dark:text-[#98989D] inline-flex items-center gap-1'
-                            }`}
-                          >
-                            {ach.isUnlocked ? (
-                              isPinned ? t('pinned', 'Pinned') : t('unlocked_cap', 'Unlocked')
-                            ) : (
-                              <>
-                                <AppIcon icon={Lock} size={12} className="text-[#636366] dark:text-[#98989D]" />
-                                <span>{t('locked', 'Locked')}</span>
-                              </>
+                            {showProgressText && ach.progress && (
+                              <span className="text-[11px] leading-snug text-[#636366] dark:text-[#98989D] mt-0.5 tabular-nums">
+                                {t('award_progress_of', '{current} of {max}', {
+                                  current: formatLocalizedNumber(ach.progress.current, language),
+                                  max: formatLocalizedNumber(ach.progress.max, language),
+                                })}
+                              </span>
                             )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Quiet Account Summary */}
-                <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
-                  <div className="py-3 flex items-center justify-between gap-4">
-                    <span className="text-[#636366] dark:text-[#98989D]">{t('top_genres', 'Top Genres')}</span>
-                    <span className="font-medium text-end">
-                      {(() => {
-                        const realGenres = Array.from(
-                          new Set(
-                            [...currentlyReading, ...completedList, ...likedSeriesItems]
-                              .map((s) => s.genre)
-                              .filter(Boolean)
-                          )
-                        ).slice(0, 3);
-                        if (realGenres.length > 0) return realGenres.join(' · ');
-                        return IS_PRODUCTION_BUILD
-                          ? '—'
-                          : t('genres_sample_list', 'Fantasy · Sci-Fi · Action');
-                      })()}
-                    </span>
-                  </div>
-                  <div className="py-3 flex items-center justify-between">
-                    <span className="text-[#636366] dark:text-[#98989D]">{t('reading_time', 'Reading Time')}</span>
-                    <span
-                      data-testid="profile-reading-time"
-                      className="font-medium tabular-nums"
-                    >
-                      {formatReadingDuration(readingSeconds)}
-                    </span>
-                  </div>
-                  {(displayUser.joinDate || !IS_PRODUCTION_BUILD) && (
-                    <div className="py-3 flex items-center justify-between">
-                      <span className="text-[#636366] dark:text-[#98989D]">{t('joined', 'Joined')}</span>
-                      <span className="font-medium">{displayUser.joinDate || 'March 2024'}</span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  )}
+                  </section>
+
+                  {/* Quiet Account Summary */}
+                  <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-[15px]">
+                    <div className="py-3 flex items-center justify-between gap-4">
+                      <span className="text-[#636366] dark:text-[#98989D]">{t('top_genres', 'Top Genres')}</span>
+                      <span className="font-medium text-end">
+                        {(() => {
+                          const realGenres = Array.from(
+                            new Set(
+                              [...currentlyReading, ...completedList, ...likedSeriesItems]
+                                .map((s) => s.genre)
+                                .filter(Boolean)
+                            )
+                          ).slice(0, 3);
+                          if (realGenres.length > 0) return realGenres.join(' · ');
+                          return IS_PRODUCTION_BUILD
+                            ? '—'
+                            : t('genres_sample_list', 'Fantasy · Sci-Fi · Action');
+                        })()}
+                      </span>
+                    </div>
+                    <div className="py-3 flex items-center justify-between">
+                      <span className="text-[#636366] dark:text-[#98989D]">{t('reading_time', 'Reading Time')}</span>
+                      <span
+                        data-testid="profile-reading-time"
+                        className="font-medium tabular-nums"
+                      >
+                        {formatReadingDuration(readingSeconds)}
+                      </span>
+                    </div>
+                    {(displayUser.joinDate || !IS_PRODUCTION_BUILD) && (
+                      <div className="py-3 flex items-center justify-between">
+                        <span className="text-[#636366] dark:text-[#98989D]">{t('joined', 'Joined')}</span>
+                        <span className="font-medium">{displayUser.joinDate || 'March 2024'}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
           </>
         )}
       </div>
@@ -2425,17 +2485,22 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
       <AchievementShowcaseModal
         isOpen={showAchievementsModal}
         achievements={achievements}
+        personalRecords={personalRecords}
         pinnedAchievementIds={validPinnedAchievementIds}
-        onTogglePinAchievement={(id) => {
-          if (!earnedAchievements.some((a) => a.id === id)) return;
-          const next = validPinnedAchievementIds.includes(id)
-            ? validPinnedAchievementIds.filter((i) => i !== id)
-            : [...validPinnedAchievementIds, id].slice(-4);
-          setPinnedAchievementIds(next);
-          savePinnedAchievementIds(next, currentUser.id);
-          onUpdateUser?.({ showcasedAchievementIds: next });
-        }}
+        onTogglePinAchievement={handleTogglePinAchievement}
         onClose={() => setShowAchievementsModal(false)}
+      />
+
+      <AchievementDetailSheet
+        achievement={selectedAchievement}
+        onClose={() => setSelectedAchievement(null)}
+        isPublicPreview={isOtherUser}
+        isPinned={
+          selectedAchievement
+            ? validPinnedAchievementIds.includes(selectedAchievement.id)
+            : false
+        }
+        onTogglePin={handleTogglePinAchievement}
       />
 
       <ProfilePrivacyModal
@@ -2809,7 +2874,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         key={opt.id}
                         type="button"
                         onClick={() => onVotePoll?.(selectedPost.id, opt.id)}
-                        className={`w-full px-3.5 py-2.5 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
+                        className={`w-full px-4 py-2.5 rounded-full text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
                           voted
                             ? 'bg-[#0A84FF]/12 text-[#0A84FF] font-semibold'
                             : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'

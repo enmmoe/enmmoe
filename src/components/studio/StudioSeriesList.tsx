@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  AppIcon,
   Badge,
   Button,
   EmptyState,
@@ -98,7 +99,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
             variant="primary"
             size="sm"
             disabled={!catalogReady}
-            leftIcon={<Plus className="w-4 h-4" />}
+            leftIcon={<AppIcon icon={Plus} size="sm" />}
             onClick={onCreateSeries}
           >
             {t('studio_new_series', 'New Series')}
@@ -108,7 +109,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
             variant="secondary"
             size="sm"
             disabled={!catalogReady}
-            leftIcon={<Trash2 className="w-4 h-4" />}
+            leftIcon={<AppIcon icon={Trash2} size="sm" />}
             onClick={onOpenCleanupQueue}
           >
             {t('studio_cleanup_queue', 'Cleanup Queue')}
@@ -120,9 +121,9 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
           onClick={onRetry}
           disabled={isLoading || !catalogReady}
           aria-label={t('studio_refresh', 'Refresh')}
-          className="min-h-[36px] px-3 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#0A84FF] text-[14px] font-medium inline-flex items-center gap-1.5 cursor-pointer ios-press disabled:opacity-45"
+          className="min-h-[36px] px-3.5 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#0A84FF] text-[14px] font-medium inline-flex items-center gap-1.5 cursor-pointer active:opacity-75 transition-opacity duration-150 disabled:opacity-45"
         >
-          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          <AppIcon icon={RefreshCw} size="sm" className={isLoading ? 'animate-spin' : ''} />
           <span>{t('studio_refresh', 'Refresh')}</span>
         </button>
       </div>
@@ -139,7 +140,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
       <div
         role="tablist"
         aria-label={t('studio_filter_status', 'Filter by status')}
-        className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E]"
+        className="grid grid-cols-4 gap-1 p-1 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E]"
       >
         {filters.map((f) => {
           const active = statusFilter === f.id;
@@ -150,7 +151,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => setStatusFilter(f.id)}
-              className={`min-h-[34px] px-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer truncate ${
+              className={`min-h-[34px] px-2.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer truncate ${
                 active
                   ? 'bg-white dark:bg-[#2C2C2E] text-black dark:text-white shadow-sm'
                   : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
@@ -189,7 +190,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
         />
       ) : filtered.length === 0 ? (
         <EmptyState
-          icon={<BookOpen className="w-7 h-7" />}
+          icon={<AppIcon icon={BookOpen} size="hero" />}
           title={
             series.length === 0
               ? t('studio_no_series_yet', 'No series yet')
@@ -229,7 +230,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
                     className="object-cover"
                   />
                 ) : (
-                  <BookOpen className="w-5 h-5 text-[#636366] dark:text-[#98989D]" />
+                  <AppIcon icon={BookOpen} size="md" className="text-[#636366] dark:text-[#98989D]" />
                 )}
               </div>
 
@@ -247,7 +248,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-[#636366] dark:text-[#98989D] tabular-nums">
                   <span className="inline-flex items-center gap-1">
-                    <Layers className="w-3.5 h-3.5" />
+                    <AppIcon icon={Layers} size="xs" />
                     {t('studio_published_eps_count', '{count} published ep', {
                       count: item.publishedEpisodeCount,
                     })}
@@ -262,7 +263,7 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
                 </div>
               </div>
 
-              <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180" />
+              <AppIcon icon={ChevronRight} size="md" rtlFlip className="text-[#C7C7CC] dark:text-[#636366]" />
             </button>
           ))}
         </div>

@@ -298,13 +298,24 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
   id,
   zIndexClass = 'z-50',
   bgClassName = 'bg-white dark:bg-black',
-  headerBgClassName = 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl',
+  headerBgClassName,
   contentMaxWidthClass = 'max-w-2xl',
   bodyClassName = '',
   hideHeader = false,
   hideHeaderBorder = false,
-  footerClassName = 'border-t-[0.5px] border-black/[0.1] dark:border-white/[0.12] bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl',
+  footerClassName,
 }) => {
+  const isGroupedCanvas = bgClassName.includes('[#F2F2F7]');
+  const resolvedHeaderBgClassName =
+    headerBgClassName ??
+    (isGroupedCanvas
+      ? 'bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl'
+      : 'bg-white/80 dark:bg-black/80 backdrop-blur-xl');
+  const resolvedFooterClassName =
+    footerClassName ??
+    (isGroupedCanvas
+      ? 'border-t-[0.5px] border-black/[0.08] dark:border-white/[0.12] bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl'
+      : 'border-t-[0.5px] border-black/[0.1] dark:border-white/[0.12] bg-white/80 dark:bg-black/80 backdrop-blur-xl');
   const { t, isRtl } = useLanguage();
   const screenRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
@@ -388,7 +399,7 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
                 showHairline
                   ? 'border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
                   : 'border-b-[0.5px] border-transparent'
-              } ${headerBgClassName}`}
+              } ${resolvedHeaderBgClassName}`}
             >
               <div
                 className={`w-full ${contentMaxWidthClass} mx-auto min-h-[46px] px-3 sm:px-4 flex items-center justify-between gap-2`}
@@ -464,7 +475,7 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
           </div>
 
           {footer && (
-            <div className={`shrink-0 pb-safe ${footerClassName}`}>
+            <div className={`shrink-0 pb-safe ${resolvedFooterClassName}`}>
               <div className={`w-full ${contentMaxWidthClass} mx-auto px-4 py-3`}>
                 {footer}
               </div>

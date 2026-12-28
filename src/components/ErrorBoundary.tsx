@@ -1,6 +1,7 @@
 import React, { Component, type ReactNode, type ErrorInfo } from 'react';
 import { EnmmoeLogo } from './EnmmoeLogo';
 import { Info } from 'lucide-react';
+import { AppIcon } from './ui/Icon';
 
 interface Props {
   children: ReactNode;
@@ -29,8 +30,8 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-app-screen bg-white dark:bg-black text-black dark:text-white flex flex-col items-center justify-center p-6 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#0A84FF] mb-4">
-            <Info className="w-6 h-6" />
+          <div className="w-16 h-16 rounded-full bg-[#767680]/[0.10] dark:bg-[#767680]/[0.20] flex items-center justify-center text-[#0A84FF] mb-4">
+            <AppIcon icon={Info} size="hero" />
           </div>
           <div className="mb-3">
             <EnmmoeLogo height={28} ariaLabel="enmmoe" />
@@ -43,7 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
               this.setState({ hasError: false });
               window.location.reload();
             }}
-            className="px-6 py-2.5 bg-[#0A84FF] hover:bg-[#0070E0] text-white rounded-2xl font-semibold text-[15px] ios-press cursor-pointer"
+            className="min-h-[44px] px-6 py-2.5 bg-[#0A84FF] hover:bg-[#0070E0] text-white rounded-full font-semibold text-[15px] active:opacity-75 transition-opacity duration-150 cursor-pointer"
           >
             Refresh
           </button>

@@ -62,15 +62,15 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
         ref={rootRef}
         id="ios-language-screen"
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
+        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#FFFFFF] dark:bg-[#000000] text-black dark:text-white select-none"
       >
         <IosNavHeader
           title={t('settings_language', 'Language')}
           largeTitle={t('settings_language', 'Language')}
           scrolled={isScrolled}
           left={<BackButton id="btn-language-back" onClick={onBack} />}
-          unscrolledBgClassName="bg-[#F2F2F7]/80 dark:bg-black/80 backdrop-blur-xl"
-          scrolledBgClassName="bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl"
+          unscrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
+          scrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
           subContent={
             <SearchBar
               value={searchQuery}
@@ -82,7 +82,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
           }
         />
 
-        <main className="flex-1 w-full max-w-2xl mx-auto pb-12 space-y-3 pt-1">
+        <main className="flex-1 w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-3 pt-1">
           <IosLargeTitle
             title={t('settings_language', 'Language')}
             collapsed={isScrolled}
@@ -97,7 +97,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
               onAction={() => setSearchQuery('')}
             />
           ) : (
-            <InsetGroupedSection insetDivider="text">
+            <InsetGroupedSection variant="plain" insetDivider="text">
               {filteredLanguages.map((lang) => {
                 const isSelected = language === lang.code;
                 return (

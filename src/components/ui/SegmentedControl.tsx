@@ -38,7 +38,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`w-full grid rounded-[9px] bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] p-[2px] ${className}`}
+      className={`w-full grid rounded-full bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] p-[2px] ${className}`}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {options.map((opt) => {
@@ -53,12 +53,12 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(opt.id)}
             className="relative -my-[6px] py-[6px] min-h-[44px] flex items-center justify-center cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-none group"
           >
-            <span className="relative w-full h-[30px] flex items-center justify-center px-2 rounded-[7px] z-10 overflow-hidden">
+            <span className="relative w-full h-[30px] flex items-center justify-center px-2 rounded-full z-10 overflow-hidden">
               {isActive && (
                 <motion.span
                   layoutId={layoutId}
                   transition={transition}
-                  className="absolute inset-0 rounded-[7px] bg-white dark:bg-[#636366]/65 shadow-[0_1px_3px_rgba(0,0,0,0.12),0_1px_2px_rgba(0,0,0,0.06)] -z-10"
+                  className="absolute inset-0 rounded-full bg-white dark:bg-[#636366]/65 shadow-[0_1px_3px_rgba(0,0,0,0.12),0_1px_2px_rgba(0,0,0,0.06)] -z-10"
                 />
               )}
               <span

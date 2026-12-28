@@ -138,24 +138,25 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
         ref={rootRef}
         id="account-information-screen"
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
+        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#FFFFFF] dark:bg-[#000000] text-black dark:text-white select-none"
       >
         <IosNavHeader
           title={t('account_information', 'Account Information')}
           largeTitle={t('account_information', 'Account Information')}
           scrolled={isScrolled}
           left={<BackButton id="account-info-back-btn" onClick={onBack} />}
-          unscrolledBgClassName="bg-[#F2F2F7]/80 dark:bg-black/80 backdrop-blur-xl"
-          scrolledBgClassName="bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl"
+          unscrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
+          scrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
         />
 
-        <main className="flex-1 w-full max-w-2xl mx-auto pb-12 space-y-6 pt-1">
+        <main className="flex-1 w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-6 pt-1">
           <IosLargeTitle
             title={t('account_information', 'Account Information')}
             collapsed={isScrolled}
           />
 
           <InsetGroupedSection
+            variant="plain"
             title={t('email_and_verification', 'Email & Verification')}
             insetDivider="text"
           >
@@ -224,6 +225,7 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
 
           {infoRows.length > 0 && (
             <InsetGroupedSection
+              variant="plain"
               title={t('settings_account', 'Account')}
               insetDivider="text"
             >

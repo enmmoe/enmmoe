@@ -496,7 +496,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
           maxLength={40}
           value={caption}
           onChange={(e) => setCaption(e.target.value)}
-          placeholder={t('photo_caption_placeholder', 'Add handwritten caption (optional)...')}
+          placeholder={t('photo_caption_placeholder', 'Add handwritten caption')}
           className="w-full h-10 px-3.5 rounded-xl bg-[#F5F2F6] dark:bg-[#1E1C26] text-[14px] border border-black/8 dark:border-white/10"
         />
 

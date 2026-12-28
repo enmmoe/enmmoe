@@ -250,11 +250,11 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
       title={tab === 'archive' ? 'Story Archive' : 'Close Friends'}
     >
       <div className="px-4 py-4 space-y-4">
-        <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
+        <div className="grid grid-cols-2 p-1 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E]">
           <button
             type="button"
             onClick={() => setTab('archive')}
-            className={`py-1.5 rounded-lg text-[13px] font-semibold cursor-pointer ${
+            className={`py-1.5 px-3 rounded-full text-[13px] font-semibold cursor-pointer ${
               tab === 'archive'
                 ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
                 : 'text-[#636366] dark:text-[#98989D]'
@@ -265,7 +265,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('close_friends')}
-            className={`py-1.5 rounded-lg text-[13px] font-semibold cursor-pointer ${
+            className={`py-1.5 px-3 rounded-full text-[13px] font-semibold cursor-pointer ${
               tab === 'close_friends'
                 ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
                 : 'text-[#636366] dark:text-[#98989D]'

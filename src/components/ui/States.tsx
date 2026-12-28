@@ -13,7 +13,7 @@ export const EmptyState: React.FC<{
   className?: string;
 }> = ({ icon, title, description, actionLabel, onAction, className = '' }) => (
   <div className={`py-14 px-6 flex flex-col items-center justify-center text-center ${className}`}>
-    <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#636366] dark:text-[#98989D] mb-3.5">
+    <div className="w-16 h-16 rounded-full bg-[#767680]/[0.10] dark:bg-[#767680]/[0.20] flex items-center justify-center text-[#636366] dark:text-[#98989D] mb-3.5">
       {icon}
     </div>
     <h3 className="text-[18px] font-semibold text-black dark:text-white">{title}</h3>
@@ -48,7 +48,7 @@ export const ErrorState: React.FC<{
   const resolvedRetry = retryLabel ?? t('try_again', 'Try Again');
   return (
     <div className={`py-14 px-6 flex flex-col items-center justify-center text-center ${className}`}>
-      <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#FF9500] mb-3.5">
+      <div className="w-16 h-16 rounded-full bg-[#767680]/[0.10] dark:bg-[#767680]/[0.20] flex items-center justify-center text-[#FF9500] mb-3.5">
         <AppIcon icon={AlertTriangle} size="hero" />
       </div>
       <h3 className="text-[18px] font-semibold text-black dark:text-white">{resolvedTitle}</h3>

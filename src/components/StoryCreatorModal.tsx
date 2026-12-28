@@ -476,14 +476,14 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     saveStoryDraft(null);
                     setSavedDraftPrompt(null);
                   }}
-                  className="px-2.5 py-1 rounded-lg text-[12px] text-[#636366] dark:text-[#98989D] hover:text-white cursor-pointer"
+                  className="px-3.5 py-1 rounded-full text-[12px] text-[#636366] dark:text-[#98989D] hover:text-white cursor-pointer"
                 >
                   {t('discard', 'Discard')}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyDraft(savedDraftPrompt)}
-                  className="px-3 py-1 rounded-lg bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer"
+                  className="px-4 py-1 rounded-full bg-[#0A84FF] text-white text-[12px] font-semibold cursor-pointer"
                 >
                   {t('resume', 'Resume')}
                 </button>
@@ -822,7 +822,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="button"
                 onClick={handleUndoDraw}
                 aria-label={t('undo_brush_stroke', 'Undo brush stroke')}
-                className="px-2.5 py-1 rounded-lg bg-white/15 text-[12px] flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1 rounded-full bg-white/15 text-[12px] flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{t('undo', 'Undo')}</span>
@@ -830,7 +830,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
               <button
                 type="button"
                 onClick={handleClearDraw}
-                className="px-2.5 py-1 rounded-lg bg-white/15 text-[12px] cursor-pointer"
+                className="px-3 py-1 rounded-full bg-white/15 text-[12px] cursor-pointer"
               >
                 Clear
               </button>
@@ -1007,7 +1007,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   key={sz}
                   type="button"
                   onClick={() => setDraftOverlaySize(sz)}
-                  className={`px-3 py-1.5 rounded-xl text-[13px] font-semibold cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full text-[13px] font-semibold cursor-pointer ${
                     draftOverlaySize === sz
                       ? 'bg-[#0A84FF] text-white'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
@@ -1030,7 +1030,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     key={a.id}
                     type="button"
                     onClick={() => setDraftOverlayAlign(a.id)}
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer ${
+                    className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${
                       draftOverlayAlign === a.id
                         ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
@@ -1064,7 +1064,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                   key={bg}
                   type="button"
                   onClick={() => setDraftOverlayBg(bg)}
-                  className={`px-2.5 py-1.5 rounded-xl text-[12px] font-medium capitalize cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full text-[12px] font-medium capitalize cursor-pointer ${
                     draftOverlayBg === bg
                       ? 'bg-[#0A84FF] text-white'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#636366] dark:text-[#98989D]'
@@ -1307,7 +1307,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 type="text"
                 value={linkLabelInput}
                 onChange={(e) => setLinkLabelInput(e.target.value)}
-                placeholder={t('button_label_example', 'Button label (e.g. Read Episode)')}
+                placeholder={t('button_label_example', 'Button label')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] outline-none"
               />
               <div className="flex gap-2">
@@ -1359,7 +1359,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     key={hrs}
                     type="button"
                     onClick={() => setCountdownHours(hrs)}
-                    className={`py-2 rounded-xl text-[13px] font-semibold cursor-pointer ${
+                    className={`py-2 px-3 rounded-full text-[13px] font-semibold cursor-pointer ${
                       countdownHours === hrs
                         ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#2C2C2E]'
@@ -1413,7 +1413,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     key={em}
                     type="button"
                     onClick={() => setSliderEmoji(em)}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer ${
+                    className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer active:opacity-75 transition-opacity duration-150 ${
                       sliderEmoji === em
                         ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#2C2C2E]'
@@ -1474,7 +1474,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
             type="text"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            placeholder={t('add_location_optional', 'Add location (optional)')}
+            placeholder={t('add_location_optional', 'Add location')}
             className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white outline-none"
           />
           <Button variant="primary" size="md" fullWidth onClick={() => setActiveTool(null)}>
@@ -1540,7 +1540,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
           <div className="p-4 space-y-4">
             <div className="space-y-2">
               <p className="text-[12px] font-semibold text-[#636366] dark:text-[#98989D] uppercase">{t('who_can_see', 'Who Can See')}</p>
-              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E]">
                 {[
                   { id: 'everyone' as const, label: 'Everyone' },
                   { id: 'subscribers' as const, label: 'Subscribers' },
@@ -1550,7 +1550,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setAudience(opt.id)}
-                    className={`py-2 rounded-lg text-[13px] font-semibold cursor-pointer ${
+                    className={`py-2 px-2.5 rounded-full text-[13px] font-semibold cursor-pointer ${
                       audience === opt.id
                         ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
                         : 'text-[#636366] dark:text-[#98989D]'
@@ -1571,7 +1571,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
 
             <div className="space-y-2">
               <p className="text-[12px] font-semibold text-[#636366] dark:text-[#98989D] uppercase">{t('allow_replies', 'Allow Replies')}</p>
-              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]">
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E]">
                 {[
                   { id: 'everyone' as const, label: t('everyone', 'Everyone') },
                   { id: 'subscribers' as const, label: t('subscribers', 'Subscribers') },
@@ -1581,7 +1581,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setReplyPermission(opt.id)}
-                    className={`py-2 rounded-lg text-[13px] font-semibold cursor-pointer ${
+                    className={`py-2 px-2.5 rounded-full text-[13px] font-semibold cursor-pointer ${
                       replyPermission === opt.id
                         ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
                         : 'text-[#636366] dark:text-[#98989D]'

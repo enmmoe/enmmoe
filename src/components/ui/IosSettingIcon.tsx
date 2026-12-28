@@ -2,7 +2,12 @@ import React from 'react';
 import { ENMMOE_ICON_WEIGHT } from './Icon';
 
 export interface IosSettingIconProps {
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number | string }>;
+  icon: React.ComponentType<{
+    className?: string;
+    strokeWidth?: number | string;
+    strokeLinecap?: 'butt' | 'round' | 'square' | 'inherit';
+    strokeLinejoin?: 'miter' | 'round' | 'bevel' | 'inherit';
+  }>;
   bg: string;
 }
 
@@ -15,6 +20,11 @@ export const IosSettingIcon: React.FC<IosSettingIconProps> = ({ icon: Icon, bg }
     className="w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 text-white"
     style={{ backgroundColor: bg }}
   >
-    <Icon className="w-[17px] h-[17px]" strokeWidth={ENMMOE_ICON_WEIGHT.regular} />
+    <Icon
+      className="w-[17px] h-[17px]"
+      strokeWidth={ENMMOE_ICON_WEIGHT.regular}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </span>
 );

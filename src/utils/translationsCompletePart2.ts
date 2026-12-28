@@ -309,11 +309,11 @@ export const COMPLETE_TRANSLATIONS_PART2: Record<string, Record<LanguageCode, st
     ti: 'መግለጺ ዛንታ...', tr: 'Hikaye açıklaması…', uk: 'Підпис історії…', ur: 'اسٹوری کیپشن...', vi: 'Chú thích tin...', zh: '快拍文案…',
   },
   location_optional: {
-    en: 'Location (optional)', am: 'ቦታ (አማራጭ)', ar: 'الموقع (اختياري)', bn: 'অবস্থান (ঐচ্ছিক)', de: 'Ort (optional)', es: 'Ubicación (opcional)',
-    fa: 'مکان (اختیاری)', fil: 'Lokasyon (opsyonal)', fr: 'Lieu (facultatif)', hi: 'स्थान (वैकल्पिक)', id: 'Lokasi (opsional)', it: 'Luogo (facoltativo)',
-    ja: '場所（任意）', ko: '위치 (선택)', my: 'တည်နေရာ (ရွေးချယ်နိုင်)', nl: 'Locatie (optioneel)', om: 'Iddoo (dirqama miti)', pl: 'Lokalizacja (opcj.)',
-    pt: 'Local (opcional)', ru: 'Место (необязательно)', so: 'Goob (ikhtiyaari)', sw: 'Mahali (si lazima)', th: 'สถานที่ (ไม่บังคับ)',
-    ti: 'ቦታ (ኣማራጺ)', tr: 'Konum (isteğe bağlı)', uk: 'Місце (необовʼязково)', ur: 'مقام (اختیاری)', vi: 'Vị trí (tùy chọn)', zh: '位置（可选）',
+    en: 'Location', am: 'ቦታ', ar: 'الموقع', bn: 'অবস্থান', de: 'Ort', es: 'Ubicación',
+    fa: 'مکان', fil: 'Lokasyon', fr: 'Lieu', hi: 'स्थान', id: 'Lokasi', it: 'Luogo',
+    ja: '場所', ko: '위치', my: 'တည်နေရာ', nl: 'Locatie', om: 'Iddoo', pl: 'Lokalizacja',
+    pt: 'Local', ru: 'Место', so: 'Goob', sw: 'Mahali', th: 'สถานที่',
+    ti: 'ቦታ', tr: 'Konum', uk: 'Місце', ur: 'مقام', vi: 'Vị trí', zh: '位置',
   },
   highlight_name_example: {
     en: 'e.g. Behind the Scenes', am: 'ምሳሌ: ከትዕይንት በስተጀርባ', ar: 'مثل: خلف الكواليس', bn: 'যেমন: পর্দার আড়ালে', de: 'z. B. Hinter den Kulissen',

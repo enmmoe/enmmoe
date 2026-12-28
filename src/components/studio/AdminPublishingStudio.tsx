@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import { BackButton } from '../BackButton';
-import { EmptyState, ErrorState, SkeletonBox } from '../ui';
+import { AppIcon, EmptyState, ErrorState, SkeletonBox } from '../ui';
 import { WebtoonReaderModal } from '../WebtoonReaderModal';
 import { useBackLayer } from '../../navigation/NavigationContext';
 import { useLanguage } from '../../utils/i18n';
@@ -487,7 +487,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
           </div>
         ) : accessDenied ? (
           <EmptyState
-            icon={<ShieldAlert className="w-7 h-7" />}
+            icon={<AppIcon icon={ShieldAlert} size="hero" />}
             title={t('studio_access_denied_title', 'Owner access required')}
             description={t(
               'studio_access_denied_desc',
@@ -511,7 +511,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
             {/* Migration Pending Notice */}
             {!status.catalogReady && (
               <div className="p-3.5 rounded-2xl bg-[#FF9500]/12 border border-[#FF9500]/25 flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-[#FF9500] shrink-0 mt-0.5" />
+                <AppIcon icon={AlertTriangle} size="md" className="text-[#FF9500] mt-0.5" />
                 <div className="space-y-0.5 text-[13px]">
                   <p className="font-semibold text-black dark:text-white">
                     {t('studio_catalog_pending_title', 'Catalog setup pending')}
@@ -529,7 +529,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
             {/* Storage Capability Notice */}
             {status.catalogReady && !status.storage.configured && (
               <div className="p-3.5 rounded-2xl bg-[#0A84FF]/10 border border-[#0A84FF]/20 flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-[#0A84FF] shrink-0 mt-0.5" />
+                <AppIcon icon={AlertTriangle} size="md" className="text-[#0A84FF] mt-0.5" />
                 <div className="space-y-0.5 text-[13px]">
                   <p className="font-semibold text-black dark:text-white">
                     {t('studio_storage_unconfigured_title', 'Media storage not configured')}

@@ -1,30 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { motion } from 'motion/react';
 import {
   Bookmark,
   ExternalLink,
   Gamepad2,
   Heart,
-  Image as ImageIcon,
   MessageCircle,
-  Plus,
   Repeat2,
   Search,
-  X,
+  SquarePen,
 } from 'lucide-react';
 import { ReactionType, SocialPost, Story, User } from '../types';
-import { useCachedCatalogSnapshot } from '../utils/useWebtoonCatalog';
 import { formatLocalizedTime, useLanguage } from '../utils/i18n';
+import { IOS_SPRING_SNAP, getEffectiveTransition } from '../utils/motion';
 import { triggerHaptic } from '../utils/telegram';
 import { EmojiText } from './AppleEmoji';
 import { EnmmoeLogo } from './EnmmoeLogo';
 import {
   AppIcon,
   Avatar,
-  SegmentedControl,
   SmartImage,
   VerifiedBadge,
   useNearestScrollScrolled,
-  useToast,
 } from './ui';
 import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
@@ -62,7 +59,6 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
   currentUser,
   stories,
   posts,
-  onPublishPost,
   onOpenStory,
   onOpenAuthorStory,
   onOpenCreate,
@@ -79,19 +75,12 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
   onOpenUserProfile,
 }) => {
   const { language, t } = useLanguage();
-  const { showToast } = useToast();
-  const cachedCatalog = useCachedCatalogSnapshot();
 
   const rootRef = useRef<HTMLDivElement>(null);
   const isScrolled = useNearestScrollScrolled(rootRef, 10);
 
   // X/TikTok-style feed control
   const [feedScope, setFeedScope] = useState<'for_you' | 'following'>('for_you');
-
-  // X-style inline post composer state
-  const [composerText, setComposerText] = useState('');
-  const [composerMediaUrl, setComposerMediaUrl] = useState('');
-  const [showMediaTray, setShowMediaTray] = useState<'none' | 'artwork'>('none');
 
   const [heartPopPostId, setHeartPopPostId] = useState<string | null>(null);
   const lastPostTapRef = useRef<{ postId: string; ts: number; x: number; y: number } | null>(null);
@@ -126,28 +115,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
     }
   };
 
-  const handlePublishInlinePost = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = composerText.trim();
-    if (!trimmed && !composerMediaUrl) return;
-    onPublishPost?.({
-      content: trimmed,
-      mediaType: composerMediaUrl ? 'photo' : 'text',
-      mediaUrls: composerMediaUrl ? [composerMediaUrl] : [],
-      tags: ['enmmoe'],
-    });
-    setComposerText('');
-    setComposerMediaUrl('');
-    setShowMediaTray('none');
-    showToast(t('status_updated', 'Posted to enmmoe+'), { type: 'success', durationMs: 1800 });
-  };
-
   const formatRelativeTime = (ts: number) => formatLocalizedTime(ts, language);
-
-  const quickArtworkPool = cachedCatalog
-    .map((s) => s.coverUrl)
-    .filter((u) => typeof u === 'string' && u.trim().length > 0)
-    .slice(0, 6);
 
   return (
     <div
@@ -177,8 +145,21 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
             />
           </h1>
 
-          {/* Far Right: Game, Search Entry & Notifications Heart */}
+          {/* Far Right: Compose, Game, Search Entry & Notifications Heart */}
           <div className="flex items-center justify-end gap-0.5 shrink-0 -me-2.5">
+            {onOpenCreate && (
+              <button
+                id="pulse-create-btn"
+                type="button"
+                onClick={onOpenCreate}
+                aria-label={t('create_post', 'Create Post')}
+                title={t('create_post', 'Create Post')}
+                className="w-[44px] h-[44px] rounded-full flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+              >
+                <AppIcon icon={SquarePen} size="lg" weight="regular" />
+              </button>
+            )}
+
             {onOpenGame && (
               <button
                 id="enmmoe-plus-game-btn"
@@ -186,7 +167,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 onClick={onOpenGame}
                 aria-label={t('nav_game', 'Play Game')}
                 title={t('nav_game', 'Play Game')}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
               >
                 <AppIcon icon={Gamepad2} size="lg" />
               </button>
@@ -238,144 +219,60 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
             if (onOpenCreateStory) onOpenCreateStory();
             else if (onOpenCreate) onOpenCreate();
           }}
-          className="pt-0.5 pb-2"
+          className="pt-0.5 pb-1.5"
         />
 
-        {/* 2. X-Style Text & Media Post Composer */}
-        <form
-          id="enmmoe-plus-composer"
-          onSubmit={handlePublishInlinePost}
-          className="px-4 py-3.5 border-t-[0.5px] border-b-[0.5px] border-black/[0.08] dark:border-white/[0.12]"
+        {/* 2. Borderless Minimalist For You / Subscribed Feed Switcher */}
+        <div
+          role="tablist"
+          aria-label={t('feed_view', 'Feed view')}
+          className="px-4 flex items-center justify-center gap-8 border-b-[0.5px] border-black/[0.08] dark:border-white/[0.12]"
         >
-          <div className="flex items-start gap-3">
-            <button
-              type="button"
-              onClick={() => onOpenUserProfile?.(currentUser)}
-              aria-label={currentUser.name}
-              className="shrink-0 cursor-pointer ios-press bg-transparent border-0 p-0"
-            >
-              <Avatar src={currentUser.avatar} name={currentUser.name} size="sm" />
-            </button>
-
-            <div className="flex-1 min-w-0">
-              <textarea
-                id="enmmoe-plus-composer-input"
-                value={composerText}
-                onChange={(e) => setComposerText(e.target.value)}
-                placeholder={t('whats_on_your_mind', "What's happening?")}
-                rows={2}
-                className="w-full bg-transparent border-0 text-[16px] leading-snug text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] resize-none outline-none select-text"
-              />
-
-              {composerMediaUrl && (
-                <div className="relative mt-2 mb-3 rounded-2xl overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E] max-h-64">
-                  <img
-                    src={composerMediaUrl}
-                    alt="Attachment preview"
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full max-h-64 object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setComposerMediaUrl('')}
-                    aria-label={t('remove_image', 'Remove image')}
-                    className="absolute top-1.5 end-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center">
-                      <AppIcon icon={X} size="sm" />
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {showMediaTray === 'artwork' && quickArtworkPool.length > 0 && (
-                <div
-                  style={{ touchAction: 'pan-x pan-y', overscrollBehaviorX: 'contain' }}
-                  className="flex items-center gap-2 overflow-x-auto no-scrollbar py-2"
-                >
-                  {quickArtworkPool.map((url, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setComposerMediaUrl(url);
-                        setShowMediaTray('none');
-                      }}
-                      className="w-14 h-14 rounded-xl overflow-hidden shrink-0 cursor-pointer ios-press"
-                    >
-                      <SmartImage src={url} alt={`Media ${idx + 1}`} aspectClassName="w-full h-full" />
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-2">
-                <div className="flex items-center gap-1 -ms-2">
-                  {quickArtworkPool.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setShowMediaTray((prev) => (prev === 'artwork' ? 'none' : 'artwork'))
-                      }
-                      aria-label={t('attach_photo', 'Attach photo')}
-                      className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
-                        showMediaTray === 'artwork'
-                          ? 'text-[#0A84FF]'
-                          : 'text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF]'
-                      }`}
-                    >
-                      <AppIcon icon={ImageIcon} size="md" />
-                    </button>
-                  )}
-
-                  {onOpenCreate && (
-                    <button
-                      id="pulse-create-btn"
-                      type="button"
-                      onClick={onOpenCreate}
-                      aria-label={t('more_post_options', 'More post options')}
-                      title={t('poll_link_or_story', 'Poll, Link or Story')}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF] cursor-pointer"
-                    >
-                      <AppIcon icon={Plus} size="md" />
-                    </button>
-                  )}
-                </div>
-
-                <button
-                  id="enmmoe-plus-post-submit"
-                  type="submit"
-                  disabled={!composerText.trim() && !composerMediaUrl}
-                  className="min-h-[44px] px-5 rounded-[14px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold cursor-pointer active:scale-[0.98] transition-[transform,background-color] disabled:opacity-40"
-                >
-                  {t('post', 'Post')}
-                </button>
-              </div>
-            </div>
-          </div>
-        </form>
-
-        {/* 3. Native iOS SegmentedControl For You / Following Switcher */}
-        <div className="px-4 py-2 border-b-[0.5px] border-black/[0.08] dark:border-white/[0.12]">
-          <SegmentedControl<'for_you' | 'following'>
-            layoutId="pulse-feed-scope"
-            ariaLabel={t('feed_view', 'Feed view')}
-            value={feedScope}
-            onChange={setFeedScope}
-            options={[
+          {(
+            [
               {
-                id: 'for_you',
+                id: 'for_you' as const,
                 label: t('feed_for_you', 'For You'),
                 buttonId: 'pulse-feed-tab-for_you',
               },
               {
-                id: 'following',
-                label: t('following', 'Following'),
+                id: 'following' as const,
+                label: t('following', 'Subscribed'),
                 buttonId: 'pulse-feed-tab-following',
               },
-            ]}
-          />
+            ] as const
+          ).map((tab) => {
+            const isActive = feedScope === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={tab.buttonId}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setFeedScope(tab.id)}
+                className="relative min-h-[40px] px-2 flex items-center justify-center bg-transparent border-0 cursor-pointer active:opacity-70 transition-opacity focus-visible:outline-none"
+              >
+                <span
+                  className={`text-[15px] tracking-tight whitespace-nowrap transition-colors ${
+                    isActive
+                      ? 'font-semibold text-[#000000] dark:text-[#FFFFFF]'
+                      : 'font-medium text-[#636366] dark:text-[#98989D]'
+                  }`}
+                >
+                  {tab.label}
+                </span>
+                {isActive && (
+                  <motion.span
+                    layoutId="pulse-feed-scope"
+                    transition={getEffectiveTransition(IOS_SPRING_SNAP)}
+                    aria-hidden="true"
+                    className="absolute bottom-0 inset-x-0 mx-auto w-6 h-[2px] rounded-full bg-[#0A84FF]"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <section aria-label={t('enmmoe_plus_feed', 'enmmoe+ Feed')} className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -551,7 +448,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                               key={opt.id}
                               type="button"
                               onClick={() => onVotePoll?.(post.id, opt.id)}
-                              className={`w-full px-3.5 py-2.5 rounded-xl text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
+                              className={`w-full px-4 py-2.5 rounded-full text-[14px] font-medium flex items-center justify-between cursor-pointer ios-press ${
                                 voted
                                   ? 'bg-[#0A84FF]/12 text-[#0A84FF] font-semibold'
                                   : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'

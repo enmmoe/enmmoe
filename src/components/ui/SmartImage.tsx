@@ -135,7 +135,7 @@ export const SmartImage: React.FC<SmartImageProps> = React.memo(({
                 e.stopPropagation();
                 setRetryCount((c) => c + 1);
               }}
-              className="mt-1 min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] text-[13px] font-medium text-[#0A84FF] active:scale-95 transition-transform cursor-pointer"
+              className="mt-1 min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] text-[13px] font-medium text-[#0A84FF] active:scale-95 transition-transform cursor-pointer"
             >
               <AppIcon icon={RefreshCw} size="xs" />
               <span>{t('retry', 'Retry')}</span>

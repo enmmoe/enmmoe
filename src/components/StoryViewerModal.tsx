@@ -570,7 +570,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     vid.load();
                   }
                 }}
-                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[14px] font-semibold cursor-pointer border-0 ios-press"
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-[14px] font-semibold cursor-pointer border-0 ios-press"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>{t('retry', 'Retry')}</span>
@@ -645,14 +645,14 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                       isVerified: found?.isVerified,
                     });
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-white text-black font-bold text-[14px] shadow-lg cursor-pointer ios-press"
+                  className="px-4 py-1.5 rounded-full bg-white text-black font-bold text-[14px] shadow-lg cursor-pointer ios-press"
                 >
                   @{st.username}
                 </button>
               )}
 
               {st.type === 'location' && (
-                <div className="px-3.5 py-1.5 rounded-xl bg-black/70 backdrop-blur-md border border-white/15 text-white text-[13px] font-semibold flex items-center gap-1.5 shadow-lg">
+                <div className="px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-white text-[13px] font-semibold flex items-center gap-1.5 shadow-lg">
                   <MapPin className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                   <span>{st.label}</span>
                 </div>
@@ -663,7 +663,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   href={safeLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2 rounded-xl bg-white text-black text-[13px] font-semibold flex items-center gap-1.5 shadow-lg ios-press"
+                  className="px-4 py-2 rounded-full bg-white text-black text-[13px] font-semibold flex items-center gap-1.5 shadow-lg ios-press"
                 >
                   <LinkIcon className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
                   <span>{st.label || 'Open Link'}</span>
@@ -690,7 +690,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                         durationMs: 1600,
                       });
                     }}
-                    className={`mt-2 w-full py-1.5 rounded-lg text-[12px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                    className={`mt-2 w-full py-1.5 rounded-full text-[12px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer ${
                       isReminded ? 'bg-[#0A84FF] text-white' : 'bg-white/15 text-white'
                     }`}
                   >
@@ -731,7 +731,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                       <button
                         type="submit"
                         disabled={!(questionDrafts[st.id] || '').trim()}
-                        className="w-9 h-9 rounded-xl bg-[#0A84FF] text-white flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                        className="w-9 h-9 rounded-full bg-[#0A84FF] text-white flex items-center justify-center disabled:opacity-40 cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" />
                       </button>
@@ -1305,7 +1305,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             type="text"
             value={editLocation}
             onChange={(e) => setEditLocation(e.target.value)}
-            placeholder={t('location_optional', 'Location (optional)')}
+            placeholder={t('location_optional', 'Location')}
             className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[15px] text-black dark:text-white outline-none"
           />
 

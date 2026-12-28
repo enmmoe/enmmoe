@@ -105,12 +105,13 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
       title={t('activity', 'Activity')}
       largeTitle={t('activity', 'Activity')}
       bgClassName="bg-[#F2F2F7] dark:bg-black"
+      headerBgClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl"
       headerRight={
         <button
           type="button"
           onClick={onMarkAllAsRead}
           disabled={unreadCount === 0}
-          className="min-h-[44px] text-[14px] font-medium text-[#0A84FF] disabled:text-[#636366] dark:text-[#98989D] disabled:opacity-55 inline-flex items-center gap-1 px-2.5 rounded-lg cursor-pointer disabled:cursor-default ios-press"
+          className="min-h-[44px] text-[14px] font-medium text-[#0A84FF] disabled:text-[#636366] dark:text-[#98989D] disabled:opacity-55 inline-flex items-center gap-1 px-3.5 rounded-full cursor-pointer disabled:cursor-default ios-press"
         >
           <AppIcon icon={CheckCheck} size="sm" />
           <span>{t('read_all', 'Read all')}</span>

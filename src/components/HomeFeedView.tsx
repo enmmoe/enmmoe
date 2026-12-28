@@ -293,7 +293,7 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
             id={`hero-read-now-btn-${index}`}
             type="button"
             onClick={(e) => (isComingSoon ? onOpenSeries(item) : onReadNow(item, e))}
-            className="h-[44px] px-4 rounded-[14px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[15px] font-semibold inline-flex items-center justify-center active:scale-[0.98] transition-[transform,background-color] cursor-pointer whitespace-nowrap touch-manipulation"
+            className="h-[44px] px-5 rounded-full bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[15px] font-semibold inline-flex items-center justify-center active:scale-[0.98] transition-[transform,background-color] cursor-pointer whitespace-nowrap touch-manipulation"
           >
             {isComingSoon ? comingSoonLabel : readNowLabel}
           </button>
@@ -303,7 +303,7 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
             type="button"
             aria-pressed={isSubscribed}
             onClick={(e) => onToggleSubscribe(item, e)}
-            className={`h-[44px] px-4 rounded-[14px] text-[15px] font-semibold inline-flex items-center justify-center active:scale-[0.98] transition-[transform,background-color] cursor-pointer whitespace-nowrap touch-manipulation ${
+            className={`h-[44px] px-5 rounded-full text-[15px] font-semibold inline-flex items-center justify-center active:scale-[0.98] transition-[transform,background-color] cursor-pointer whitespace-nowrap touch-manipulation ${
               isSubscribed
                 ? 'bg-white text-black'
                 : 'bg-white/20 hover:bg-white/28 text-white backdrop-blur-md'
@@ -1026,7 +1026,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
                       liveContinueReading[0].episodeNumber
                     )
                   }
-                  className="min-h-[44px] px-4 rounded-[14px] bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold shrink-0 cursor-pointer active:scale-[0.98] transition-[transform,background-color] whitespace-nowrap"
+                  className="min-h-[44px] px-5 rounded-full bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[14px] font-semibold shrink-0 cursor-pointer active:scale-[0.98] transition-[transform,background-color] whitespace-nowrap"
                 >
                   {t('continue', 'Resume')}
                 </button>

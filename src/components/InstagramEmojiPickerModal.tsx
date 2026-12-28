@@ -535,7 +535,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
                     triggerHaptic('light');
                     setActiveCategory(cat.id);
                   }}
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-all cursor-pointer border ${
+                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-opacity duration-150 active:opacity-75 cursor-pointer border ${
                     isActive
                       ? 'bg-[#0A84FF] text-white border-[#0A84FF] shadow-sm'
                       : isLight
@@ -545,7 +545,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
                   title={cat.label}
                   aria-label={cat.label}
                 >
-                  <IconComp className="w-4 h-4" />
+                  <IconComp className="w-4 h-4" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
                 </button>
               );
             })}
@@ -568,7 +568,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
                     onClick={() => handleEmojiClick(item.char)}
                     title={item.name}
                     aria-label={item.name}
-                    className={`p-1.5 rounded-xl transition-all flex items-center justify-center cursor-pointer select-none active:scale-85 ${
+                    className={`p-1.5 rounded-full transition-opacity duration-150 flex items-center justify-center cursor-pointer select-none active:opacity-75 ${
                       isLight
                         ? 'hover:bg-zinc-200/80'
                         : 'hover:bg-white/10'

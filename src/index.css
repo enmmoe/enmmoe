@@ -84,6 +84,20 @@
     transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  html:not(.dark)[data-grouped-canvas="true"],
+  html:not(.dark)[data-grouped-canvas="true"] body,
+  html:not(.dark)[data-grouped-canvas="true"] #root {
+    --ios-bg: #F2F2F7;
+    background-color: #F2F2F7;
+  }
+
+  html.dark[data-grouped-canvas="true"],
+  html.dark[data-grouped-canvas="true"] body,
+  html.dark[data-grouped-canvas="true"] #root {
+    --ios-bg: #000000;
+    background-color: #000000;
+  }
+
   *,
   ::before,
   ::after {
@@ -293,9 +307,19 @@ html.reduce-transparency:not(.dark) [class*="bg-white/"][class*="backdrop-blur"]
   background-color: #FFFFFF !important;
 }
 
+html.reduce-transparency:not(.dark) header[class*="bg-[#F2F2F7]/"],
+html.reduce-transparency:not(.dark) nav[class*="bg-[#F2F2F7]/"],
+html.reduce-transparency:not(.dark) [class*="bg-[#F2F2F7]/"][class*="backdrop-blur"] {
+  background-color: #F2F2F7 !important;
+}
+
 html.dark.reduce-transparency header[class*="bg-black/"],
-html.dark.reduce-transparency header[class*="bg-[#1C1C1E]/"],
 html.dark.reduce-transparency nav[class*="bg-black/"],
+html.dark.reduce-transparency [class*="bg-black/"][class*="backdrop-blur"] {
+  background-color: #000000 !important;
+}
+
+html.dark.reduce-transparency header[class*="bg-[#1C1C1E]/"],
 html.dark.reduce-transparency nav[class*="bg-[#1C1C1E]/"],
 html.dark.reduce-transparency [class*="bg-[#1C1C1E]/"][class*="backdrop-blur"],
 html.dark.reduce-transparency [class*="bg-[#2C2C2E]/"][class*="backdrop-blur"] {
@@ -316,9 +340,19 @@ html.dark.reduce-transparency [class*="bg-[#2C2C2E]/"][class*="backdrop-blur"] {
     background-color: #FFFFFF !important;
   }
 
+  html:not(.dark) header[class*="bg-[#F2F2F7]/"],
+  html:not(.dark) nav[class*="bg-[#F2F2F7]/"],
+  html:not(.dark) [class*="bg-[#F2F2F7]/"][class*="backdrop-blur"] {
+    background-color: #F2F2F7 !important;
+  }
+
   html.dark header[class*="bg-black/"],
-  html.dark header[class*="bg-[#1C1C1E]/"],
   html.dark nav[class*="bg-black/"],
+  html.dark [class*="bg-black/"][class*="backdrop-blur"] {
+    background-color: #000000 !important;
+  }
+
+  html.dark header[class*="bg-[#1C1C1E]/"],
   html.dark nav[class*="bg-[#1C1C1E]/"],
   html.dark [class*="bg-[#1C1C1E]/"][class*="backdrop-blur"],
   html.dark [class*="bg-[#2C2C2E]/"][class*="backdrop-blur"] {

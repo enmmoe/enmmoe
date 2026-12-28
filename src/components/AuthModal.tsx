@@ -535,10 +535,10 @@ const GROUPED_ROW =
 const GROUPED_INPUT =
   'flex-1 min-w-0 bg-transparent border-0 text-[16px] leading-[1.35] text-black dark:text-white placeholder-[#636366] dark:placeholder-[#98989D] outline-none focus-visible:outline-none text-start py-3';
 
-const PRIMARY_AUTH_BTN = '!h-[50px] !min-h-[50px] !rounded-[14px] active:scale-[0.98]';
+const PRIMARY_AUTH_BTN = '!h-[50px] !min-h-[50px] !rounded-full active:scale-[0.98] active:opacity-75 transition-all duration-150';
 
 const SECONDARY_AUTH_BTN =
-  '!h-[50px] !min-h-[50px] !rounded-[14px] !bg-[#FFFFFF] hover:!bg-[#E5E5EA]/60 dark:!bg-[#1C1C1E] dark:hover:!bg-[#2C2C2E] border border-[#E5E5EA] dark:border-[#38383A] active:scale-[0.98]';
+  '!h-[50px] !min-h-[50px] !rounded-full !bg-[#FFFFFF] hover:!bg-[#E5E5EA]/60 dark:!bg-[#1C1C1E] dark:hover:!bg-[#2C2C2E] border border-[#E5E5EA] dark:border-[#38383A] active:scale-[0.98] active:opacity-75 transition-all duration-150';
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
@@ -1300,8 +1300,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       hideHeaderBorder
       title={sheetTitle}
       bgClassName="bg-[#F2F2F7] dark:bg-black"
-      headerBgClassName="bg-[#F2F2F7]/95 dark:bg-black/95 backdrop-blur-xl"
-      footerClassName="bg-[#F2F2F7]/95 dark:bg-black/95 backdrop-blur-xl border-t border-[#E5E5EA]/70 dark:border-[#38383A]/70"
+      headerBgClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl"
+      footerClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl border-t border-[#E5E5EA]/70 dark:border-[#38383A]/70"
       footer={bottomModeSwitchFooter}
       contentMaxWidthClass="max-w-md"
       bodyClassName={`flex flex-col ${dismissible ? '' : 'pt-safe'}`}
@@ -1313,7 +1313,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       >
         {/* Top Native iOS Navigation Bar for Multi-Step Sign-Up & Forgot Password */}
         {showOnboardingNavBar && (
-          <div className="sticky top-0 z-20 -mx-5 sm:-mx-6 px-4 h-[48px] flex items-center justify-between bg-[#F2F2F7]/90 dark:bg-black/90 backdrop-blur-xl">
+          <div className="sticky top-0 z-20 -mx-5 sm:-mx-6 px-4 h-[48px] flex items-center justify-between bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl">
             <button
               id="auth-step-back-btn"
               type="button"
@@ -1742,7 +1742,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div>
                   <div className="flex items-center justify-between mb-2 px-1 text-[13px]">
                     <span className="font-medium text-[#636366] dark:text-[#98989D]">
-                      {t('date_of_birth_18', 'Date of birth (18+)')}
+                      {t('date_of_birth_18', 'Date of birth')}
                     </span>
                     <span
                       className={`font-semibold tabular-nums ${
@@ -2420,7 +2420,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div>
                   <div className="flex items-center justify-between mb-1.5 px-1 text-[13px]">
                     <span className="font-medium text-[#636366] dark:text-[#98989D]">
-                      {t('date_of_birth_18', 'Date of birth (18+)')}
+                      {t('date_of_birth_18', 'Date of birth')}
                     </span>
                     <span
                       className={`font-medium tabular-nums ${

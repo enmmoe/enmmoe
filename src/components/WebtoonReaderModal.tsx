@@ -1133,7 +1133,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setReaderPrefs((p) => ({ ...p, bgMode: opt.id }))}
-                  className={`min-h-[44px] py-2.5 px-2 rounded-xl text-[13px] font-semibold border cursor-pointer ios-press ${
+                  className={`min-h-[44px] py-2.5 px-3 rounded-full text-[13px] font-semibold border cursor-pointer ios-press ${
                     active
                       ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white border-transparent'
@@ -1163,7 +1163,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setReaderPrefs((p) => ({ ...p, panelGap: opt.id }))}
-                  className={`min-h-[44px] py-2.5 px-3 rounded-xl text-[14px] font-semibold border cursor-pointer ios-press ${
+                  className={`min-h-[44px] py-2.5 px-3.5 rounded-full text-[14px] font-semibold border cursor-pointer ios-press ${
                     active
                       ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white border-transparent'
@@ -1193,7 +1193,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setReaderPrefs((p) => ({ ...p, fitMode: opt.id }))}
-                  className={`min-h-[44px] py-2.5 px-3 rounded-xl text-[14px] font-semibold border cursor-pointer ios-press ${
+                  className={`min-h-[44px] py-2.5 px-3.5 rounded-full text-[14px] font-semibold border cursor-pointer ios-press ${
                     active
                       ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
                       : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-black dark:text-white border-transparent'
@@ -1314,7 +1314,13 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                       : 'text-[#636366] dark:text-[#98989D]'
                   }`}
                 >
-                  <Heart className={`w-3.5 h-3.5 ${comment.isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : ''}`} />
+                  <AppIcon
+                    icon={Heart}
+                    size="xs"
+                    active={Boolean(comment.isLiked)}
+                    filledWhenActive
+                    className={comment.isLiked ? 'text-[#FF3B30]' : ''}
+                  />
                   <span className="tabular-nums">{formatLocalizedNumber(comment.likes, language)}</span>
                 </button>
               </div>
@@ -1339,7 +1345,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             aria-label={t('post_episode_comment', 'Post episode comment')}
             className="w-11 h-11 rounded-full bg-[#0A84FF] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer ios-press"
           >
-            <Send className="w-4 h-4" />
+            <AppIcon icon={Send} size="sm" weight="medium" />
           </button>
         </form>
       </div>
@@ -1479,7 +1485,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             />
           ) : (
             <EmptyState
-              icon={<BookOpen className="w-7 h-7" />}
+              icon={<AppIcon icon={BookOpen} size="hero" />}
               title={t('episodes_coming_soon', 'Episodes coming soon')}
               description={
                 isPreviewMode
@@ -1540,17 +1546,17 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     onClick={() => setShowPreferencesSheet(true)}
                     aria-label={t('reader_preferences', 'Reader Preferences')}
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
+                    className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-75 transition-opacity duration-150"
                   >
-                    <SlidersHorizontal className="w-5 h-5" />
+                    <AppIcon icon={SlidersHorizontal} size="md" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowEpisodesSheet(true)}
                     aria-label={t('episode_list', 'Episode list')}
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
+                    className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-75 transition-opacity duration-150"
                   >
-                    <List className="w-5 h-5" />
+                    <AppIcon icon={List} size="md" />
                   </button>
                 </div>
               </div>
@@ -1629,7 +1635,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             ) : usesStructuredPanels && livePanels.length === 0 ? (
               <div className="px-4 py-12">
                 <EmptyState
-                  icon={<BookOpen className="w-7 h-7" />}
+                  icon={<AppIcon icon={BookOpen} size="hero" />}
                   title={t('no_panels_available', 'No panels available')}
                   description={
                     isPreviewMode
@@ -1701,17 +1707,18 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     aria-pressed={Boolean(likedEpisodes[currentEpisode.id])}
                     onClick={() => handleToggleLikeEpisode(currentEpisode.id)}
-                    className={`min-h-[44px] px-4 rounded-2xl text-[15px] font-semibold inline-flex items-center gap-2 ios-press cursor-pointer ${
+                    className={`min-h-[44px] px-5 rounded-full text-[15px] font-semibold inline-flex items-center gap-2 ios-press cursor-pointer ${
                       likedEpisodes[currentEpisode.id]
                         ? 'bg-[#0A84FF] text-white'
                         : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white'
                     }`}
                   >
-                    {likedEpisodes[currentEpisode.id] ? (
-                      <Heart className="w-4 h-4 fill-current" />
-                    ) : (
-                      <Heart className="w-4 h-4" />
-                    )}
+                    <AppIcon
+                      icon={Heart}
+                      size="sm"
+                      active={Boolean(likedEpisodes[currentEpisode.id])}
+                      filledWhenActive
+                    />
                     <span className="tabular-nums">
                       {hideAggregateStats
                         ? likedEpisodes[currentEpisode.id]
@@ -1727,9 +1734,9 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowCommentsSheet(true)}
-                    className="min-h-[44px] px-4 rounded-2xl text-[15px] font-semibold bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white inline-flex items-center gap-2 ios-press cursor-pointer"
+                    className="min-h-[44px] px-5 rounded-full text-[15px] font-semibold bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white inline-flex items-center gap-2 ios-press cursor-pointer"
                   >
-                    <MessageCircle className="w-4 h-4" />
+                    <AppIcon icon={MessageCircle} size="sm" />
                     <span>{t('comments', 'Comments')} ({currentComments.length})</span>
                   </button>
 
@@ -1750,7 +1757,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   size="sm"
                   disabled={currentEpisodeIndex <= 0}
                   onClick={() => goToEpisode(currentEpisodeIndex - 1)}
-                  leftIcon={<ChevronLeft className="w-4 h-4 rtl:rotate-180" />}
+                  leftIcon={<AppIcon icon={ChevronLeft} size="sm" rtlFlip />}
                 >
                   {t('prev_ep', 'Prev Ep')}
                 </Button>
@@ -1760,7 +1767,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   onClick={() => setShowEpisodesSheet(true)}
                   className="min-h-[44px] px-2 inline-flex items-center text-[14px] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer"
                 >
-                  {t('all_episodes_count', 'All Episodes ({count})', { count: webtoon.episodes.length })}
+                  {t('all_episodes_count', 'All Episodes · {count}', { count: webtoon.episodes.length })}
                 </button>
 
                 <Button
@@ -1768,7 +1775,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   size="sm"
                   disabled={currentEpisodeIndex >= webtoon.episodes.length - 1}
                   onClick={() => goToEpisode(currentEpisodeIndex + 1)}
-                  rightIcon={<ChevronRight className="w-4 h-4 rtl:rotate-180" />}
+                  rightIcon={<AppIcon icon={ChevronRight} size="sm" rtlFlip />}
                 >
                   {t('next_ep', 'Next Ep')}
                 </Button>
@@ -1812,23 +1819,23 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     disabled={currentEpisodeIndex <= 0}
                     onClick={() => goToEpisode(currentEpisodeIndex - 1)}
-                    className="min-h-[44px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-medium text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
+                    className="min-h-[44px] px-3.5 rounded-full inline-flex items-center gap-1 text-[15px] font-medium text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
                   >
-                    <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+                    <AppIcon icon={ChevronLeft} size="sm" rtlFlip />
                     <span>{t('prev_short', 'Prev')}</span>
                   </button>
 
                   {isPreviewMode ? (
-                    <span className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] font-semibold inline-flex items-center gap-1.5 tabular-nums">
+                    <span className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] font-semibold inline-flex items-center gap-1.5 tabular-nums">
                       Ep. {currentEpisode.number} / {webtoon.episodes.length}
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setShowCommentsSheet(true)}
-                      className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
+                      className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ios-press"
                     >
-                      <MessageCircle className="w-3.5 h-3.5" />
+                      <AppIcon icon={MessageCircle} size="xs" />
                       <span>Ep. {currentEpisode.number} / {webtoon.episodes.length}</span>
                     </button>
                   )}
@@ -1837,7 +1844,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     type="button"
                     disabled={currentEpisodeIndex >= webtoon.episodes.length - 1}
                     onClick={() => goToEpisode(currentEpisodeIndex + 1)}
-                    className="min-h-[44px] px-3 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
+                    className="min-h-[44px] px-3.5 rounded-full inline-flex items-center gap-1 text-[15px] font-semibold text-[#0A84FF] disabled:opacity-35 cursor-pointer ios-press"
                   >
                     <span>{t('next_short', 'Next')}</span>
                     <ChevronRight className="w-4 h-4 rtl:rotate-180" />
@@ -1886,7 +1893,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                         : ep.date}
                     </p>
                   </div>
-                  {isCurrent && <Check className="w-4 h-4 text-[#0A84FF] shrink-0" />}
+                  {isCurrent && <AppIcon icon={Check} size="sm" weight="emphasis" className="text-[#0A84FF]" />}
                 </button>
               );
             })}
@@ -1956,17 +1963,17 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   type="button"
                   onClick={() => setShowPreferencesSheet(true)}
                   aria-label={t('reader_preferences', 'Reader Preferences')}
-                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
+                  className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-75 transition-opacity duration-150"
                 >
-                  <SlidersHorizontal className="w-5 h-5" />
+                  <AppIcon icon={SlidersHorizontal} size="md" />
                 </button>
                 <button
                   type="button"
                   onClick={handleShare}
                   aria-label={t('share_series', 'Share series')}
-                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer ios-press"
+                  className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-75 transition-opacity duration-150"
                 >
-                  <Share2 className="w-5 h-5" />
+                  <AppIcon icon={Share2} size="md" />
                 </button>
               </>
             )}
@@ -2061,10 +2068,14 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
                 >
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Star
-                      className={`w-3.5 h-3.5 ${
-                        userRating !== null ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'
-                      }`}
+                    <AppIcon
+                      icon={Star}
+                      size="xs"
+                      active={userRating !== null}
+                      filledWhenActive
+                      className={
+                        userRating !== null ? 'text-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'
+                      }
                     />
                     <span>
                       {userRating !== null
@@ -2090,10 +2101,14 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
                 >
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 text-black dark:text-white">
-                    <Heart
-                      className={`w-3.5 h-3.5 ${
-                        seriesLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-[#636366] dark:text-[#98989D]'
-                      }`}
+                    <AppIcon
+                      icon={Heart}
+                      size="xs"
+                      active={seriesLiked}
+                      filledWhenActive
+                      className={
+                        seriesLiked ? 'text-[#FF3B30]' : 'text-[#636366] dark:text-[#98989D]'
+                      }
                     />
                     <span>
                       {seriesLiked ? t('liked', 'Liked') : t('like', 'Like')}
@@ -2121,7 +2136,13 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
                 >
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Star className={`w-3.5 h-3.5 ${userRating !== null ? 'text-[#FF9500] fill-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'}`} />
+                    <AppIcon
+                      icon={Star}
+                      size="xs"
+                      active={userRating !== null}
+                      filledWhenActive
+                      className={userRating !== null ? 'text-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'}
+                    />
                     <span>{effectiveRating.toFixed(2)}</span>
                   </p>
                   <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">{t('rating', 'Rating')}</p>
@@ -2129,7 +2150,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
                 <div>
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Eye className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D]" />
+                    <AppIcon icon={Eye} size="xs" className="text-[#636366] dark:text-[#98989D]" />
                     <span>{webtoon.viewsCount}</span>
                   </p>
                   <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">{t('views_label', 'Views')}</p>
@@ -2137,7 +2158,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
 
                 <div id="series-subscribers-stat">
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Users className="w-3.5 h-3.5 text-[#636366] dark:text-[#98989D]" />
+                    <AppIcon icon={Users} size="xs" className="text-[#636366] dark:text-[#98989D]" />
                     <span>{webtoon.subscribersCount}</span>
                   </p>
                   <p className="text-[12px] sm:text-[13px] text-[#636366] dark:text-[#98989D]">{t('subscribers', 'Subscribers')}</p>
@@ -2156,7 +2177,13 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   className="flex flex-col items-center justify-center cursor-pointer ios-press focus-visible:outline-none"
                 >
                   <p className="text-[16px] sm:text-[18px] font-semibold inline-flex items-center gap-1 tabular-nums text-black dark:text-white">
-                    <Heart className={`w-3.5 h-3.5 ${seriesLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-[#636366] dark:text-[#98989D]'}`} />
+                    <AppIcon
+                      icon={Heart}
+                      size="xs"
+                      active={seriesLiked}
+                      filledWhenActive
+                      className={seriesLiked ? 'text-[#FF3B30]' : 'text-[#636366] dark:text-[#98989D]'}
+                    />
                     <span>
                       {formatLocalizedNumber(
                         getSeriesDisplayLikesCount(webtoon, seriesLiked),
@@ -2258,7 +2285,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   onClick={() => setShowCommentsSheet(true)}
                   className="text-[13px] font-semibold text-[#0A84FF] inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
+                  <AppIcon icon={MessageCircle} size="xs" />
                   <span>{t('comments', 'Comments')} ({currentComments.length})</span>
                 </button>
               )}
@@ -2296,7 +2323,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             ) : webtoon.episodes.length === 0 ? (
               <div className="py-6">
                 <EmptyState
-                  icon={<BookOpen className="w-7 h-7" />}
+                  icon={<AppIcon icon={BookOpen} size="hero" />}
                   title={t('episodes_coming_soon', 'Episodes coming soon')}
                   description={t(
                     'episodes_coming_soon_desc',
@@ -2368,7 +2395,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                         </p>
                       </div>
 
-                      <ChevronRight className="w-5 h-5 text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180" />
+                      <AppIcon icon={ChevronRight} size="md" rtlFlip className="text-[#C7C7CC] dark:text-[#636366]" />
                     </button>
                   );
                 })}

@@ -140,7 +140,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     toast.onAction?.();
                     dismissToast(toast.id);
                   }}
-                  className="min-h-[44px] inline-flex items-center text-[13px] font-semibold text-[#0A84FF] px-2.5 -my-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center text-[13px] font-semibold text-[#0A84FF] px-3.5 -my-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
                 >
                   {toast.actionLabel}
                 </button>

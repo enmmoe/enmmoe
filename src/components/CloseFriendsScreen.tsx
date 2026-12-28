@@ -91,7 +91,7 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
         ref={rootRef}
         id="close-friends-screen"
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
+        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#FFFFFF] dark:bg-[#000000] text-black dark:text-white select-none"
       >
         <IosNavHeader
           title={t('close_friends', 'Close Friends')}
@@ -105,8 +105,8 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
               </span>
             ) : null
           }
-          unscrolledBgClassName="bg-[#F2F2F7]/80 dark:bg-black/80 backdrop-blur-xl"
-          scrolledBgClassName="bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl"
+          unscrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
+          scrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
           subContent={
             <SearchBar
               id="close-friends-search-input"
@@ -119,24 +119,22 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
           }
         />
 
-        <main className="flex-1 w-full max-w-2xl mx-auto pb-12 space-y-3 pt-1">
+        <main className="flex-1 w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-3 pt-1">
           <IosLargeTitle
             title={t('close_friends', 'Close Friends')}
             collapsed={isScrolled}
           />
 
           {peopleList.length === 0 ? (
-            <InsetGroupedSection insetDivider="none">
-              <div className="px-4 py-10">
-                <EmptyState
-                  icon={<AppIcon icon={Users} size="lg" />}
-                  title={t('no_accounts_found', 'No Accounts Found')}
-                  description={t('close_friends_empty_desc', 'People you can add to Close Friends will appear here.')}
-                />
-              </div>
-            </InsetGroupedSection>
+            <div className="px-4 py-10">
+              <EmptyState
+                icon={<AppIcon icon={Users} size="lg" />}
+                title={t('no_accounts_found', 'No Accounts Found')}
+                description={t('close_friends_empty_desc', 'People you can add to Close Friends will appear here.')}
+              />
+            </div>
           ) : (
-            <InsetGroupedSection insetDivider="icon">
+            <InsetGroupedSection variant="plain" insetDivider="icon">
               {peopleList.map((person) => {
                 const isSelected = closeFriendIds.includes(person.id);
                 return (

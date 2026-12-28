@@ -217,7 +217,7 @@ const MessagesRouteSkeleton: React.FC = () => (
 
 const SettingsRouteSkeleton: React.FC = () => (
   <div className="min-h-full w-full bg-[#F2F2F7] dark:bg-black pt-safe" aria-busy="true">
-    <div className="h-[48px] px-4 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E]">
+    <div className="h-[48px] px-4 flex items-center justify-between border-b-[0.5px] border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl">
       <SkeletonBox className="h-5 w-14 rounded-md" />
       <SkeletonBox className="h-5 w-24 rounded-md" />
       <div className="w-14" />
@@ -2111,10 +2111,6 @@ function AppContent() {
     } else {
       document.body.classList.add('dark');
       document.documentElement.classList.add('dark');
-    }
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', isLight ? '#FFFFFF' : '#000000');
     }
   }, [effectiveTheme]);
 
@@ -4252,6 +4248,32 @@ function AppContent() {
   const isPulseVisible = showPulseTab && !isDeepScreen;
   const isProfileVisible = showMyProfileTab && !isDeepScreen;
 
+  const isGroupedScreen =
+    authStatus === 'unauthenticated' ||
+    showAuthModal ||
+    showNotificationsModal ||
+    showEditProfileModal;
+
+  useEffect(() => {
+    const isLight = effectiveTheme === 'light';
+    const canvasColor = isLight ? (isGroupedScreen ? '#F2F2F7' : '#FFFFFF') : '#000000';
+    if (isGroupedScreen) {
+      document.documentElement.setAttribute('data-grouped-canvas', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-grouped-canvas');
+    }
+    document.documentElement.style.backgroundColor = canvasColor;
+    document.body.style.backgroundColor = canvasColor;
+    const rootEl = document.getElementById('root');
+    if (rootEl) {
+      rootEl.style.backgroundColor = canvasColor;
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', canvasColor);
+    }
+  }, [effectiveTheme, isGroupedScreen]);
+
   useEffect(() => {
     setMountedLazy((prev) => {
       const next = {
@@ -4432,7 +4454,11 @@ function AppContent() {
 
   return (
     <MotionConfig reducedMotion={user.reduceMotion ? 'always' : 'user'}>
-    <div className="min-h-app-screen h-app-screen w-full bg-white dark:bg-black flex flex-col overflow-hidden">
+    <div
+      className={`min-h-app-screen h-app-screen w-full flex flex-col overflow-hidden ${
+        isGroupedScreen ? 'bg-[#F2F2F7] dark:bg-black' : 'bg-white dark:bg-black'
+      }`}
+    >
       <EnmmoeIntro isDark={effectiveTheme === 'dark'} reduceMotion={Boolean(user.reduceMotion)} />
 
       {authStatus === 'checking' ? (
@@ -4491,7 +4517,7 @@ function AppContent() {
           <ChunkErrorBoundary
             fallbackTitle={t('sign_in', 'Sign In')}
             onRetry={() => AuthModal.reset()}
-            className="fixed inset-0 z-50 bg-white dark:bg-black"
+            className="fixed inset-0 z-50 bg-[#F2F2F7] dark:bg-black"
           >
             <Suspense fallback={null}>
               <AuthModal
@@ -4560,7 +4586,9 @@ function AppContent() {
       ) : (
       <div
         id="enmmoe-app-root"
-        className="h-app-screen w-full flex flex-col overflow-hidden relative font-sans select-none bg-white dark:bg-black text-black dark:text-white"
+        className={`h-app-screen w-full flex flex-col overflow-hidden relative font-sans select-none text-black dark:text-white ${
+          isGroupedScreen ? 'bg-[#F2F2F7] dark:bg-black' : 'bg-white dark:bg-black'
+        }`}
       >
         {isOffline && <OfflineBanner onRetry={() => window.location.reload()} />}
 
@@ -5122,7 +5150,7 @@ function AppContent() {
             fallbackTitle={t('settings_account', 'Account')}
             onRetry={() => AuthModal.reset()}
             onDismiss={() => setShowAuthModal(false)}
-            className="fixed inset-0 z-50 bg-white dark:bg-black"
+            className="fixed inset-0 z-50 bg-[#F2F2F7] dark:bg-black"
           >
             <Suspense fallback={null}>
               <AuthModal
@@ -5354,7 +5382,7 @@ function AppContent() {
               NotificationsModal.reset();
             }}
             onDismiss={() => setShowNotificationsModal(false)}
-            className={showNotificationsModal ? 'fixed inset-0 z-50 bg-white dark:bg-black' : 'hidden'}
+            className={showNotificationsModal ? 'fixed inset-0 z-50 bg-[#F2F2F7] dark:bg-black' : 'hidden'}
           >
             <Suspense fallback={null}>
               <NotificationsModal
@@ -5379,7 +5407,7 @@ function AppContent() {
             isActive={showEditProfileModal}
             onRetry={() => EditProfileModal.reset()}
             onDismiss={() => setShowEditProfileModal(false)}
-            className={showEditProfileModal ? 'fixed inset-0 z-50 bg-white dark:bg-black' : 'hidden'}
+            className={showEditProfileModal ? 'fixed inset-0 z-50 bg-[#F2F2F7] dark:bg-black' : 'hidden'}
           >
             <Suspense fallback={null}>
               <EditProfileModal

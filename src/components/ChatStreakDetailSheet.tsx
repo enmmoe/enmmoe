@@ -223,7 +223,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                   type="button"
                   disabled={isSaving || !draftName.trim()}
                   onClick={handleSaveName}
-                  className="px-3 py-1.5 rounded-xl bg-[#0A84FF] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40"
+                  className="px-3.5 py-1.5 rounded-full bg-[#0A84FF] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40"
                 >
                   {t('save_label', 'Save')}
                 </button>

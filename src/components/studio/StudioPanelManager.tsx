@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AppIcon,
   Badge,
   Button,
   Dialog,
@@ -781,7 +782,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
           <Button
             variant="secondary"
             size="sm"
-            leftIcon={<Eye className="w-4 h-4" />}
+            leftIcon={<AppIcon icon={Eye} size="sm" />}
             onClick={onPreviewChapter}
           >
             {t('studio_preview_chapter', 'Preview')}
@@ -791,7 +792,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
             variant="primary"
             size="sm"
             disabled={!storageCapabilities.configured}
-            leftIcon={<ImagePlus className="w-4 h-4" />}
+            leftIcon={<AppIcon icon={ImagePlus} size="sm" />}
             onClick={() => fileInputRef.current?.click()}
           >
             {t('studio_add_panels', 'Add Panels')}
@@ -820,7 +821,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
         <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-[13px] font-semibold text-black dark:text-white flex items-center gap-2">
-              <Upload className="w-4 h-4 text-[#0A84FF]" />
+              <AppIcon icon={Upload} size="sm" className="text-[#0A84FF]" />
               <span>
                 {t('studio_upload_queue_summary', '{done} done · {pending} waiting · {failed} failed', {
                   done: completedCount,
@@ -837,7 +838,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                     <Button
                       variant="secondary"
                       size="sm"
-                      leftIcon={<Pause className="w-3.5 h-3.5" />}
+                      leftIcon={<AppIcon icon={Pause} size="xs" />}
                       onClick={handleHoldManualPause}
                     >
                       {t('studio_pause', 'Pause')}
@@ -846,7 +847,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                   <Button
                     variant="secondary"
                     size="sm"
-                    leftIcon={isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                    leftIcon={<AppIcon icon={isPaused ? Play : Pause} size="xs" />}
                     onClick={handlePauseToggle}
                   >
                     {isPaused ? t('studio_resume', 'Resume') : t('studio_pause', 'Pause')}
@@ -857,7 +858,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                 <Button
                   variant="secondary"
                   size="sm"
-                  leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                  leftIcon={<AppIcon icon={RotateCcw} size="xs" />}
                   onClick={handleRetryFailed}
                 >
                   {t('studio_retry_failed', 'Retry Failed')}
@@ -901,7 +902,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                     <p className="text-[13px] font-semibold truncate">{item.fileName}</p>
                     <span className="text-[11px] font-semibold text-[#636366] dark:text-[#98989D] tabular-nums shrink-0">
                       {item.status === 'completed' ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#0A84FF]" />
+                        <AppIcon icon={CheckCircle2} size="sm" className="text-[#0A84FF]" />
                       ) : item.status === 'uploading' ? (
                         `${item.progress}%`
                       ) : item.status === 'failed' ? (
@@ -928,18 +929,18 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                       type="button"
                       onClick={() => handleRetrySingle(item.localId)}
                       aria-label={t('retry', 'Retry')}
-                      className="min-w-[32px] min-h-[32px] rounded-lg flex items-center justify-center text-[#0A84FF] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] cursor-pointer"
+                      className="min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center text-[#0A84FF] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:opacity-75 transition-opacity duration-150 cursor-pointer"
                     >
-                      <RefreshCw className="w-4 h-4" />
+                      <AppIcon icon={RefreshCw} size="sm" />
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => handleRemoveQueueItem(item.localId)}
                     aria-label={t('studio_remove_item', 'Remove')}
-                    className="min-w-[32px] min-h-[32px] rounded-lg flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer"
+                    className="min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white active:opacity-75 transition-opacity duration-150 cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    <AppIcon icon={X} size="sm" />
                   </button>
                 </div>
               </div>
@@ -990,7 +991,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
       {/* Uploaded Panels List */}
       {orderedPanels.length === 0 ? (
         <EmptyState
-          icon={<ImagePlus className="w-7 h-7" />}
+          icon={<AppIcon icon={ImagePlus} size="hero" />}
           title={t('studio_no_panels_yet', 'No panels uploaded')}
           description={t(
             'studio_no_panels_desc',
@@ -1046,7 +1047,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                         onClick={() => setPanelToDelete(panel)}
                         className="text-[13px] font-medium text-[#FF3B30] cursor-pointer inline-flex items-center gap-1 disabled:opacity-40"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <AppIcon icon={Trash2} size="xs" />
                         <span>{t('studio_delete', 'Delete')}</span>
                       </button>
                     </div>
@@ -1059,18 +1060,18 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                     disabled={index === 0 || isSavingOrder}
                     aria-label={t('studio_move_up', 'Move panel up')}
                     onClick={() => handleMovePanel(index, -1)}
-                    className="min-w-[34px] min-h-[30px] rounded-lg bg-white dark:bg-[#2C2C2E] flex items-center justify-center text-[#0A84FF] disabled:opacity-30 cursor-pointer"
+                    className="min-w-[34px] min-h-[30px] rounded-full bg-white dark:bg-[#2C2C2E] flex items-center justify-center text-[#0A84FF] disabled:opacity-30 active:opacity-75 transition-opacity duration-150 cursor-pointer"
                   >
-                    <ArrowUp className="w-4 h-4" />
+                    <AppIcon icon={ArrowUp} size="sm" />
                   </button>
                   <button
                     type="button"
                     disabled={index === orderedPanels.length - 1 || isSavingOrder}
                     aria-label={t('studio_move_down', 'Move panel down')}
                     onClick={() => handleMovePanel(index, 1)}
-                    className="min-w-[34px] min-h-[30px] rounded-lg bg-white dark:bg-[#2C2C2E] flex items-center justify-center text-[#0A84FF] disabled:opacity-30 cursor-pointer"
+                    className="min-w-[34px] min-h-[30px] rounded-full bg-white dark:bg-[#2C2C2E] flex items-center justify-center text-[#0A84FF] disabled:opacity-30 active:opacity-75 transition-opacity duration-150 cursor-pointer"
                   >
-                    <ArrowDown className="w-4 h-4" />
+                    <AppIcon icon={ArrowDown} size="sm" />
                   </button>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import React, { Component, type ReactNode } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AppIcon } from './ui/Icon';
 import { safeStorage } from '../utils/storage';
 import { UI_TRANSLATIONS, type LanguageCode } from '../utils/i18n';
 
@@ -100,8 +101,8 @@ export class ChunkErrorBoundary extends Component<
             this.props.className || 'min-h-[240px] w-full'
           }`}
         >
-          <div className="w-11 h-11 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center text-[#0A84FF] mb-3">
-            <AlertCircle className="w-5 h-5" />
+          <div className="w-16 h-16 rounded-full bg-[#767680]/[0.10] dark:bg-[#767680]/[0.20] flex items-center justify-center text-[#0A84FF] mb-3">
+            <AppIcon icon={AlertCircle} size="hero" />
           </div>
           <p className="text-[16px] font-semibold tracking-tight mb-1">
             {this.props.fallbackTitle || translateBoundary('chunk_error_title', 'Unable to load this section')}
@@ -116,7 +117,7 @@ export class ChunkErrorBoundary extends Component<
               <button
                 type="button"
                 onClick={this.props.onDismiss}
-                className="min-h-[44px] px-4 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[14px] font-medium text-black dark:text-white ios-press cursor-pointer"
+                className="min-h-[44px] px-5 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[14px] font-medium text-black dark:text-white ios-press cursor-pointer"
               >
                 {translateBoundary('back', 'Back')}
               </button>
@@ -125,18 +126,18 @@ export class ChunkErrorBoundary extends Component<
               <button
                 type="button"
                 onClick={this.handleRetry}
-                className="min-h-[44px] px-4 rounded-xl bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 ios-press cursor-pointer"
+                className="min-h-[44px] px-5 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 ios-press cursor-pointer"
               >
-                <RefreshCw className="w-4 h-4" />
+                <AppIcon icon={RefreshCw} size="sm" />
                 <span>{translateBoundary('try_again', 'Try Again')}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="min-h-[44px] px-4 rounded-xl bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 ios-press cursor-pointer"
+                className="min-h-[44px] px-5 rounded-full bg-[#0A84FF] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 active:opacity-75 transition-opacity duration-150 cursor-pointer"
               >
-                <RefreshCw className="w-4 h-4" />
+                <AppIcon icon={RefreshCw} size="sm" />
                 <span>{translateBoundary('chunk_error_reload', 'Reload')}</span>
               </button>
             )}
@@ -159,15 +160,36 @@ export type RetryableLazyComponent<T extends React.ComponentType<any>> = React.F
   reset: () => void;
 };
 
+const RETRYABLE_CHUNK_ERROR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
+
+function loadWithRetry<T>(
+  loader: () => Promise<T>,
+  retriesLeft = 2,
+  delayMs = 250
+): Promise<T> {
+  return loader().catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err ?? '');
+    if (retriesLeft <= 0 || !RETRYABLE_CHUNK_ERROR.test(message)) {
+      throw err;
+    }
+    return new Promise<T>((resolve) => {
+      window.setTimeout(() => {
+        resolve(loadWithRetry(loader, retriesLeft - 1, delayMs * 2));
+      }, delayMs);
+    });
+  });
+}
+
 export function lazyWithRetry<T extends React.ComponentType<any>>(
   loader: () => Promise<{ default: T }>
 ): RetryableLazyComponent<T> {
-  let LazyImpl = React.lazy(loader);
+  const retryLoader = () => loadWithRetry(loader);
+  let LazyImpl = React.lazy(retryLoader);
   const Wrapper = ((props: React.ComponentProps<T>) => (
     <LazyImpl {...(props as any)} />
   )) as RetryableLazyComponent<T>;
   Wrapper.reset = () => {
-    LazyImpl = React.lazy(loader);
+    LazyImpl = React.lazy(retryLoader);
   };
   return Wrapper;
 }

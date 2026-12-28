@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import {
+  AppIcon,
   Badge,
   Button,
   EmptyState,
@@ -125,9 +126,9 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
           type="button"
           onClick={loadJobs}
           disabled={isLoading}
-          className="min-h-[36px] px-3 rounded-xl bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#0A84FF] text-[14px] font-medium inline-flex items-center gap-1.5 cursor-pointer ios-press disabled:opacity-45 shrink-0"
+          className="min-h-[36px] px-3.5 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#0A84FF] text-[14px] font-medium inline-flex items-center gap-1.5 cursor-pointer active:opacity-75 transition-opacity duration-150 disabled:opacity-45 shrink-0"
         >
-          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          <AppIcon icon={RefreshCw} size="sm" className={isLoading ? 'animate-spin' : ''} />
           <span>{t('studio_refresh', 'Refresh')}</span>
         </button>
       </div>
@@ -141,7 +142,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
               key={opt.id}
               type="button"
               onClick={() => setFilter(opt.id)}
-              className={`min-h-[32px] px-3 rounded-lg text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              className={`min-h-[32px] px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                 active
                   ? 'bg-[#0A84FF] text-white'
                   : 'bg-[#F2F2F7] dark:bg-[#1C1C1E] text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
@@ -168,7 +169,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
         />
       ) : jobs.length === 0 ? (
         <EmptyState
-          icon={<Trash2 className="w-7 h-7" />}
+          icon={<AppIcon icon={Trash2} size="hero" />}
           title={t('studio_cleanup_empty', 'Queue is clear')}
           description={t(
             'studio_cleanup_empty_desc',
@@ -202,7 +203,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
                     variant="secondary"
                     size="sm"
                     loading={retryingId === job.id}
-                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                    leftIcon={<AppIcon icon={RotateCcw} size="xs" />}
                     onClick={() => handleRetryJob(job.id)}
                   >
                     {t('retry', 'Retry')}

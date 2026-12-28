@@ -109,7 +109,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
       leftAction="back"
       title={t('privacy_safety', 'Privacy & Controls')}
       bgClassName="bg-[#F2F2F7] dark:bg-black"
-      headerBgClassName="bg-[#F2F2F7]/95 dark:bg-black/95 backdrop-blur-xl"
+      headerBgClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl"
       footer={
         <Button variant="primary" size="lg" fullWidth onClick={handleSave}>
           {t('save_changes', 'Save Preferences')}
@@ -123,7 +123,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
             <UserCheck className="w-4 h-4 text-[#0A84FF] shrink-0" />
             <span>{t('who_can_subscribe', 'Who Can Subscribe to You')}</span>
           </div>
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-black/[0.06] dark:bg-[#1C1C1E] gap-1">
+          <div className="grid grid-cols-2 p-1 rounded-full bg-black/[0.06] dark:bg-[#1C1C1E] gap-1">
             {[
               { id: 'everyone', label: 'Everyone' },
               { id: 'request_only', label: 'Approval Only' },
@@ -132,7 +132,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setAllowFollow(opt.id as 'everyone' | 'request_only')}
-                className={`py-2 rounded-lg text-[14px] font-semibold transition-all cursor-pointer ${
+                className={`py-2 px-3 rounded-full text-[14px] font-semibold transition-all cursor-pointer ${
                   allowFollow === opt.id
                     ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs'
                     : 'text-[#636366] dark:text-[#98989D]'
@@ -150,7 +150,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
             <MessageCircle className="w-4 h-4 text-[#0A84FF] shrink-0" />
             <span>{t('who_can_message_you', 'Who Can Message You')}</span>
           </div>
-          <div className="grid grid-cols-3 p-1 rounded-xl bg-black/[0.06] dark:bg-[#1C1C1E] gap-1">
+          <div className="grid grid-cols-3 p-1 rounded-full bg-black/[0.06] dark:bg-[#1C1C1E] gap-1">
             {[
               { id: 'everyone', label: 'Everyone' },
               { id: 'following', label: 'Subscribers' },
@@ -160,7 +160,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setAllowMessages(opt.id as 'everyone' | 'following' | 'nobody')}
-                className={`py-2 rounded-lg text-[14px] font-semibold transition-all cursor-pointer ${
+                className={`py-2 px-2.5 rounded-full text-[14px] font-semibold transition-all cursor-pointer ${
                   allowMessages === opt.id
                     ? 'bg-white dark:bg-[#2C2C2E] text-black dark:text-white shadow-xs'
                     : 'text-[#636366] dark:text-[#98989D]'
@@ -226,7 +226,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
             <span>{t('stories_controls', 'Stories Controls')}</span>
           </div>
 
-          <div className="grid grid-cols-3 p-1 rounded-xl bg-black/[0.06] dark:bg-[#1C1C1E] gap-1">
+          <div className="grid grid-cols-3 p-1 rounded-full bg-black/[0.06] dark:bg-[#1C1C1E] gap-1">
             {[
               { id: 'everyone', label: 'Everyone' },
               { id: 'subscribers', label: 'Subscribers' },
@@ -236,7 +236,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setStoryDefaultAudience(opt.id as StoryAudience)}
-                className={`py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer ${
+                className={`py-2 px-2.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
                   storyDefaultAudience === opt.id
                     ? 'bg-white dark:bg-[#2C2C2E] text-black dark:text-white shadow-xs'
                     : 'text-[#636366] dark:text-[#98989D]'
@@ -247,7 +247,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-3 p-1 rounded-xl bg-black/[0.06] dark:bg-[#1C1C1E] gap-1">
+          <div className="grid grid-cols-3 p-1 rounded-full bg-black/[0.06] dark:bg-[#1C1C1E] gap-1">
             {[
               { id: 'everyone', label: t('replies_all', 'Replies: All') },
               { id: 'subscribers', label: t('replies_subs', 'Replies: Subs') },
@@ -257,7 +257,7 @@ export const ProfilePrivacyModal: React.FC<ProfilePrivacyModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setStoryReplyPermission(opt.id as StoryReplyPermission)}
-                className={`py-2 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
+                className={`py-2 px-2.5 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
                   storyReplyPermission === opt.id
                     ? 'bg-white dark:bg-[#2C2C2E] text-black dark:text-white shadow-xs'
                     : 'text-[#636366] dark:text-[#98989D]'

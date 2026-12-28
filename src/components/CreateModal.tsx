@@ -146,7 +146,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
     >
       <div className="px-4 py-4 space-y-4">
         {/* Content Type Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 rounded-[14px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 rounded-full bg-[#F2F2F7] dark:bg-[#2C2C2E]">
           {[
             { id: 'post', label: t('create_post', 'Post'), icon: ImageIcon, },
             { id: 'story', label: t('create_story', 'Story'), icon: Sparkles, },
@@ -166,7 +166,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                   }
                   setContentType(tab.id as any);
                 }}
-                className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-[10px] text-[13px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   isActive
                     ? 'bg-white dark:bg-[#1C1C1E] text-black dark:text-white shadow-xs font-semibold'
                     : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
@@ -229,7 +229,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRemovePollOption(i)}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4 text-[#FF3B30]" />
                   </button>

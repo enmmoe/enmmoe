@@ -53,35 +53,33 @@ export const BlockedAccountsScreen: React.FC<BlockedAccountsScreenProps> = ({
         ref={rootRef}
         id="blocked-accounts-screen"
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#F2F2F7] dark:bg-black text-black dark:text-white select-none"
+        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#FFFFFF] dark:bg-[#000000] text-black dark:text-white select-none"
       >
         <IosNavHeader
           title={t('blocked_accounts', 'Blocked Accounts')}
           largeTitle={t('blocked_accounts', 'Blocked Accounts')}
           scrolled={isScrolled}
           left={<BackButton id="blocked-accounts-back-btn" onClick={onBack} />}
-          unscrolledBgClassName="bg-[#F2F2F7]/80 dark:bg-black/80 backdrop-blur-xl"
-          scrolledBgClassName="bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl"
+          unscrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
+          scrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
         />
 
-        <main className="flex-1 w-full max-w-2xl mx-auto pb-12 space-y-4 pt-1">
+        <main className="flex-1 w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-4 pt-1">
           <IosLargeTitle
             title={t('blocked_accounts', 'Blocked Accounts')}
             collapsed={isScrolled}
           />
 
           {blockedUsers.length === 0 ? (
-            <InsetGroupedSection insetDivider="none">
-              <div className="px-4 py-10">
-                <EmptyState
-                  icon={<AppIcon icon={UserMinus} size="lg" />}
-                  title={t('no_blocked_accounts', 'No blocked accounts')}
-                  description={t('blocked_accounts_empty_desc', 'Accounts you block will appear here.')}
-                />
-              </div>
-            </InsetGroupedSection>
+            <div className="px-4 py-10">
+              <EmptyState
+                icon={<AppIcon icon={UserMinus} size="lg" />}
+                title={t('no_blocked_accounts', 'No blocked accounts')}
+                description={t('blocked_accounts_empty_desc', 'Accounts you block will appear here.')}
+              />
+            </div>
           ) : (
-            <InsetGroupedSection insetDivider="icon">
+            <InsetGroupedSection variant="plain" insetDivider="icon">
               {blockedUsers.map((person) => (
                 <div
                   key={person.id}

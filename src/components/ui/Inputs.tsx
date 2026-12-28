@@ -54,7 +54,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
     return (
       <div className={`flex items-center ${className}`}>
         <div
-          className="flex-1 flex items-center h-[38px] px-2.5 rounded-[10px] bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] border-0 transition-colors"
+          className="flex-1 flex items-center h-[38px] px-3.5 rounded-full bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] border-0 transition-colors"
         >
           <AppIcon
             icon={Search}

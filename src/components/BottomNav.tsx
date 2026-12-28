@@ -32,20 +32,34 @@ const CatGlyph: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-const HomeNavIcon: React.FC<{ active: boolean }> = ({ active }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill={active ? 'currentColor' : 'none'}
-    stroke="currentColor"
-    strokeWidth={active ? 1.15 : 2}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={`w-[24px] h-[24px] transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-75'}`}
-    aria-hidden="true"
-  >
-    <path d="M9.15 20.1H5.65C4.74 20.1 4 19.36 4 18.45V10.65C4 9.93 4.33 9.25 4.9 8.8L10.76 4.18C11.49 3.61 12.51 3.61 13.24 4.18L19.1 8.8C19.67 9.25 20 9.93 20 10.65V18.45C20 19.36 19.26 20.1 18.35 20.1H14.85V14.65C14.85 13.08 13.57 11.8 12 11.8C10.43 11.8 9.15 13.08 9.15 14.65V20.1Z" />
-  </svg>
-);
+const HomeNavIcon: React.FC<{ active: boolean }> = ({ active }) =>
+  active ? (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className="w-[24px] h-[24px] transition-opacity duration-200 opacity-100"
+      aria-hidden="true"
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M10.42 3.38C11.34 2.66 12.66 2.66 13.58 3.38L19.86 8.27C20.58 8.83 21 9.69 21 10.6V17.4C21 19.39 19.39 21 17.4 21H6.6C4.61 21 3 19.39 3 17.4V10.6C3 9.69 3.42 8.83 4.14 8.27L10.42 3.38ZM9.5 21V15.5C9.5 14.12 10.62 13 12 13C13.38 13 14.5 14.12 14.5 15.5V21H9.5Z"
+      />
+    </svg>
+  ) : (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="w-[24px] h-[24px] transition-opacity duration-200 opacity-85"
+      aria-hidden="true"
+    >
+      <path d="M9.45 20.4H6.5C4.84 20.4 3.5 19.06 3.5 17.4V10.75C3.5 9.86 3.91 9.02 4.61 8.47L10.45 3.89C11.36 3.18 12.64 3.18 13.55 3.89L19.39 8.47C20.09 9.02 20.5 9.86 20.5 10.75V17.4C20.5 19.06 19.16 20.4 17.5 20.4H14.55V15.35C14.55 13.94 13.41 12.8 12 12.8C10.59 12.8 9.45 13.94 9.45 15.35V20.4Z" />
+    </svg>
+  );
 
 const StoriesNavIcon: React.FC<{ active: boolean }> = ({ active }) =>
   active ? (
@@ -58,7 +72,7 @@ const StoriesNavIcon: React.FC<{ active: boolean }> = ({ active }) =>
       <path
         fillRule="evenodd"
         clipRule="evenodd"
-        d="M9.2 2.8H14.8A5 5 0 0 1 19.8 7.8V16.2A5 5 0 0 1 14.8 21.2H9.2A5 5 0 0 1 4.2 16.2V7.8A5 5 0 0 1 9.2 2.8ZM10.1 9.35C10.1 8.78 10.72 8.43 11.21 8.73L15.48 11.38C15.94 11.67 15.94 12.33 15.48 12.62L11.21 15.27C10.72 15.57 10.1 15.22 10.1 14.65V9.35Z"
+        d="M9 2.6H15C18.53 2.6 21.4 5.47 21.4 9V15C21.4 18.53 18.53 21.4 15 21.4H9C5.47 21.4 2.6 18.53 2.6 15V9C2.6 5.47 5.47 2.6 9 2.6ZM9.75 9.16C9.75 8.32 10.67 7.81 11.39 8.26L15.72 10.95C16.39 11.36 16.39 12.34 15.72 12.75L11.39 15.44C10.67 15.89 9.75 15.38 9.75 14.54V9.16Z"
       />
     </svg>
   ) : (
@@ -66,74 +80,61 @@ const StoriesNavIcon: React.FC<{ active: boolean }> = ({ active }) =>
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="w-[24px] h-[24px] opacity-75 transition-opacity duration-200"
+      className="w-[24px] h-[24px] opacity-85 transition-opacity duration-200"
       aria-hidden="true"
     >
-      <rect x="4.9" y="3.5" width="14.2" height="17" rx="4.5" />
-      <path d="M10.4 9.65C10.4 9.15 10.95 8.85 11.38 9.11L15.16 11.46C15.57 11.71 15.57 12.29 15.16 12.54L11.38 14.89C10.95 15.15 10.4 14.85 10.4 14.35V9.65Z" />
+      <rect x="3" y="3" width="18" height="18" rx="6" />
+      <path d="M9.95 9.42C9.95 8.68 10.76 8.23 11.39 8.62L15.33 11.08C15.92 11.45 15.92 12.3 15.33 12.67L11.39 15.13C10.76 15.52 9.95 15.07 9.95 14.33V9.42Z" />
     </svg>
   );
 
-const DIRECT_PATH =
-  'M5.85 4.65H18.1C19.75 4.65 20.62 6.45 19.7 7.82C17.85 10.62 15.65 14.55 13.85 18.22C13.05 19.85 10.75 19.65 10.28 17.9L9.45 13.15C9.32 12.42 8.95 11.75 8.38 11.25L4.52 7.85C3.42 6.88 4.12 4.65 5.85 4.65Z';
-
-const MessagesNavIcon: React.FC<{ active: boolean }> = ({ active }) => {
-  const rawId = React.useId();
-  const maskId = `enmmoe-nav-direct-${rawId.replace(/:/g, '')}`;
-  if (active) {
-    return (
-      <svg viewBox="0 0 24 24" className="w-[24px] h-[24px] opacity-100 transition-opacity duration-200" aria-hidden="true">
-        <defs>
-          <mask id={maskId}>
-            <rect width="24" height="24" fill="white" />
-            <path d="M9.6 12.05L14.2 8.6" stroke="black" strokeWidth={2.25} strokeLinecap="round" />
-          </mask>
-        </defs>
-        <path
-          d={DIRECT_PATH}
-          fill="currentColor"
-          stroke="currentColor"
-          strokeWidth={1.05}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          mask={`url(#${maskId})`}
-        />
-      </svg>
-    );
-  }
+export function MessagesNavIcon({ active = false }: { active?: boolean }) {
   return (
     <svg
+      width="24"
+      height="24"
       viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="w-[24px] h-[24px] opacity-75 transition-opacity duration-200"
+      xmlns="http://www.w3.org/2000/svg"
+      className="w-[24px] h-[24px] shrink-0 transition-transform duration-200 rtl:-scale-x-100"
       aria-hidden="true"
     >
-      <path d={DIRECT_PATH} />
-      <path d="M9.6 12.05L14.2 8.6" />
+      {active ? (
+        /* Authentic iOS message.fill */
+        <path
+          d="M12 2.75C6.62 2.75 2.25 6.68 2.25 11.53c0 2.38 1.05 4.54 2.76 6.13-.26 1.25-.92 2.58-1.66 3.44-.24.28-.06.72.31.68 1.69-.18 3.63-.77 4.92-1.56 1.08.35 2.23.54 3.42.54 5.38 0 9.75-3.93 9.75-8.78S17.38 2.75 12 2.75Z"
+          fill="currentColor"
+        />
+      ) : (
+        /* Smooth iOS message outline matching HomeNavIcon weight */
+        <path
+          d="M12 3C6.89 3 2.75 6.76 2.75 11.4c0 2.27.99 4.33 2.61 5.85-.24 1.18-.85 2.43-1.53 3.24-.17.2-.04.51.22.49 1.56-.16 3.35-.71 4.54-1.44 1.05.33 2.2.51 3.41.51 5.11 0 9.25-3.76 9.25-8.4S17.11 3 12 3Z"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
     </svg>
   );
-};
+}
 
 const SearchNavIcon: React.FC<{ active: boolean }> = ({ active }) => (
   <svg
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth={active ? ENMMOE_ICON_WEIGHT.emphasis : ENMMOE_ICON_WEIGHT.regular}
+    strokeWidth={active ? 2.2 : 1.8}
     strokeLinecap="round"
     strokeLinejoin="round"
-    className={`w-[24px] h-[24px] transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-80'}`}
+    className={`w-[24px] h-[24px] transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-85'}`}
     aria-hidden="true"
   >
-    <circle cx="11" cy="11" r="7" />
-    <path d="m20 20-3.5-3.5" />
+    <circle cx="10.8" cy="10.8" r="6.8" />
+    <path d="M15.8 15.8L20 20" />
   </svg>
 );
 
@@ -193,12 +194,12 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
     <nav
       id="ios-tab-bar"
       aria-label={t('main_navigation', 'Main Navigation')}
-      className="shrink-0 w-full z-40 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-t-[0.5px] border-black/[0.1] dark:border-white/[0.12] select-none"
+      className="shrink-0 w-full z-40 bg-white/90 dark:bg-[#000000]/90 backdrop-blur-xl border-t-[0.5px] border-black/[0.08] dark:border-white/[0.12] select-none"
       style={{
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
     >
-      <div className="grid grid-cols-5 h-[52px] max-w-2xl mx-auto px-1.5">
+      <div className="grid grid-cols-5 h-[56px] max-w-2xl mx-auto px-2">
         {navItems.map(({ id, label }) => {
           const isActive = activeTab === id;
           const isProfile = id === 'profile';
@@ -244,52 +245,58 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
               }
               title={label}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] h-full w-full bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-[#0A84FF] [-webkit-tap-highlight-color:transparent] transition-colors ios-press ${
-                isActive ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
+              className={`relative flex items-center justify-center min-h-[44px] h-full w-full bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-[#0A84FF] [-webkit-tap-highlight-color:transparent] transition-colors ios-press ${
+                isActive ? 'text-black dark:text-white' : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
               }`}
             >
-              <div className="relative flex items-center justify-center w-7 h-6">
-                {id === 'home' && <HomeNavIcon active={isActive} />}
-                {id === 'pulse' && <StoriesNavIcon active={isActive} />}
-                {id === 'messages' && <MessagesNavIcon active={isActive} />}
-                {id === 'discover' && <SearchNavIcon active={isActive} />}
-                {id === 'profile' &&
-                  (userAvatar && !avatarFailed ? (
-                    <div
-                      className={`w-6 h-6 aspect-square rounded-full overflow-hidden ${
-                        isActive
-                          ? 'ring-[2px] ring-[#0A84FF]'
-                          : 'ring-1 ring-black/15 dark:ring-white/20'
-                      }`}
-                    >
-                      <img
-                        src={userAvatar}
-                        alt={userName || label}
-                        decoding="async"
-                        onError={() => setAvatarFailed(true)}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  ) : (
-                    <ProfileFallbackIcon active={isActive} />
-                  ))}
+              <div
+                className={`relative flex items-center justify-center rounded-full transition-colors duration-200 ${
+                  isActive
+                    ? 'w-[60px] h-[38px] bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24]'
+                    : 'w-[48px] h-[38px]'
+                }`}
+              >
+                <div className="relative flex items-center justify-center w-6 h-6">
+                  {id === 'home' && <HomeNavIcon active={isActive} />}
+                  {id === 'pulse' && <StoriesNavIcon active={isActive} />}
+                  {id === 'messages' && <MessagesNavIcon active={isActive} />}
+                  {id === 'discover' && <SearchNavIcon active={isActive} />}
+                  {id === 'profile' &&
+                    (userAvatar && !avatarFailed ? (
+                      <div
+                        className={`w-[26px] h-[26px] aspect-square rounded-full overflow-hidden ${
+                          isActive
+                            ? 'ring-[2px] ring-black/80 dark:ring-white/90'
+                            : 'ring-1 ring-black/15 dark:ring-white/20'
+                        }`}
+                      >
+                        <img
+                          src={userAvatar}
+                          alt={userName || label}
+                          decoding="async"
+                          onError={() => setAvatarFailed(true)}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <ProfileFallbackIcon active={isActive} />
+                    ))}
 
-                {id === 'profile' && hasMultipleAccounts && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-0.5 -end-0.5 w-2 h-2 rounded-full bg-[#0A84FF] border-[1.5px] border-white dark:border-[#1C1C1E]"
-                  />
-                )}
+                  {id === 'profile' && hasMultipleAccounts && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -bottom-0.5 -end-0.5 w-2 h-2 rounded-full bg-[#0A84FF] border-[1.5px] border-white dark:border-black"
+                    />
+                  )}
 
-                {id === 'messages' && unreadMessagesCount > 0 && (
-                  <span className="absolute -top-1 -end-2 z-20 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-semibold flex items-center justify-center leading-none border-[1.5px] border-white dark:border-[#1C1C1E] tabular-nums">
-                    {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
-                  </span>
-                )}
+                  {id === 'messages' && unreadMessagesCount > 0 && (
+                    <span className="absolute -top-1.5 -end-2.5 z-20 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF3B30] text-white text-[11px] font-semibold flex items-center justify-center leading-none border-[1.5px] border-white dark:border-black tabular-nums">
+                      {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                    </span>
+                  )}
+                </div>
               </div>
-              <span className="text-[10px] font-medium leading-none tracking-tight max-w-full truncate px-0.5">
-                {label}
-              </span>
+              <span className="sr-only">{label}</span>
             </button>
           );
         })}

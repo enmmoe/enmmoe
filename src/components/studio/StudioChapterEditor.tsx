@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, ImagePlus, Trash2 } from 'lucide-react';
 import {
+  AppIcon,
   Badge,
   Button,
   Dialog,
@@ -329,7 +330,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
         </div>
 
         <TextField
-          label={t('studio_chapter_slug', 'Chapter ID (URL slug)')}
+          label={t('studio_chapter_slug', 'Chapter ID')}
           value={slug}
           disabled={!isNew}
           onChange={(e) => {
@@ -368,7 +369,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] uppercase tracking-wider">
-                {t('studio_thumbnail_label', 'Episode Thumbnail (Optional)')}
+                {t('studio_thumbnail_label', 'Episode Thumbnail')}
               </h3>
               <p className="text-[12px] text-[#636366] dark:text-[#98989D] mt-0.5">
                 {t('studio_thumbnail_fallback_hint', 'Readers see the series cover if no thumbnail is set.')}
@@ -399,7 +400,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
                   className="object-cover"
                 />
               ) : (
-                <ImagePlus className="w-6 h-6 text-[#636366] dark:text-[#98989D]" />
+                <AppIcon icon={ImagePlus} size="xl" className="text-[#636366] dark:text-[#98989D]" />
               )}
             </div>
 
@@ -494,7 +495,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
             variant="destructive"
             size="sm"
             loading={isDeleting}
-            leftIcon={<Trash2 className="w-4 h-4" />}
+            leftIcon={<AppIcon icon={Trash2} size="sm" />}
             onClick={() => setShowDeleteDialog(true)}
           >
             {t('studio_delete_chapter', 'Delete Chapter')}
@@ -520,7 +521,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
               <Button
                 variant="secondary"
                 size="md"
-                leftIcon={<Eye className="w-4 h-4" />}
+                leftIcon={<AppIcon icon={Eye} size="sm" />}
                 onClick={() =>
                   onPreviewChapter(
                     {

@@ -32,6 +32,8 @@ export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
     <svg
       viewBox="0 0 24 24"
       fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       className={`${SIZE_MAP[size]} shrink-0 ${isActive ? 'enmmoe-flame-active' : ''} ${className}`}
       aria-hidden="true"
     >

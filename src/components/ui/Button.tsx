@@ -30,7 +30,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   const variantClasses = {
     primary:
-      'bg-[#0A84FF] hover:bg-[#0070E0] text-white shadow-[0_1px_2px_rgba(10,132,255,0.2)]',
+      'bg-[#0A84FF] hover:bg-[#0070E0] text-white',
     secondary:
       'bg-[#F2F2F7] hover:bg-[#E5E5EA] dark:bg-[#2C2C2E] dark:hover:bg-[#3A3A3C] text-black dark:text-white',
     outline:
@@ -42,16 +42,16 @@ export const Button: React.FC<ButtonProps> = ({
   }[variant];
 
   const sizeClasses = {
-    sm: 'min-h-[44px] px-3.5 py-2 text-[15px] rounded-[12px] gap-1.5',
-    md: 'min-h-[44px] px-4 py-2.5 text-[17px] rounded-[14px] gap-2',
-    lg: 'min-h-[50px] px-5 py-3 text-[17px] rounded-[14px] gap-2',
+    sm: 'min-h-[44px] px-4 py-2 text-[15px] rounded-full gap-1.5',
+    md: 'min-h-[44px] px-5 py-2.5 text-[17px] rounded-full gap-2',
+    lg: 'min-h-[50px] px-6 py-3 text-[17px] rounded-full gap-2',
   }[size];
 
   return (
     <button
       type={type}
       disabled={isDisabled}
-      className={`inline-flex items-center justify-center font-semibold whitespace-nowrap shrink-0 select-none ios-press active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${variantClasses} ${sizeClasses} ${
+      className={`inline-flex items-center justify-center font-semibold whitespace-nowrap shrink-0 select-none rounded-full active:opacity-75 transition-opacity duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${variantClasses} ${sizeClasses} ${
         fullWidth ? 'w-full' : ''
       } ${className}`}
       {...props}
