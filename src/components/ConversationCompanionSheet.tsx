@@ -9,7 +9,7 @@ import {
 import { normalizeCompanionPetState } from '../utils/companionPet';
 import { BottomSheet } from './ui';
 import { useLanguage } from '../utils/i18n';
-import { InteractiveCompanionCat } from './ConversationCompanionMascot';
+import { InteractiveStreakSprite } from './StreakPetCompanion';
 
 interface ConversationCompanionSheetProps {
   isOpen: boolean;
@@ -85,13 +85,14 @@ export const ConversationCompanionSheet: React.FC<
         className="px-6 pt-8 pb-12 flex flex-col items-center justify-center text-center"
         data-testid="conversation-companion-sheet"
       >
-        {/* Pure, spacious animated cat stage */}
-        <InteractiveCompanionCat
-          size={172}
+        {/* Pure, spacious animated Ember Fox / Marshmallow Flame Sprite */}
+        <InteractiveStreakSprite
+          size={156}
+          streakDays={conversation.chatStreak?.currentStreak || 0}
+          status={conversation.chatStreak?.currentStreak ? 'active' : 'inactive'}
           testId="companion-hero-tap-btn"
           ariaLabel={t('tap_to_pat', 'Tap to pat')}
           externalReactionNonce={externalReactionNonce}
-          externalReactionType={externalReactionType}
           onSyncAction={
             onInteract
               ? (action) => {

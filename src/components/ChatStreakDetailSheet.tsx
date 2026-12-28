@@ -11,7 +11,7 @@ import {
 import { AppIcon, BottomSheet, Toggle } from './ui';
 import { useLanguage } from '../utils/i18n';
 import { EnmmoeFlame } from './EnmmoeFlame';
-import { ChatCatMascot } from './ChatCatMascot';
+import { EmberFlameSpriteSvg } from './StreakPetCompanion';
 
 interface ChatStreakDetailSheetProps {
   isOpen: boolean;
@@ -190,12 +190,15 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
             aria-label={t('tap_to_pet', 'Tap to pet')}
             className="relative flex flex-col items-center justify-center rounded-2xl p-2 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] active:scale-[0.97] transition-transform cursor-pointer"
           >
-            <ChatCatMascot
+            <EmberFlameSpriteSvg
+              streakDays={headlineCount}
+              status={isActive ? 'active' : isAtRisk ? 'at_risk' : 'inactive'}
               stage={progress.stage}
               mood={mood}
               accessory={pet.equippedAccessory}
               size={104}
-              tapBurst={tapBurst}
+              isReacting={tapBurst}
+              showBaseBadge={headlineCount > 0}
             />
             <span className="mt-0.5 text-[11px] font-medium text-[#636366] dark:text-[#98989D] flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-[#0A84FF] shrink-0" />
@@ -399,7 +402,8 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                       : 'bg-[#F2F2F7]/65 dark:bg-[#2C2C2E]/55 text-[#636366] dark:text-[#98989D] opacity-70'
                   }`}
                 >
-                  <ChatCatMascot
+                  <EmberFlameSpriteSvg
+                    status="active"
                     stage={progress.stage}
                     mood="cozy"
                     accessory={acc.id}

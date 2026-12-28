@@ -70,13 +70,11 @@ import {
 } from '../utils/streaks';
 import { normalizeCompanionPetState } from '../utils/companionPet';
 import { ChatStreakDetailSheet } from './ChatStreakDetailSheet';
-import { EnmmoeFlame } from './EnmmoeFlame';
-import { ChatCatMascot } from './ChatCatMascot';
+import { EnmmoeFlame, StreakFlamePill } from './EnmmoeFlame';
 import {
-  CompanionMoveTarget,
-  ConversationCompanionMascot,
-  FloatingRoamingCompanionCat,
-} from './ConversationCompanionMascot';
+  ComposerStreakPetCompanion,
+  EmberFlameSpriteSvg,
+} from './StreakPetCompanion';
 import { ConversationCompanionSheet } from './ConversationCompanionSheet';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import {
@@ -459,7 +457,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
     nonce: number;
     type: 'happy' | 'playful' | 'pet';
   }>({ nonce: 0, type: 'happy' });
-  const [companionMoveTarget, setCompanionMoveTarget] = useState<CompanionMoveTarget | null>(null);
+  const [streakExtendNonce, setStreakExtendNonce] = useState(0);
   const lastCompanionSyncRef = useRef<Record<string, number>>({});
   const [minimizedCompanionByConv, setMinimizedCompanionByConv] = useState<Record<string, boolean>>(() =>
     safeStorage.getJSON('social_conv_companion_hidden', {})
@@ -773,12 +771,14 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
     const prev = lastPetSnapshotRef.current[activeConvId];
     if (prev) {
       if (activeStreakVal > prev.streak && activeStreakVal > 0) {
+        setStreakExtendNonce((n) => n + 1);
         setPetCelebrationText(
           t('streak_continued_banner', '{days}-day streak continued!', {
             days: activeStreakVal,
           })
         );
       } else if (activePetLevelVal > prev.level) {
+        setStreakExtendNonce((n) => n + 1);
         setPetCelebrationText(
           t('pet_level_up_banner', '{name} reached Level {level}!', {
             name: activePetNameVal,
@@ -1227,6 +1227,17 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
           }
         : undefined
     );
+
+    if (activeConversation) {
+      const preInfo = getChatStreakStatus(
+        activeConversation.chatStreak,
+        currentUser.id,
+        partner?.id
+      );
+      if (!preInfo.mySentToday) {
+        setStreakExtendNonce((n) => n + 1);
+      }
+    }
 
     setInputText('');
     setReplyingMessage(null);
@@ -1967,8 +1978,8 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 className="shrink-0 flex items-center select-none pointer-events-none"
               >
                 <EnmmoeLogo
-                  height={29}
-                  className="h-[27px] sm:h-[30px] w-auto"
+                  height={24}
+                  className="h-[22px] sm:h-[24px] w-auto"
                   ariaLabel="enmmoe"
                 />
               </h1>
@@ -2274,10 +2285,6 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         Math.max(conv.chatStreak?.longestStreak || 0, rowStreakCount)
                       )
                     : null;
-                  const rowPetMood =
-                    canShowRowStreak && rowPet && rowStreakInfo
-                      ? getEffectiveChatPetMood(rowPet, rowStreakInfo.status)
-                      : 'cozy';
 
                   return (
                     <div
@@ -2303,7 +2310,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <span
                               className={`text-[15px] leading-snug truncate ${
                                 hasUnread ? 'font-bold text-black dark:text-white' : 'font-semibold text-black dark:text-white'
@@ -2315,10 +2322,11 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                               <VerifiedBadge size={14} className="shrink-0" />
                             )}
                             {canShowRowStreak && rowPet && rowStreakInfo && (
-                              <button
-                                type="button"
-                                data-testid={`inbox-streak-${conv.id}`}
-                                aria-label={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
+                              <StreakFlamePill
+                                testId={`inbox-streak-${conv.id}`}
+                                status={rowStreakInfo.status}
+                                streakDays={rowStreakCount}
+                                ariaLabel={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
                                   level: rowPet.level,
                                   days: rowStreakCount,
                                 })}
@@ -2330,33 +2338,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   e.stopPropagation();
                                   setStreakDetailConv(conv);
                                 }}
-                                className={`inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ml-0.5 px-1.5 py-0.5 rounded-full cursor-pointer bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] transition-colors ${
-                                  rowStreakInfo.status === 'active'
-                                    ? 'text-[#FF9500]'
-                                    : 'text-[#636366] dark:text-[#98989D]'
-                                }`}
-                              >
-                                <ChatCatMascot
-                                  stage={rowPet.stage}
-                                  mood={rowPetMood}
-                                  accessory={rowPet.equippedAccessory}
-                                  size={20}
-                                  compact
-                                />
-                                {rowStreakCount > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 pr-0.5">
-                                    <EnmmoeFlame
-                                      status={
-                                        rowStreakInfo.status === 'active'
-                                          ? 'active'
-                                          : 'at_risk'
-                                      }
-                                      size="xs"
-                                    />
-                                    <span>{rowStreakCount}</span>
-                                  </span>
-                                )}
-                              </button>
+                              />
                             )}
                             {isPinned && (
                               <AppIcon
@@ -2378,7 +2360,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
 
                           {statusTime && (
                             <span
-                              className={`text-[12px] tabular-nums shrink-0 ${
+                              className={`ms-auto text-[12px] tabular-nums shrink-0 ${
                                 hasUnread
                                   ? 'text-black dark:text-white font-semibold'
                                   : 'text-[#636366] dark:text-[#98989D]'
@@ -2584,7 +2566,12 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                               className="w-[30px] h-[30px] rounded-[7px] bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center shrink-0"
                               aria-hidden="true"
                             >
-                              <ConversationCompanionMascot size={22} compact />
+                              <EmberFlameSpriteSvg
+                                size={22}
+                                streakDays={activeStreakVal}
+                                status={activeStreakVal > 0 ? 'active' : 'inactive'}
+                                compact
+                              />
                             </div>
                             <span className="text-[17px] text-black dark:text-white truncate">
                               {detailsCompanion.name}
@@ -2916,15 +2903,12 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                 headerStreakCount
                               )
                             );
-                            const headerPetMood = getEffectiveChatPetMood(
-                              headerPet,
-                              headerStreakInfo.status
-                            );
                             return (
-                              <button
-                                type="button"
-                                data-testid="chat-header-streak"
-                                aria-label={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
+                              <StreakFlamePill
+                                testId="chat-header-streak"
+                                status={headerStreakInfo.status}
+                                streakDays={headerStreakCount}
+                                ariaLabel={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
                                   level: headerPet.level,
                                   days: headerStreakCount,
                                 })}
@@ -2936,33 +2920,8 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   e.stopPropagation();
                                   setStreakDetailConv(activeConversation);
                                 }}
-                                className={`inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ms-0.5 px-1.5 py-0.5 rounded-full cursor-pointer bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] transition-colors ${
-                                  headerStreakInfo.status === 'active'
-                                    ? 'text-[#FF9500]'
-                                    : 'text-[#636366] dark:text-[#98989D]'
-                                }`}
-                              >
-                                <ChatCatMascot
-                                  stage={headerPet.stage}
-                                  mood={headerPetMood}
-                                  accessory={headerPet.equippedAccessory}
-                                  size={20}
-                                  compact
-                                />
-                                {headerStreakCount > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 pe-0.5">
-                                    <EnmmoeFlame
-                                      status={
-                                        headerStreakInfo.status === 'active'
-                                          ? 'active'
-                                          : 'at_risk'
-                                      }
-                                      size="xs"
-                                    />
-                                    <span>{headerStreakCount}</span>
-                                  </span>
-                                )}
-                              </button>
+                                className="ms-0.5"
+                              />
                             );
                           })()}
                       </div>
@@ -3212,13 +3171,15 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-1.5 bg-[#0A84FF]/10 border-b border-[#0A84FF]/15 flex items-center justify-center gap-2 text-[12px] font-semibold text-[#0A84FF] cursor-pointer"
                     >
-                      <ChatCatMascot
+                      <EmberFlameSpriteSvg
+                        streakDays={activeStreakVal}
+                        status="active"
                         stage={activeConversation.petState?.stage || 'kitten'}
                         mood="excited"
                         accessory={activeConversation.petState?.equippedAccessory || 'none'}
                         size={20}
                         compact
-                        tapBurst
+                        isReacting
                       />
                       <EnmmoeFlame status="active" size="xs" />
                       <span className="truncate">{petCelebrationText}</span>
@@ -3227,7 +3188,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 </AnimatePresence>
               </header>
 
-              {/* Messages Stream + Floating Roaming Companion */}
+              {/* Messages Stream */}
               <div className="relative flex-1 min-h-0 flex flex-col">
                 <div
                   ref={messagesStreamRef}
@@ -3235,34 +3196,6 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     const el = e.currentTarget;
                     const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
                     setShowScrollBottomBtn(distFromBottom > 180);
-                  }}
-                  onClick={(e) => {
-                    if (
-                      (activeConversation.isRequest &&
-                        activeConversation.requestStatus !== 'accepted') ||
-                      isCurrentBlocked ||
-                      minimizedCompanionByConv[activeConvId] ||
-                      selectedMenuMessage
-                    ) {
-                      return;
-                    }
-                    const target = e.target as HTMLElement | null;
-                    if (
-                      target?.closest(
-                        'button, a, input, textarea, select, video, audio, [role="button"], [data-msg-bubble="true"]'
-                      )
-                    ) {
-                      return;
-                    }
-                    if (typeof window !== 'undefined' && window.getSelection()?.toString()) {
-                      return;
-                    }
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setCompanionMoveTarget((prev) => ({
-                      x: e.clientX - rect.left,
-                      y: e.clientY - rect.top,
-                      nonce: (prev?.nonce || 0) + 1,
-                    }));
                   }}
                   className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3.5 py-3 relative"
                 >
@@ -3272,7 +3205,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         activeConversation.requestStatus === 'accepted') &&
                       !isCurrentBlocked &&
                       !minimizedCompanionByConv[activeConvId]
-                        ? 'pb-24'
+                        ? 'pb-[72px]'
                         : ''
                     }`}
                   >
@@ -3630,26 +3563,6 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 </div>
               </div>
 
-              {/* Floating Roaming Shared Cat Companion (inside conversation area, below header & above composer) */}
-              {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') &&
-                !isCurrentBlocked &&
-                !minimizedCompanionByConv[activeConvId] && (
-                  <FloatingRoamingCompanionCat
-                    key={activeConvId}
-                    testId="corner-companion-tap-btn"
-                    ariaLabel={t('tap_to_pat', 'Tap to pat')}
-                    externalReactionNonce={companionRemotePulse.nonce}
-                    externalReactionType={companionRemotePulse.type}
-                    moveTarget={companionMoveTarget}
-                    onSyncAction={(action) => {
-                      onInteractWithCompanionPet?.({
-                        conversationId: activeConversation.id,
-                        action,
-                      });
-                    }}
-                  />
-                )}
-
               {/* Floating Scroll-to-Bottom Button */}
               <AnimatePresence>
                 {showScrollBottomBtn && (
@@ -3701,6 +3614,57 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 style={{ paddingBottom: viewportBottomInset > 0 ? `${viewportBottomInset + 8}px` : undefined }}
                 className="relative z-20 px-3 py-2 pb-safe bg-white/95 dark:bg-black/95 backdrop-blur-xl shrink-0"
               >
+                {/* Draggable/Tappable Analog iOS Streak Pet Companion docked cleanly on start edge above #chat-input-pill */}
+                {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') &&
+                  !isCurrentBlocked &&
+                  !minimizedCompanionByConv[activeConvId] &&
+                  (() => {
+                    const compStreakCount = getEffectiveStreakCount(activeConversation.chatStreak);
+                    const compStreakInfo = getChatStreakStatus(
+                      activeConversation.chatStreak,
+                      currentUser.id,
+                      partner?.id
+                    );
+                    const compPet = normalizeChatPetState(
+                      activeConversation.petState,
+                      Math.max(activeConversation.chatStreak?.longestStreak || 0, compStreakCount)
+                    );
+                    const compMood = getEffectiveChatPetMood(compPet, compStreakInfo.status);
+                    return (
+                      <div className="absolute bottom-full start-3 mb-1.5 z-20 pointer-events-none">
+                        <ComposerStreakPetCompanion
+                          key={activeConvId}
+                          streakDays={compStreakCount}
+                          status={compStreakInfo.status}
+                          mood={compMood}
+                          stage={compPet.stage}
+                          accessory={compPet.equippedAccessory}
+                          hoursUntilReset={compStreakInfo.hoursUntilReset}
+                          mySentToday={compStreakInfo.mySentToday}
+                          partnerSentToday={compStreakInfo.partnerSentToday}
+                          isGroup={isGroup}
+                          partnerName={displayName}
+                          streakExtendNonce={streakExtendNonce}
+                          externalReactionNonce={companionRemotePulse.nonce}
+                          ariaLabel={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
+                            level: compPet.level,
+                            days: compStreakCount,
+                          })}
+                          onCheer={() => {
+                            onInteractWithCompanionPet?.({
+                              conversationId: activeConversation.id,
+                              action: 'feed',
+                            });
+                            onInteractWithPet?.({
+                              conversationId: activeConversation.id,
+                              action: 'pet',
+                            });
+                          }}
+                          onOpenDetails={() => setStreakDetailConv(activeConversation)}
+                        />
+                      </div>
+                    );
+                  })()}
                 {isCurrentBlocked ? (
                   <div className="px-4 py-2 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">

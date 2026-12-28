@@ -34,8 +34,6 @@ import {
   Button,
   EmptyState,
   ErrorState,
-  IosLargeTitle,
-  IosNavHeader,
   SearchBar,
   SearchSkeleton,
   SegmentedControl,
@@ -82,7 +80,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
   const { language, t } = useLanguage();
   const rootRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [activeCategory, setActiveCategory] = useState<CategoryTab>('all');
   const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
@@ -209,7 +206,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
       setSearchQuery('');
       setSelectedGenre(null);
       setIsCreatorsSubpage(false);
-      setIsSearchFocused(false);
       searchInputRef.current?.blur();
       onBackFromExternalTag();
       return;
@@ -222,7 +218,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
       setIsCreatorsSubpage(false);
       setActiveCategory(prevCategoryBeforeSubpageRef.current);
     }
-    setIsSearchFocused(false);
     searchInputRef.current?.blur();
 
     requestAnimationFrame(() => {
@@ -419,101 +414,83 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
     ? t('people', 'Creators')
     : t('search_results', 'Search Results');
 
+  const searchBarControl = (
+    <SearchBar
+      ref={searchInputRef}
+      value={searchQuery}
+      onChange={(val) => {
+        if (!searchQuery.trim() && val.trim()) {
+          captureScrollBeforeSubpage();
+        }
+        if (!val.trim()) {
+          setCameFromExternalTag(false);
+        }
+        setSeriesSearchRetryNonce(0);
+        setSearchQuery(val);
+      }}
+      onCancel={() => {
+        setCameFromExternalTag(false);
+        setSearchQuery('');
+        searchInputRef.current?.blur();
+      }}
+      showCancelOnFocus
+      cancelLabel={t('cancel', 'Cancel')}
+      placeholder={t('search_series_placeholder', 'Series, creators, genres...')}
+    />
+  );
+
   return (
     <div
       ref={rootRef}
       id="ios-search-screen"
       className="w-full min-h-full bg-white dark:bg-black text-black dark:text-white pb-8 select-none"
     >
-      {/* Unified iOS Translucent Sticky Navigation Bar */}
-      <IosNavHeader
+      {/* Translucent iOS Header aligned with Home, Messages & Profile */}
+      <header
         id="search-top-bar"
-        title={isInSearchSubpage ? subpageTitle : t('nav_discover', 'Discover')}
-        largeTitle={isInSearchSubpage ? undefined : t('nav_discover', 'Discover')}
-        alwaysShowTitle={isInSearchSubpage}
-        scrolled={isScrolled}
-        maxWidthClass="max-w-5xl"
-        unscrolledBgClassName="bg-white/80 dark:bg-black/80 backdrop-blur-xl"
-        scrolledBgClassName="bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl"
-        left={
-          isInSearchSubpage ? (
-            <BackButton id="discover-back-btn" onClick={handleDiscoverBack} />
+        className={`sticky top-0 z-30 pt-safe transition-colors duration-200 ${
+          isScrolled
+            ? 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
+            : 'bg-white/90 dark:bg-[#000000]/90 backdrop-blur-xl border-b-[0.5px] border-transparent'
+        }`}
+      >
+        <div className="max-w-5xl mx-auto h-[48px] px-4 flex items-center justify-between gap-3">
+          {isInSearchSubpage ? (
+            <>
+              <div className="min-w-[68px] shrink-0 flex items-center justify-start">
+                <BackButton id="discover-back-btn" onClick={handleDiscoverBack} />
+              </div>
+              <div className="flex-1 min-w-0 flex items-center justify-center">
+                <span className="text-[17px] font-semibold tracking-tight truncate text-center text-black dark:text-white">
+                  {subpageTitle}
+                </span>
+              </div>
+              <div className="min-w-[68px] shrink-0" />
+            </>
           ) : (
-            <span className="shrink-0 flex items-center select-none pointer-events-none">
+            <h1
+              aria-label="enmmoe"
+              className="shrink-0 flex items-center select-none pointer-events-none"
+            >
               <EnmmoeLogo
-                height={26}
-                className="h-[24px] sm:h-[26px] w-auto"
+                height={24}
+                className="h-[22px] sm:h-[24px] w-auto"
                 ariaLabel="enmmoe"
               />
-            </span>
-          )
-        }
-        subContent={
-          isInSearchSubpage ? (
-            <SearchBar
-              ref={searchInputRef}
-              value={searchQuery}
-              onChange={(val) => {
-                if (!searchQuery.trim() && val.trim()) {
-                  captureScrollBeforeSubpage();
-                }
-                if (!val.trim()) {
-                  setCameFromExternalTag(false);
-                }
-                setSeriesSearchRetryNonce(0);
-                setSearchQuery(val);
-              }}
-              onFocusChange={setIsSearchFocused}
-              onCancel={() => {
-                setCameFromExternalTag(false);
-                setSearchQuery('');
-                setIsSearchFocused(false);
-                searchInputRef.current?.blur();
-              }}
-              showCancelOnFocus
-              cancelLabel={t('cancel', 'Cancel')}
-              placeholder={t('search_series_placeholder', 'Series, creators, genres...')}
-            />
-          ) : undefined
-        }
-      />
-
-      {/* Collapsible 34px Large Title + UISearchBar at root */}
-      {!isInSearchSubpage && (
-        <div className="max-w-5xl mx-auto">
-          {!isSearchFocused && !searchQuery && (
-            <IosLargeTitle
-              title={t('nav_discover', 'Discover')}
-              collapsed={isScrolled}
-              maxWidthClass="max-w-5xl"
-            />
+            </h1>
           )}
-          <div className="px-4 pb-2 pt-0.5">
-            <SearchBar
-              ref={searchInputRef}
-              value={searchQuery}
-              onChange={(val) => {
-                if (!searchQuery.trim() && val.trim()) {
-                  captureScrollBeforeSubpage();
-                }
-                if (!val.trim()) {
-                  setCameFromExternalTag(false);
-                }
-                setSeriesSearchRetryNonce(0);
-                setSearchQuery(val);
-              }}
-              onFocusChange={setIsSearchFocused}
-              onCancel={() => {
-                setCameFromExternalTag(false);
-                setSearchQuery('');
-                setIsSearchFocused(false);
-                searchInputRef.current?.blur();
-              }}
-              showCancelOnFocus
-              cancelLabel={t('cancel', 'Cancel')}
-              placeholder={t('search_series_placeholder', 'Series, creators, genres...')}
-            />
+        </div>
+
+        {isInSearchSubpage && (
+          <div className="max-w-5xl mx-auto px-4 pb-2.5 pt-0.5">
+            {searchBarControl}
           </div>
+        )}
+      </header>
+
+      {!isInSearchSubpage && (
+        <div className="max-w-5xl mx-auto px-4 pb-2">
+          {searchBarControl}
         </div>
       )}
 

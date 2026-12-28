@@ -134,8 +134,8 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
             className="shrink-0 flex items-center select-none pointer-events-none"
           >
             <EnmmoeLogo
-              height={29}
-              className="h-[27px] sm:h-[30px] w-auto"
+              height={24}
+              className="h-[22px] sm:h-[24px] w-auto"
               ariaLabel="enmmoe"
             />
           </h1>

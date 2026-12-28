@@ -108,8 +108,7 @@ assert(appIconFiles >= 25, `AppIcon adopted in ${appIconFiles} component files (
 
 // 10. Custom artwork and strict boundaries remain intact
 const mascotsIntact =
-  fs.existsSync(path.join(process.cwd(), 'src/components/ChatCatMascot.tsx')) &&
-  fs.existsSync(path.join(process.cwd(), 'src/components/ConversationCompanionMascot.tsx')) &&
+  fs.existsSync(path.join(process.cwd(), 'src/components/StreakPetCompanion.tsx')) &&
   fs.existsSync(path.join(process.cwd(), 'src/components/EnmmoeLogo.tsx')) &&
   fs.existsSync(path.join(process.cwd(), 'src/components/EnmmoeFlame.tsx'));
 const migrations = fs.readdirSync(path.join(process.cwd(), 'db/migrations')).sort();

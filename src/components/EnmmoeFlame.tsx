@@ -1,7 +1,10 @@
 import React, { useId } from 'react';
+import { Hourglass } from 'lucide-react';
+
+export type StreakFlameStatus = 'active' | 'at_risk' | 'inactive' | 'expired' | 'none';
 
 interface EnmmoeFlameProps {
-  status?: 'active' | 'at_risk' | 'inactive' | 'expired' | 'none';
+  status?: StreakFlameStatus;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
 }
@@ -14,7 +17,8 @@ const SIZE_MAP: Record<NonNullable<EnmmoeFlameProps['size']>, string> = {
 };
 
 /**
- * Original custom orange flame vector artwork for enmmoe Friendship Streaks.
+ * Glossy Apple SF-Symbol-inspired Flame SVG with multi-stop orange-to-coral
+ * gradient (#FF9500 -> #FF3B30), luminous core, and specular highlight.
  */
 export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
   status = 'active',
@@ -27,6 +31,7 @@ export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
 
   const outerGradId = `flame-outer-${uid}`;
   const innerGradId = `flame-inner-${uid}`;
+  const glossGradId = `flame-gloss-${uid}`;
 
   return (
     <svg
@@ -38,48 +43,53 @@ export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={outerGradId} x1="12" y1="2.5" x2="12" y2="21.5" gradientUnits="userSpaceOnUse">
+        <linearGradient id={outerGradId} x1="12" y1="2.2" x2="12" y2="21.8" gradientUnits="userSpaceOnUse">
           {isActive ? (
             <>
-              <stop offset="0%" stopColor="#FFB340" />
-              <stop offset="52%" stopColor="#FF7A00" />
-              <stop offset="100%" stopColor="#FF4500" />
+              <stop offset="0%" stopColor="#FF9500" />
+              <stop offset="52%" stopColor="#FF5E3A" />
+              <stop offset="100%" stopColor="#FF3B30" />
             </>
           ) : isAtRisk ? (
             <>
-              <stop offset="0%" stopColor="#FFB340" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#8E8E93" stopOpacity="0.7" />
+              <stop offset="0%" stopColor="#FFD60A" />
+              <stop offset="55%" stopColor="#FF9F0A" />
+              <stop offset="100%" stopColor="#FF7A00" />
             </>
           ) : (
             <>
-              <stop offset="0%" stopColor="#AEAEB2" stopOpacity="0.7" />
-              <stop offset="100%" stopColor="#636366" stopOpacity="0.75" />
+              <stop offset="0%" stopColor="#AEAEB2" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#8E8E93" stopOpacity="0.8" />
             </>
           )}
         </linearGradient>
-        <linearGradient id={innerGradId} x1="12" y1="10" x2="12" y2="20" gradientUnits="userSpaceOnUse">
+        <linearGradient id={innerGradId} x1="12" y1="10.2" x2="12" y2="20" gradientUnits="userSpaceOnUse">
           {isActive ? (
             <>
-              <stop offset="0%" stopColor="#FFF5B8" />
-              <stop offset="100%" stopColor="#FFCC00" />
+              <stop offset="0%" stopColor="#FFF7C8" />
+              <stop offset="100%" stopColor="#FFB340" />
             </>
           ) : isAtRisk ? (
             <>
-              <stop offset="0%" stopColor="#FFE082" stopOpacity="0.6" />
-              <stop offset="100%" stopColor="#FF9500" stopOpacity="0.4" />
+              <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#FFD60A" stopOpacity="0.85" />
             </>
           ) : (
             <>
-              <stop offset="0%" stopColor="#D1D1D6" stopOpacity="0.6" />
-              <stop offset="100%" stopColor="#8E8E93" stopOpacity="0.45" />
+              <stop offset="0%" stopColor="#E5E5EA" stopOpacity="0.75" />
+              <stop offset="100%" stopColor="#AEAEB2" stopOpacity="0.6" />
             </>
           )}
+        </linearGradient>
+        <linearGradient id={glossGradId} x1="9" y1="4" x2="14" y2="14" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity={isActive ? '0.42' : '0.24'} />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
         </linearGradient>
       </defs>
 
       {/* Subtle spark ember when active */}
       {isActive && (
-        <circle cx="17.8" cy="5.1" r="1.15" fill="#FF9500" opacity="0.9" />
+        <circle cx="17.8" cy="4.9" r="1.1" fill="#FF9500" opacity="0.92" />
       )}
 
       {/* Outer sculpted flame silhouette */}
@@ -88,11 +98,100 @@ export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
         fill={`url(#${outerGradId})`}
       />
 
+      {/* Glossy SF-Symbol top-left rim sheen */}
+      <path
+        d="M12.4 3.55C12.35 5.85 10.95 7.42 9.45 8.9C7.95 10.38 6.45 12.05 6.45 14.5C6.45 15.55 6.72 16.45 7.15 17.15C6.95 15.9 7.28 14.2 8.55 12.75C9.85 11.25 11.8 9.55 12.4 3.55Z"
+        fill={`url(#${glossGradId})`}
+      />
+
       {/* Luminous inner core */}
       <path
         d="M12.1 11.15C11.85 10.92 11.44 11.12 11.46 11.46C11.53 12.68 10.48 13.66 9.86 14.48C9.3 15.22 9.02 15.98 9.02 16.82C9.02 18.58 10.38 19.86 12.04 19.86C13.72 19.86 15.04 18.56 15.04 16.72C15.04 14.72 13.56 12.46 12.1 11.15Z"
         fill={`url(#${innerGradId})`}
       />
     </svg>
+  );
+};
+
+interface StreakFlamePillProps {
+  status: StreakFlameStatus;
+  streakDays: number;
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  ariaLabel?: string;
+  title?: string;
+  testId?: string;
+  className?: string;
+}
+
+/**
+ * Compact iOS capsule pill for Inbox rows & Active Chat Header:
+ * - Active (>= 1d): orange-coral glossy Flame + numeric count
+ * - Expiring soon (at_risk): amber tint + subtle pulsing hourglass + count
+ * - Inactive (0d / expired / none): muted gray flame pill
+ */
+export const StreakFlamePill: React.FC<StreakFlamePillProps> = ({
+  status,
+  streakDays,
+  onClick,
+  ariaLabel,
+  title,
+  testId,
+  className = '',
+}) => {
+  const isActive = status === 'active' && streakDays >= 1;
+  const isAtRisk = status === 'at_risk' && streakDays >= 1;
+
+  const pillClasses = isActive
+    ? 'bg-orange-500/12 dark:bg-orange-400/15 text-[#FF6B00] dark:text-[#FF9F0A] hover:bg-orange-500/18 dark:hover:bg-orange-400/22'
+    : isAtRisk
+    ? 'bg-amber-500/15 dark:bg-amber-400/18 text-[#B86E00] dark:text-[#FFD60A] hover:bg-amber-500/22 dark:hover:bg-amber-400/25'
+    : 'bg-[#8E8E93]/12 dark:bg-white/[0.1] text-[#636366] dark:text-[#98989D] hover:bg-black/[0.08] dark:hover:bg-white/[0.15]';
+
+  const flameStatus: StreakFlameStatus = isActive
+    ? 'active'
+    : isAtRisk
+    ? 'at_risk'
+    : 'inactive';
+
+  const countToShow = isActive || isAtRisk ? streakDays : Math.max(0, streakDays);
+
+  const innerContent = (
+    <>
+      <EnmmoeFlame status={flameStatus} size="xs" />
+      {isAtRisk && (
+        <Hourglass
+          className="w-3 h-3 animate-pulse motion-reduce:animate-none shrink-0"
+          strokeWidth={2.2}
+          aria-hidden="true"
+        />
+      )}
+      <span>{countToShow}</span>
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        data-testid={testId}
+        onClick={onClick}
+        aria-label={ariaLabel}
+        title={title}
+        className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 cursor-pointer transition-colors ${pillClasses} ${className}`}
+      >
+        {innerContent}
+      </button>
+    );
+  }
+
+  return (
+    <span
+      data-testid={testId}
+      aria-label={ariaLabel}
+      title={title}
+      className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ${pillClasses} ${className}`}
+    >
+      {innerContent}
+    </span>
   );
 };

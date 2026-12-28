@@ -102,7 +102,6 @@ assert(
 const lowContrastHits: string[] = [];
 for (const file of componentFiles) {
   const rel = path.relative(process.cwd(), file);
-  if (rel.includes('ChatCatMascot') || rel.includes('ConversationCompanionMascot')) continue;
   const src = fs.readFileSync(file, 'utf8');
   if (/text-\[#8E8E93\](?!\s+dark:text-)/.test(src)) lowContrastHits.push(rel);
 }
