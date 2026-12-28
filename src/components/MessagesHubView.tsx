@@ -22,7 +22,9 @@ import {
   Languages,
   Loader2,
   Lock,
+  Menu,
   MessageCircle,
+  Mic,
   MoreHorizontal,
   OctagonAlert,
   Palette,
@@ -107,26 +109,23 @@ import {
 import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
 import { BackButton } from './BackButton';
-import { HamburgerButton } from './HamburgerButton';
 import { EnmmoeLogo } from './EnmmoeLogo';
 import { useBackLayer } from '../navigation/NavigationContext';
 
-const DirectPlaneIcon: React.FC<{ className?: string; strokeWidth?: number }> = ({
-  className = "w-[18px] h-[18px]",
-  strokeWidth = 2,
-}) => (
+const DirectPlaneIcon: React.FC = () => (
   <svg
+    width="21"
+    height="21"
     viewBox="0 0 24 24"
     fill="none"
-    stroke="currentColor"
-    strokeWidth={strokeWidth}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
+    xmlns="http://www.w3.org/2000/svg"
+    className="w-[21px] h-[21px] text-white rtl:-scale-x-100"
     aria-hidden="true"
   >
-    <path d="M5.85 4.65H18.1C19.75 4.65 20.62 6.45 19.7 7.82C17.85 10.62 15.65 14.55 13.85 18.22C13.05 19.85 10.75 19.65 10.28 17.9L9.45 13.15C9.32 12.42 8.95 11.75 8.38 11.25L4.52 7.85C3.42 6.88 4.12 4.65 5.85 4.65Z" />
-    <path d="M9.6 12.05L14.2 8.6" />
+    <path
+      d="M20.65 3.6c1.25-.45 2.45.75 2 2l-5.05 13.85c-.52 1.42-2.51 1.48-3.12.11l-2.58-5.8 4.42-4.42a.85.85 0 1 0-1.2-1.2l-4.42 4.42-5.8-2.58c-1.37-.61-1.31-2.6.11-3.12L20.65 3.6Z"
+      fill="currentColor"
+    />
   </svg>
 );
 
@@ -144,7 +143,17 @@ interface MessagesHubViewProps {
   onOpenStory?: (storyIndex: number) => void;
   onOpenAuthorStory?: (authorId: string, group?: StoryAuthorGroup) => void;
   onOpenCreateStory?: () => void;
-  onSendMessage: (convId: string, text: string, replyTo?: any) => void;
+  onSendMessage: (
+    convId: string,
+    text: string,
+    replyTo?: any,
+    storyReply?: SocialMessage['storyReply'],
+    media?: {
+      mediaType?: SocialMessage['mediaType'];
+      mediaUrl?: string;
+      voiceDuration?: number;
+    }
+  ) => void;
   onRetryMessage?: (convId: string, messageId: string) => void;
   onReactMessage: (convId: string, messageId: string, emoji: string) => void;
   onPinMessage?: (convId: string, messageId: string, pinned: boolean) => void;
@@ -472,7 +481,15 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
   const [inputText, setInputText] = useState('');
   const [replyingMessage, setReplyingMessage] = useState<SocialMessage | null>(null);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recordingStartedAtRef = useRef<number>(0);
+  const recordingCancelledRef = useRef<boolean>(false);
 
   // Message context menu, deletion dialog & translation
   const [selectedMenuMessage, setSelectedMenuMessage] = useState<SocialMessage | null>(null);
@@ -597,7 +614,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
   const savedInboxScrollTopRef = useRef<number>(0);
   const messagesStreamRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const inChatSearchInputRef = useRef<HTMLInputElement>(null);
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const lastConvIdForScrollRef = useRef<string>('');
@@ -605,12 +622,51 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heartPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const cleanupVoiceRecorder = () => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    audioChunksRef.current = [];
+  };
+
   useEffect(() => {
     return () => {
       if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
       if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+      recordingCancelledRef.current = true;
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {}
+      }
+      cleanupVoiceRecorder();
     };
   }, []);
+
+  useEffect(() => {
+    recordingCancelledRef.current = true;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+    cleanupVoiceRecorder();
+    setIsRecordingVoice(false);
+    setRecordingSeconds(0);
+  }, [activeConversationId]);
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [inputText, activeConversationId]);
 
   useLayoutEffect(() => {
     if (isTabActive && !activeConversationId && inboxListScrollRef.current) {
@@ -1153,8 +1209,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
     }
   };
 
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitComposerMessage = () => {
     if (!inputText.trim() || !activeConversationId) return;
 
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
@@ -1175,6 +1230,131 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
 
     setInputText('');
     setReplyingMessage(null);
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+    }
+  };
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitComposerMessage();
+  };
+
+  const handleStartVoiceRecording = async () => {
+    if (isRecordingVoice || !activeConversationId) return;
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      showToast(t('error_generic', 'Something went wrong. Please try again.'), { type: 'error' });
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+        .find((m) => {
+          try {
+            return MediaRecorder.isTypeSupported(m);
+          } catch {
+            return false;
+          }
+        });
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+
+      recordingCancelledRef.current = false;
+      audioChunksRef.current = [];
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      recordingStartedAtRef.current = Date.now();
+      setRecordingSeconds(0);
+      setIsRecordingVoice(true);
+      triggerHaptic('medium');
+
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds(
+          Math.max(1, Math.floor((Date.now() - recordingStartedAtRef.current) / 1000))
+        );
+      }, 250);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const wasCancelled = recordingCancelledRef.current;
+        const durationSec = Math.max(
+          1,
+          Math.round((Date.now() - recordingStartedAtRef.current) / 1000)
+        );
+        const chunks = audioChunksRef.current;
+        const mimeType = recorder.mimeType || 'audio/webm';
+        cleanupVoiceRecorder();
+        setIsRecordingVoice(false);
+        setRecordingSeconds(0);
+
+        if (wasCancelled || chunks.length === 0 || !activeConversationId) return;
+
+        const blob = new Blob(chunks, { type: mimeType });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+          if (!dataUrl || dataUrl.length > 512 * 1024) {
+            showToast(t('error_generic', 'Something went wrong. Please try again.'), {
+              type: 'error',
+            });
+            return;
+          }
+          triggerHaptic('light');
+          onSendMessage(
+            activeConversationId,
+            '',
+            replyingMessage
+              ? {
+                  id: replyingMessage.id,
+                  text: replyingMessage.text,
+                  senderName: replyingMessage.senderName,
+                }
+              : undefined,
+            undefined,
+            {
+              mediaType: 'voice',
+              mediaUrl: dataUrl,
+              voiceDuration: durationSec,
+            }
+          );
+          setReplyingMessage(null);
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      recorder.start(250);
+    } catch (err: any) {
+      cleanupVoiceRecorder();
+      setIsRecordingVoice(false);
+      setRecordingSeconds(0);
+      showToast(err?.message || t('error_generic', 'Something went wrong. Please try again.'), {
+        type: 'error',
+      });
+    }
+  };
+
+  const handleStopVoiceRecording = (cancel = false) => {
+    recordingCancelledRef.current = cancel;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+        return;
+      } catch {}
+    }
+    cleanupVoiceRecorder();
+    setIsRecordingVoice(false);
+    setRecordingSeconds(0);
   };
 
   const handleTranslate = async (msg: SocialMessage) => {
@@ -2662,20 +2842,19 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               enabled={Boolean(onBackToList)}
               className="flex-1 min-h-0 flex flex-col"
             >
-              {/* Frosted Sticky Chat Header with Screen-Centered Recipient Identity */}
-              <header className="shrink-0 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl pt-safe border-b-[0.5px] border-black/[0.08] dark:border-white/[0.1]">
-                <div className="relative h-14 px-4 flex items-center justify-between">
-                  {/* Far Left: iOS Left Arrow + Back */}
+              {/* Borderless Left-Aligned Instagram Direct Chat Header */}
+              <header className="shrink-0 bg-white/95 dark:bg-[#000000]/95 backdrop-blur-xl pt-[env(safe-area-inset-top)]">
+                <div className="min-h-[56px] px-3 flex items-center">
+                  {/* Start Side: iOS Left Chevron + Back */}
                   <BackButton
                     id="chat-screen-back-btn"
                     onClick={onBackToList}
-                    className="relative z-10"
                   />
 
-                  {/* Visually Screen-Centered Recipient Group */}
+                  {/* Left-Aligned User Identity (immediately after BackButton) */}
                   <div
-                    id="chat-header-centered-identity"
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[calc(100%-184px)] flex items-center justify-center gap-2.5 pointer-events-auto"
+                    id="chat-header-identity"
+                    className="ms-2 flex items-center min-w-0 flex-1 me-2"
                   >
                     <button
                       type="button"
@@ -2693,12 +2872,12 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         src={partner?.avatar}
                         name={displayName}
                         size="sm"
-                        className="w-8 h-8"
+                        className="w-9 h-9"
                         isOnline={Boolean(!isGroup && partner?.isOnline && !isCurrentBlocked)}
                       />
                     </button>
 
-                    <div className="flex flex-col items-start min-w-0">
+                    <div className="flex flex-col min-w-0 ms-2.5 text-start">
                       <div className="flex items-center gap-1 min-w-0 max-w-full">
                         <button
                           id="chat-topbar-profile-btn"
@@ -2714,7 +2893,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                           }}
                           className="flex items-center gap-1 min-w-0 text-start cursor-pointer ios-press"
                         >
-                          <span className="text-[15px] font-semibold leading-tight truncate">
+                          <span className="text-[15px] font-semibold leading-tight text-[#1C1C1E] dark:text-white truncate">
                             {displayName}
                           </span>
                           {!isGroup && partner?.isVerified && (
@@ -2757,7 +2936,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   e.stopPropagation();
                                   setStreakDetailConv(activeConversation);
                                 }}
-                                className={`inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ml-0.5 px-1.5 py-0.5 rounded-full cursor-pointer bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] transition-colors ${
+                                className={`inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ms-0.5 px-1.5 py-0.5 rounded-full cursor-pointer bg-[#F2F2F7] dark:bg-[#1C1C1E] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] transition-colors ${
                                   headerStreakInfo.status === 'active'
                                     ? 'text-[#FF9500]'
                                     : 'text-[#636366] dark:text-[#98989D]'
@@ -2771,7 +2950,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   compact
                                 />
                                 {headerStreakCount > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 pr-0.5">
+                                  <span className="inline-flex items-center gap-0.5 pe-0.5">
                                     <EnmmoeFlame
                                       status={
                                         headerStreakInfo.status === 'active'
@@ -2798,12 +2977,12 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             setIsDetailsOpen(true);
                           }
                         }}
-                        className={`text-[12px] leading-tight truncate max-w-full flex items-center gap-1 text-start cursor-pointer ${
+                        className={`mt-0.5 text-[12px] leading-tight truncate max-w-full flex items-center gap-1 text-start cursor-pointer ${
                           isCurrentBlocked
-                            ? 'text-black dark:text-white font-medium'
+                            ? 'text-[#1C1C1E] dark:text-white font-medium'
                             : isOtherUserTyping
                             ? 'text-[#0A84FF] font-medium'
-                            : 'text-[#636366] dark:text-[#98989D]'
+                            : 'text-[#8E8E93] dark:text-[#98989D]'
                         }`}
                       >
                         {isCurrentBlocked ? (
@@ -2826,8 +3005,8 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     </div>
                   </div>
 
-                  {/* Far Right: In-Chat Search + Hamburger Menu */}
-                  <div className="relative z-10 flex items-center">
+                  {/* End Side: Monochrome In-Chat Search + Details Menu */}
+                  <div className="ms-auto flex items-center gap-1 shrink-0">
                     <button
                       id="chat-topbar-search-btn"
                       data-testid="chat-topbar-search-btn"
@@ -2841,15 +3020,19 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         });
                       }}
                       aria-label={t('search_in_conversation', 'Search in conversation')}
-                      className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-60 transition-opacity"
+                      className="w-9 h-9 flex items-center justify-center rounded-full text-[#1C1C1E] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.08] cursor-pointer active:opacity-60 transition-colors"
                     >
-                      <AppIcon icon={Search} size={21} />
+                      <Search className="w-[22px] h-[22px]" strokeWidth={1.8} aria-hidden="true" />
                     </button>
-                    <HamburgerButton
+                    <button
                       id="chat-topbar-tiktok-menu-btn"
+                      type="button"
                       onClick={() => setIsDetailsOpen(true)}
-                      ariaLabel={t('details', 'Details')}
-                    />
+                      aria-label={t('details', 'Details')}
+                      className="w-9 h-9 flex items-center justify-center rounded-full text-[#1C1C1E] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.08] cursor-pointer active:opacity-60 transition-colors"
+                    >
+                      <Menu className="w-[22px] h-[22px]" strokeWidth={1.8} aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
 
@@ -3516,7 +3699,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               <div
                 id="chat-input-bar-container"
                 style={{ paddingBottom: viewportBottomInset > 0 ? `${viewportBottomInset + 8}px` : undefined }}
-                className="px-3 py-2 pb-safe bg-white/95 dark:bg-black/95 backdrop-blur-xl shrink-0"
+                className="relative z-20 px-3 py-2 pb-safe bg-white/95 dark:bg-black/95 backdrop-blur-xl shrink-0"
               >
                 {isCurrentBlocked ? (
                   <div className="px-4 py-2 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-between gap-3">
@@ -3539,46 +3722,104 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     </Button>
                   </div>
                 ) : (
-                  <form onSubmit={handleSend} className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEmojiPickerTarget('composer');
-                        setShowEmojiPicker(true);
-                      }}
-                      aria-label={t('insert_emoji', 'Insert emoji')}
-                      className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-[#0A84FF] cursor-pointer ios-press shrink-0"
-                    >
-                      <AppIcon icon={Smile} size={21} />
-                    </button>
-
+                  <form onSubmit={handleSend} className="w-full">
                     <div
                       id="chat-input-pill"
-                      className="flex-1 flex items-center min-h-[42px] rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] ps-4 pe-1.5 focus-within:ring-2 focus-within:ring-[#0A84FF]/25 transition-all"
+                      className="w-full min-h-[44px] rounded-full bg-[#EFEFEF] dark:bg-[#1C1C1E] px-1.5 py-1 flex items-center gap-2 border-0 ring-0 focus-within:ring-0 focus-within:outline-none"
                     >
-                      <input
-                        id="chat-message-input"
-                        ref={inputRef}
-                        type="text"
-                        value={inputText}
-                        onFocus={() => {
-                          setTimeout(() => {
-                            messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
-                          }, 120);
-                        }}
-                        onChange={(e) => handleInputChange(e.target.value)}
-                        placeholder={t('message_placeholder', 'Message...')}
-                        className="flex-1 bg-transparent border-0 outline-none text-[16px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] py-1.5 pe-2"
-                      />
+                      {isRecordingVoice ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleStopVoiceRecording(true)}
+                            aria-label={t('cancel', 'Cancel')}
+                            className="w-8 h-8 rounded-full bg-black/[0.08] dark:bg-white/[0.12] flex items-center justify-center text-black dark:text-white shrink-0 cursor-pointer ios-press"
+                          >
+                            <AppIcon icon={X} size={16} />
+                          </button>
 
-                      <button
-                        type="submit"
-                        disabled={!inputText.trim()}
-                        aria-label={t('send_message', 'Send message')}
-                        className={`w-[32px] h-[32px] rounded-full flex items-center justify-center shrink-0 text-white transition-opacity cursor-pointer ios-press disabled:opacity-35 ${activeThemeConfig.gradient}`}
-                      >
-                        <DirectPlaneIcon className="w-[18px] h-[18px]" strokeWidth={ENMMOE_ICON_WEIGHT.medium} />
-                      </button>
+                          <div className="flex-1 min-w-0 flex items-center gap-2 px-1">
+                            <span className="w-2 h-2 rounded-full bg-[#FF3B30] animate-pulse shrink-0" />
+                            <span className="text-[14px] font-medium text-black dark:text-white truncate">
+                              {t('voice_recording', 'Recording voice...')}
+                            </span>
+                            <span className="text-[13px] font-semibold text-[#636366] dark:text-[#98989D] tabular-nums ms-auto pe-1">
+                              {Math.floor(recordingSeconds / 60)}:
+                              {String(recordingSeconds % 60).padStart(2, '0')}
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleStopVoiceRecording(false)}
+                            aria-label={t('send_message', 'Send message')}
+                            className="w-[46px] h-[32px] rounded-full bg-[#0095F6] hover:bg-[#0086E0] flex items-center justify-center text-white shrink-0 transition-transform active:scale-95 cursor-pointer"
+                          >
+                            <DirectPlaneIcon />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEmojiPickerTarget('composer');
+                              setShowEmojiPicker((prev) =>
+                                emojiPickerTarget === 'composer' ? !prev : true
+                              );
+                            }}
+                            aria-label={t('insert_emoji', 'Insert emoji')}
+                            className="w-8 h-8 rounded-full bg-[#0095F6] hover:bg-[#0086E0] flex items-center justify-center text-white shrink-0 cursor-pointer ios-press"
+                          >
+                            <AppIcon icon={Smile} size={18} weight="medium" />
+                          </button>
+
+                          <textarea
+                            id="chat-message-input"
+                            ref={inputRef}
+                            rows={1}
+                            dir="auto"
+                            value={inputText}
+                            onFocus={() => {
+                              setTimeout(() => {
+                                messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+                              }, 120);
+                            }}
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === 'Enter' &&
+                                !e.shiftKey &&
+                                !e.nativeEvent.isComposing
+                              ) {
+                                e.preventDefault();
+                                submitComposerMessage();
+                              }
+                            }}
+                            onChange={(e) => handleInputChange(e.target.value)}
+                            placeholder={t('message_placeholder', 'Message...')}
+                            className="flex-1 min-w-0 bg-transparent border-0 ring-0 outline-none focus:ring-0 focus:outline-none text-[15px] leading-[20px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] resize-none max-h-[120px] overflow-y-auto py-1.5"
+                          />
+
+                          {inputText.trim().length > 0 ? (
+                            <button
+                              type="submit"
+                              aria-label={t('send_message', 'Send message')}
+                              className="w-[46px] h-[32px] rounded-full bg-[#0095F6] hover:bg-[#0086E0] flex items-center justify-center text-white shrink-0 transition-transform active:scale-95 cursor-pointer"
+                            >
+                              <DirectPlaneIcon />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleStartVoiceRecording}
+                              aria-label={t('voice_recording', 'Recording voice...')}
+                              className="flex items-center justify-center shrink-0 text-[#1C1C1E] dark:text-[#F2F2F7] me-2 cursor-pointer hover:opacity-75 transition-opacity ios-press rounded-full"
+                            >
+                              <Mic className="w-[22px] h-[22px]" strokeWidth={1.8} aria-hidden="true" />
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   </form>
                 )}

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'motion/react';
 import {
   Bookmark,
   ExternalLink,
@@ -12,7 +11,6 @@ import {
 } from 'lucide-react';
 import { ReactionType, SocialPost, Story, User } from '../types';
 import { formatLocalizedTime, useLanguage } from '../utils/i18n';
-import { IOS_SPRING_SNAP, getEffectiveTransition } from '../utils/motion';
 import { triggerHaptic } from '../utils/telegram';
 import { EmojiText } from './AppleEmoji';
 import { EnmmoeLogo } from './EnmmoeLogo';
@@ -78,9 +76,6 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const isScrolled = useNearestScrollScrolled(rootRef, 10);
-
-  // X/TikTok-style feed control
-  const [feedScope, setFeedScope] = useState<'for_you' | 'following'>('for_you');
 
   const [heartPopPostId, setHeartPopPostId] = useState<string | null>(null);
   const lastPostTapRef = useRef<{ postId: string; ts: number; x: number; y: number } | null>(null);
@@ -219,89 +214,14 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
             if (onOpenCreateStory) onOpenCreateStory();
             else if (onOpenCreate) onOpenCreate();
           }}
-          className="pt-0.5 pb-1.5"
+          className="pt-0.5 pb-2"
         />
 
-        {/* 2. Borderless Minimalist For You / Subscribed Feed Switcher */}
-        <div
-          role="tablist"
-          aria-label={t('feed_view', 'Feed view')}
-          className="px-4 flex items-center justify-center gap-8 border-b-[0.5px] border-black/[0.08] dark:border-white/[0.12]"
+        <section
+          aria-label={t('enmmoe_plus_feed', 'enmmoe+ Feed')}
+          className="border-t-[0.5px] border-black/[0.06] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.08]"
         >
-          {(
-            [
-              {
-                id: 'for_you' as const,
-                label: t('feed_for_you', 'For You'),
-                buttonId: 'pulse-feed-tab-for_you',
-              },
-              {
-                id: 'following' as const,
-                label: t('following', 'Subscribed'),
-                buttonId: 'pulse-feed-tab-following',
-              },
-            ] as const
-          ).map((tab) => {
-            const isActive = feedScope === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={tab.buttonId}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setFeedScope(tab.id)}
-                className="relative min-h-[40px] px-2 flex items-center justify-center bg-transparent border-0 cursor-pointer active:opacity-70 transition-opacity focus-visible:outline-none"
-              >
-                <span
-                  className={`text-[15px] tracking-tight whitespace-nowrap transition-colors ${
-                    isActive
-                      ? 'font-semibold text-[#000000] dark:text-[#FFFFFF]'
-                      : 'font-medium text-[#636366] dark:text-[#98989D]'
-                  }`}
-                >
-                  {tab.label}
-                </span>
-                {isActive && (
-                  <motion.span
-                    layoutId="pulse-feed-scope"
-                    transition={getEffectiveTransition(IOS_SPRING_SNAP)}
-                    aria-hidden="true"
-                    className="absolute bottom-0 inset-x-0 mx-auto w-6 h-[2px] rounded-full bg-[#0A84FF]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <section aria-label={t('enmmoe_plus_feed', 'enmmoe+ Feed')} className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-          {(() => {
-            const followingSet = new Set(currentUser.followingIds || []);
-            const visiblePosts =
-              feedScope === 'following'
-                ? posts.filter(
-                    (p) => p.authorId === currentUser.id || followingSet.has(p.authorId)
-                  )
-                : posts;
-
-            if (visiblePosts.length === 0) {
-              return (
-                <div className="px-6 py-12 text-center space-y-2">
-                  <p className="text-[16px] font-semibold text-black dark:text-white">
-                    {t('no_following_posts_title', 'No posts from people you follow yet')}
-                  </p>
-                  <p className="text-[14px] text-[#636366] dark:text-[#98989D]">
-                    {t(
-                      'no_following_posts_desc',
-                      'Switch to For You or subscribe to creators in Search to fill your feed.'
-                    )}
-                  </p>
-                </div>
-              );
-            }
-
-            return visiblePosts.map((post) => {
+          {posts.map((post) => {
               const isLiked = Boolean(post.userReaction);
               const mediaList = post.mediaUrls || [];
               return (
@@ -526,8 +446,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 </div>
               </article>
             );
-          });
-          })()}
+          })}
         </section>
       </div>
     </div>

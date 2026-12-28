@@ -3012,7 +3012,12 @@ function AppContent() {
     convId: string,
     text: string,
     replyTo?: any,
-    storyReply?: SocialMessage['storyReply']
+    storyReply?: SocialMessage['storyReply'],
+    media?: {
+      mediaType?: SocialMessage['mediaType'];
+      mediaUrl?: string;
+      voiceDuration?: number;
+    }
   ) => {
     const currentBubbleStyle =
       safeStorage.getItem('enmmoe_bubble_style') ||
@@ -3028,6 +3033,9 @@ function AppContent() {
       senderUsername: user.username,
       senderAvatar: user.avatar,
       text,
+      mediaType: media?.mediaType,
+      mediaUrl: media?.mediaUrl,
+      voiceDuration: media?.voiceDuration,
       timestamp: Date.now(),
       status: 'sending',
       replyTo,
@@ -3054,6 +3062,9 @@ function AppContent() {
         senderUsername: user.username,
         senderAvatar: user.avatar,
         text,
+        mediaType: media?.mediaType,
+        mediaUrl: media?.mediaUrl,
+        voiceDuration: media?.voiceDuration,
         replyTo,
         storyReply,
         bubbleStyle: currentBubbleStyle,

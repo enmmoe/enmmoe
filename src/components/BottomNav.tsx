@@ -2,8 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { NavDestination } from '../types';
 import { useLanguage } from '../utils/i18n';
 import { triggerHaptic } from '../utils/telegram';
-import { User } from 'lucide-react';
-import { AppIcon } from './ui/Icon';
+import { AppIcon, AppIconProps } from './ui/Icon';
 
 interface BottomNavProps {
   activeTab: NavDestination;
@@ -129,25 +128,82 @@ export function SearchNavIcon({ active = false }: { active?: boolean }) {
       height="24"
       viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
-      strokeWidth={active ? 2.2 : 1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
       xmlns="http://www.w3.org/2000/svg"
       className={`w-[24px] h-[24px] shrink-0 transition-opacity duration-200 ${
         active ? 'opacity-100' : 'opacity-85'
       }`}
       aria-hidden="true"
     >
-      <circle cx="10.8" cy="10.8" r="6.8" />
-      <path d="M15.8 15.8L20 20" />
+      <circle
+        cx="10.75"
+        cy="10.75"
+        r="7.5"
+        stroke="currentColor"
+        strokeWidth={active ? 2.4 : 1.9}
+      />
+      <path
+        d="M16.25 16.25L21 21"
+        stroke="currentColor"
+        strokeWidth={active ? 2.4 : 1.9}
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
 
+const ProfilePersonGlyph: AppIconProps['icon'] = ({
+  size = 24,
+  strokeWidth = 1.75,
+  strokeLinecap = 'round',
+  strokeLinejoin = 'round',
+  fill = 'none',
+  className = '',
+  ...rest
+}) => {
+  const isFilled = fill === 'currentColor';
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      {...rest}
+    >
+      {isFilled ? (
+        <>
+          <circle cx="12" cy="7.25" r="4.25" fill="currentColor" />
+          <path
+            d="M12 13.75c-4.65 0-8.25 2.4-8.25 5.75 0 .97.78 1.75 1.75 1.75h13c.97 0 1.75-.78 1.75-1.75 0-3.35-3.6-5.75-8.25-5.75Z"
+            fill="currentColor"
+          />
+        </>
+      ) : (
+        <>
+          <circle
+            cx="12"
+            cy="7.5"
+            r="4"
+            stroke="currentColor"
+            strokeWidth={strokeWidth}
+          />
+          <path
+            d="M12 14c-4.15 0-7.5 2.2-7.5 5.35 0 .77.63 1.4 1.4 1.4h12.2c.77 0 1.4-.63 1.4-1.4 0-3.15-3.35-5.35-7.5-5.35Z"
+            stroke="currentColor"
+            strokeWidth={strokeWidth}
+            strokeLinecap={strokeLinecap}
+            strokeLinejoin={strokeLinejoin}
+          />
+        </>
+      )}
+    </svg>
+  );
+};
+
 const ProfileFallbackIcon: React.FC<{ active: boolean }> = ({ active }) => (
   <AppIcon
-    icon={User}
+    icon={ProfilePersonGlyph}
     size="xl"
     active={active}
     filledWhenActive
