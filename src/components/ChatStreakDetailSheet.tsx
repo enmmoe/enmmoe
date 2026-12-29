@@ -429,7 +429,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                 onClick={() => setIsCardMenuOpen((prev) => !prev)}
                 className="min-w-[44px] min-h-[44px] rounded-full bg-white/60 dark:bg-black/30 backdrop-blur-md flex items-center justify-center text-black dark:text-white hover:bg-white/80 dark:hover:bg-black/45 transition-colors cursor-pointer"
               >
-                <AppIcon icon={MoreHorizontal} size={18} />
+                <AppIcon icon={MoreHorizontal} size="xl" />
               </button>
             </div>
           </div>
@@ -513,7 +513,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                 onClick={() => handleCyclePreview(-1)}
                 className="min-w-[44px] min-h-[44px] rounded-full bg-white/60 dark:bg-black/30 backdrop-blur-md flex items-center justify-center text-black dark:text-white hover:bg-white/85 dark:hover:bg-black/45 transition-colors cursor-pointer shrink-0"
               >
-                <AppIcon icon={ChevronLeft} size={18} rtlFlip />
+                <AppIcon icon={ChevronLeft} size="xl" rtlFlip />
               </button>
 
               <button
@@ -551,7 +551,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
                 onClick={() => handleCyclePreview(1)}
                 className="min-w-[44px] min-h-[44px] rounded-full bg-white/60 dark:bg-black/30 backdrop-blur-md flex items-center justify-center text-black dark:text-white hover:bg-white/85 dark:hover:bg-black/45 transition-colors cursor-pointer shrink-0"
               >
-                <AppIcon icon={ChevronRight} size={18} rtlFlip />
+                <AppIcon icon={ChevronRight} size="xl" rtlFlip />
               </button>
             </div>
 

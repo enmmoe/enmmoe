@@ -135,7 +135,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                       aria-label={t('close', 'Close')}
                       className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ios-press cursor-pointer bg-transparent border-0"
                     >
-                      <AppIcon icon={X} size="md" weight="medium" />
+                      <AppIcon icon={X} size="xl" weight="medium" />
                     </button>
                   )}
                 </div>
@@ -398,7 +398,7 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
               className={`shrink-0 pt-safe transition-colors duration-200 ${
                 showHairline
                   ? 'border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
-                  : 'border-b-[0.5px] border-transparent'
+                  : 'border-0'
               } ${resolvedHeaderBgClassName}`}
             >
               <div
@@ -414,7 +414,7 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
                       aria-label={t('back', 'Back')}
                       className="min-w-[44px] min-h-[44px] -ms-2 px-1.5 flex items-center justify-center gap-0.5 text-[#0A84FF] hover:opacity-80 transition-opacity ios-press cursor-pointer bg-transparent border-0"
                     >
-                      <AppIcon icon={ChevronLeft} size="lg" weight="medium" className="rtl:rotate-180" />
+                      <AppIcon icon={ChevronLeft} size="xl" weight="medium" className="rtl:rotate-180" />
                     </button>
                   ) : effectiveCloseButton && leftAction === 'close' ? (
                     <button
@@ -423,7 +423,7 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
                       aria-label={t('close', 'Close')}
                       className="min-w-[44px] min-h-[44px] -ms-2 flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ios-press cursor-pointer bg-transparent border-0"
                     >
-                      <AppIcon icon={X} size="md" weight="medium" />
+                      <AppIcon icon={X} size="xl" weight="medium" />
                     </button>
                   ) : null}
                 </div>

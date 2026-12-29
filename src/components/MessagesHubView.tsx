@@ -112,12 +112,12 @@ import { useBackLayer } from '../navigation/NavigationContext';
 
 const DirectPlaneIcon: React.FC = () => (
   <svg
-    width="21"
-    height="21"
+    width="24"
+    height="24"
     viewBox="0 0 24 24"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
-    className="w-[21px] h-[21px] shrink-0 text-white rtl:-scale-x-100"
+    className="w-6 h-6 shrink-0 text-white rtl:-scale-x-100"
     aria-hidden="true"
   >
     <path
@@ -2169,27 +2169,27 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       {
                         id: 'all' as const,
                         label: t('filter_all_messages', 'All messages'),
-                        icon: <AppIcon icon={Inbox} size="sm" className="text-[#636366] dark:text-[#98989D]" />,
+                        icon: <AppIcon icon={Inbox} size="xl" className="text-[#636366] dark:text-[#98989D]" />,
                       },
                       {
                         id: 'unread' as const,
                         label: t('filter_unread', 'Unread'),
-                        icon: <AppIcon icon={MessageCircle} size="sm" className="text-[#636366] dark:text-[#98989D]" />,
+                        icon: <AppIcon icon={MessageCircle} size="xl" className="text-[#636366] dark:text-[#98989D]" />,
                       },
                       {
                         id: 'unanswered' as const,
                         label: t('filter_unanswered', 'Unanswered'),
-                        icon: <AppIcon icon={Reply} size="sm" className="text-[#636366] dark:text-[#98989D]" />,
+                        icon: <AppIcon icon={Reply} size="xl" className="text-[#636366] dark:text-[#98989D]" />,
                       },
                       {
                         id: 'verified' as const,
                         label: t('filter_verified', 'Verified accounts'),
-                        icon: <AppIcon icon={BadgeCheck} size="sm" className="text-[#0A84FF]" />,
+                        icon: <AppIcon icon={BadgeCheck} size="xl" className="text-[#0A84FF]" />,
                       },
                       {
                         id: 'groups' as const,
                         label: t('filter_groups', 'Groups'),
-                        icon: <AppIcon icon={Users} size="sm" className="text-[#636366] dark:text-[#98989D]" />,
+                        icon: <AppIcon icon={Users} size="xl" className="text-[#636366] dark:text-[#98989D]" />,
                       },
                     ].map((opt) => {
                       const isSelected = inboxFilter === opt.id;
@@ -2538,7 +2538,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       }}
                       className="flex flex-col items-center gap-1 cursor-pointer ios-press"
                     >
-                      <span className="w-11 h-11 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center"><AppIcon icon={Users} size="md" className="text-black dark:text-white" /></span>
+                      <span className="w-11 h-11 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center"><AppIcon icon={Users} size="xl" className="text-black dark:text-white" /></span>
                       <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D]">{t('create_group', 'Create Group')}</span>
                     </button>
 
@@ -2548,7 +2548,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       onClick={() => handleOpenUserProfile(partner)}
                       className="flex flex-col items-center gap-1 cursor-pointer ios-press"
                     >
-                      <span className="w-11 h-11 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center"><AppIcon icon={UserIcon} size="md" className="text-black dark:text-white" /></span>
+                      <span className="w-11 h-11 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center"><AppIcon icon={UserIcon} size="xl" className="text-black dark:text-white" /></span>
                       <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D]">{t('nav_profile', 'Profile')}</span>
                     </button>
                   </div>
@@ -3061,7 +3061,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                           aria-label={t('previous_match', 'Previous match')}
                           className="w-8 h-8 rounded-full flex items-center justify-center text-[#0A84FF] disabled:opacity-30 cursor-pointer"
                         >
-                          <AppIcon icon={ChevronUp} size="sm" />
+                          <AppIcon icon={ChevronUp} size="xl" />
                         </button>
                         <button
                           type="button"
@@ -3072,7 +3072,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                           aria-label={t('next_match', 'Next match')}
                           className="w-8 h-8 rounded-full flex items-center justify-center text-[#0A84FF] disabled:opacity-30 cursor-pointer"
                         >
-                          <AppIcon icon={ChevronDown} size="sm" />
+                          <AppIcon icon={ChevronDown} size="xl" />
                         </button>
                       </div>
                     )}
@@ -3136,7 +3136,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                           }}
                           className="min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white active:opacity-75 transition-opacity duration-150 cursor-pointer shrink-0"
                         >
-                          <AppIcon icon={X} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                          <AppIcon icon={X} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                         </button>
                       )}
                     </div>
@@ -3679,7 +3679,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     aria-label={t('cancel', 'Cancel')}
                     className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white active:opacity-75 transition-opacity duration-150 cursor-pointer"
                   >
-                    <AppIcon icon={X} size="sm" />
+                    <AppIcon icon={X} size="xl" />
                   </button>
                 </div>
               )}
@@ -3693,7 +3693,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 {isCurrentBlocked ? (
                   <div className="px-4 py-2 rounded-2xl bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                      <AppIcon icon={Ban} size="sm" className="text-[#FF3B30]" />
+                      <AppIcon icon={Ban} size="xl" className="text-[#FF3B30]" />
                       <span className="text-[14px] font-medium text-black dark:text-white truncate">
                         {t('you_blocked', 'You blocked')} {displayName}
                       </span>
@@ -3724,7 +3724,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             aria-label={t('cancel', 'Cancel')}
                             className="w-8 h-8 rounded-full bg-black/[0.08] dark:bg-white/[0.12] flex items-center justify-center text-black dark:text-white shrink-0 cursor-pointer ios-press"
                           >
-                            <AppIcon icon={X} size={16} />
+                            <AppIcon icon={X} size="xl" />
                           </button>
 
                           <div className="flex-1 min-w-0 flex items-center gap-2 px-1">
@@ -3760,7 +3760,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             aria-label={t('insert_emoji', 'Insert emoji')}
                             className="w-8 h-8 rounded-full bg-[#0095F6] hover:bg-[#0086E0] flex items-center justify-center text-white shrink-0 cursor-pointer ios-press"
                           >
-                            <AppIcon icon={Smile} size="md" weight="regular" />
+                            <AppIcon icon={Smile} size="xl" weight="regular" />
                           </button>
 
                           <textarea
@@ -3804,7 +3804,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                               aria-label={t('voice_recording', 'Recording voice...')}
                               className="flex items-center justify-center shrink-0 text-[#1C1C1E] dark:text-[#F2F2F7] me-2 cursor-pointer hover:opacity-75 transition-opacity ios-press rounded-full"
                             >
-                              <AppIcon icon={Mic} size="lg" weight="regular" />
+                              <AppIcon icon={Mic} size="xl" weight="regular" />
                             </button>
                           )}
                         </>
@@ -3987,7 +3987,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                   aria-label={t('choose_emoji', 'Choose Emoji')}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer active:scale-95 transition-colors"
                 >
-                  <AppIcon icon={Plus} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                  <AppIcon icon={Plus} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                 </button>
               </motion.div>
 
@@ -4024,7 +4024,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-start cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <AppIcon icon={Reply} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                      <AppIcon icon={Reply} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                       <span className="truncate">{t('reply', 'Reply')}</span>
                     </button>
 
@@ -4036,7 +4036,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-start cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <AppIcon icon={SmilePlus} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                      <AppIcon icon={SmilePlus} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                       <span className="truncate">{t('add_sticker', 'Add sticker')}</span>
                     </button>
 
@@ -4048,7 +4048,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-start cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <AppIcon icon={Send} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                      <AppIcon icon={Send} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                       <span className="truncate">{t('forward', 'Forward')}</span>
                     </button>
 
@@ -4057,7 +4057,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       onClick={() => handleCopy(selectedMenuMessage.text)}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-start cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <AppIcon icon={Copy} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                      <AppIcon icon={Copy} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                       <span className="truncate">{t('copy', 'Copy')}</span>
                     </button>
 
@@ -4077,7 +4077,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         }}
                         className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-start cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                       >
-                        <AppIcon icon={Pin} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                        <AppIcon icon={Pin} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                         <span className="truncate">
                           {selectedMenuMessage.isPinned ? t('unpin', 'Unpin') : t('pin', 'Pin')}
                         </span>
@@ -4089,7 +4089,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       onClick={() => handleTranslate(selectedMenuMessage)}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-start cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <AppIcon icon={Languages} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                      <AppIcon icon={Languages} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                       <span className="truncate">{translateLabel}</span>
                     </button>
 
@@ -4103,7 +4103,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-[9px] flex items-center gap-3 text-[15px] leading-tight text-start text-[#FF3B30] cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <AppIcon icon={AlertCircle} size="sm" className="text-[#FF3B30]" />
+                      <AppIcon icon={AlertCircle} size="xl" className="text-[#FF3B30]" />
                       <span className="truncate">{t('report', 'Report')}</span>
                     </button>
 
@@ -4113,7 +4113,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       className="w-full px-4 py-[9px] flex items-center justify-between text-[15px] leading-tight text-start cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <AppIcon icon={MoreHorizontal} size="sm" className="text-[#636366] dark:text-[#98989D]" />
+                        <AppIcon icon={MoreHorizontal} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                         <span className="truncate">{t('more', 'More')}</span>
                       </span>
                       <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#636366] dark:text-[#98989D]" />
@@ -4138,7 +4138,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-2.5 flex items-center gap-3 text-[15px] leading-tight text-start text-[#FF3B30] cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.07] dark:active:bg-white/[0.09] transition-colors"
                     >
-                      <AppIcon icon={Trash2} size="sm" className="text-[#FF3B30]" />
+                      <AppIcon icon={Trash2} size="xl" className="text-[#FF3B30]" />
                       <span className="truncate">{t('delete', 'Delete')}</span>
                     </button>
                   </div>
@@ -4194,7 +4194,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                   <div className={`w-8 h-8 rounded-full ${cfg.preview}`} />
                   <span className="text-[16px] font-medium">{cfg.name}</span>
                 </div>
-                {isSelected && <AppIcon icon={Check} size="md" weight="emphasis" className="text-[#0A84FF]" />}
+                {isSelected && <AppIcon icon={Check} size="xl" weight="emphasis" className="text-[#0A84FF]" />}
               </button>
             );
           })}
@@ -4302,7 +4302,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
       >
         <div className="px-4 py-3 space-y-4">
           <div className="p-3.5 rounded-2xl bg-[#0A84FF]/12 flex items-start gap-3">
-            <AppIcon icon={ShieldCheck} size="md" className="text-[#0A84FF] mt-0.5" />
+            <AppIcon icon={ShieldCheck} size="xl" className="text-[#0A84FF] mt-0.5" />
             <div>
               <p className="text-[15px] font-semibold text-[#0A84FF]">{t('privacy_moderation', 'Privacy & Moderation')}</p>
               <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 leading-relaxed">

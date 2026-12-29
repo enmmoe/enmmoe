@@ -579,7 +579,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                         }}
                         className="flex-1 min-h-[44px] flex items-center gap-2.5 text-start text-[16px] text-black dark:text-white cursor-pointer"
                       >
-                        <AppIcon icon={Clock} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                        <AppIcon icon={Clock} size="xl" className="text-[#636366] dark:text-[#98989D] shrink-0" />
                         <span className="truncate">{term}</span>
                       </button>
                       <button
@@ -590,7 +590,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                         }
                         className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer"
                       >
-                        <AppIcon icon={X} size="sm" />
+                        <AppIcon icon={X} size="xl" />
                       </button>
                     </div>
                   ))}
@@ -601,7 +601,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
             {dynamicSuggestions.length > 0 && (
               <section aria-label={t('suggestions_label', 'Suggestions')}>
                 <div className="flex items-center gap-1.5 mb-2">
-                  <AppIcon icon={TrendingUp} size="sm" className="text-[#636366] dark:text-[#98989D] shrink-0" />
+                  <AppIcon icon={TrendingUp} size="xl" className="text-[#636366] dark:text-[#98989D] shrink-0" />
                   <h2 className="text-[15px] font-semibold text-[#636366] dark:text-[#98989D]">
                     {t('suggested_label', 'Suggested')}
                   </h2>
@@ -673,7 +673,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                   className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <AppIcon icon={AlertCircle} size="md" className="text-[#FF3B30] shrink-0" />
+                    <AppIcon icon={AlertCircle} size="xl" className="text-[#FF3B30] shrink-0" />
                     <p className="text-[14px] text-black dark:text-white leading-snug">
                       {userSearchError}
                     </p>

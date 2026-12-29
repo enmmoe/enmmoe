@@ -32,9 +32,7 @@ export const InsetGroupedSection: React.FC<InsetGroupedSectionProps> = ({
   const isPlain = variant === 'plain';
   const indentClass =
     insetDivider === 'icon'
-      ? isPlain
-        ? 'ms-[52px]'
-        : 'ms-[54px]'
+      ? 'ms-[60px]'
       : insetDivider === 'text'
       ? 'ms-4'
       : '';
@@ -80,7 +78,11 @@ export const InsetGroupedSection: React.FC<InsetGroupedSectionProps> = ({
       )}
 
       <div
-        className={`mx-4 rounded-[14px] bg-white dark:bg-[#1C1C1E] overflow-hidden ${cardClassName}`}
+        className={`mx-4 rounded-[14px] overflow-hidden ${
+          /\bbg-/.test(cardClassName)
+            ? cardClassName
+            : `bg-white dark:bg-[#1C1C1E] ${cardClassName}`
+        }`}
       >
         {items.map((child, idx) => (
           <React.Fragment key={(child as React.ReactElement)?.key ?? idx}>

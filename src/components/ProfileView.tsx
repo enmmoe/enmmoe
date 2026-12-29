@@ -12,19 +12,16 @@ import {
   ExternalLink,
   Flag,
   Footprints,
-  Gamepad2,
   Heart,
   Info,
   Link2,
   Lock,
   MessageCircle,
   Repeat2,
-  Settings,
   ShieldBan,
   Star,
   UserMinus,
   UserPlus,
-  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -76,6 +73,7 @@ import { EnmmoeLogo } from './EnmmoeLogo';
 import { HamburgerButton } from './HamburgerButton';
 import { useBackLayer, useOptionalNavigation } from '../navigation/NavigationContext';
 import { ProfileViewsScreen } from './ProfileViewsScreen';
+import { FollowListScreen } from './FollowListScreen';
 import {
   BadgesExplanationModal,
   BlueVerifiedBadge,
@@ -191,12 +189,12 @@ function RepostsTabIcon({ active = false }: { active?: boolean }) {
   const strokeWidth = active ? 2.2 : 1.8;
   return (
     <svg
-      width="26"
-      height="26"
+      width="24"
+      height="24"
       viewBox="0 0 24 24"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={`w-[26px] h-[26px] shrink-0 transition-opacity duration-200 rtl:-scale-x-100 ${
+      className={`w-6 h-6 shrink-0 transition-opacity duration-200 rtl:-scale-x-100 ${
         active ? 'opacity-100' : 'opacity-85'
       }`}
       aria-hidden="true"
@@ -339,7 +337,6 @@ export interface ProfileViewProps {
   isLoadingPosts?: boolean;
   postsError?: string | null;
   isActive?: boolean;
-  onOpenGame?: () => void;
 }
 
 const PRODUCTION_ACHIEVEMENTS_CATALOG: AchievementItem[] = INITIAL_ACHIEVEMENTS.map((ach) => ({
@@ -386,7 +383,6 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
   isLoadingPosts = false,
   postsError = null,
   isActive,
-  onOpenGame,
 }) => {
   const { language, isRtl, t } = useLanguage();
   const { showToast } = useToast();
@@ -454,6 +450,14 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
   useBackLayer(showSettingsPage, () => setShowSettingsPage(false), `profile-settings-${displayUser.id}`);
   useBackLayer(showProfileViewsPage, () => setShowProfileViewsPage(false), `profile-views-${displayUser.id}`);
   useBackLayer(Boolean(selectedPostId), () => setSelectedPostId(null), `profile-post-${displayUser.id}`);
+  const [followSheetMode, setFollowSheetMode] = useState<'followers' | 'following' | null>(
+    null
+  );
+  useBackLayer(
+    Boolean(followSheetMode),
+    () => setFollowSheetMode(null),
+    `profile-follow-list-${displayUser.id}`
+  );
 
   useEffect(() => {
     if (!isOtherUser || !displayUser.id || displayUser.id === currentUser.id) return;
@@ -488,9 +492,6 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
   const [editingHighlight, setEditingHighlight] = useState<StoryHighlight | null>(null);
   const [preselectedArchiveStoryId, setPreselectedArchiveStoryId] = useState<string | null>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
-  const [followSheetMode, setFollowSheetMode] = useState<'followers' | 'following' | null>(
-    null
-  );
   const [inspectUser, setInspectUser] = useState<User | null>(null);
   const [isOtherProfileMenuOpen, setIsOtherProfileMenuOpen] = useState(false);
   const [isOtherAccountInfoOpen, setIsOtherAccountInfoOpen] = useState(false);
@@ -1185,9 +1186,24 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     if (onOpenSettings) onOpenSettings();
                     else setShowSettingsPage(true);
                   }}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#1C1C1E] dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press shrink-0"
                 >
-                  <AppIcon icon={Settings} size="xl" />
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="w-6 h-6 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 6.5h16M4 12h16M4 17.5h16"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                    />
+                  </svg>
                 </button>
               ) : (
                 <HamburgerButton
@@ -1216,18 +1232,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
               />
             </h1>
 
-            <div className="flex items-center justify-end gap-1 shrink-0">
-              {onOpenGame && (
-                <button
-                  id="profile-top-game-btn"
-                  type="button"
-                  onClick={onOpenGame}
-                  aria-label={t('open_game', 'Play Mini Game')}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
-                >
-                  <AppIcon icon={Gamepad2} size="xl" />
-                </button>
-              )}
+            <div className="flex items-center justify-end gap-2 shrink-0">
               <button
                 id="profile-top-views-btn"
                 type="button"
@@ -1236,7 +1241,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   else setShowProfileViewsPage(true);
                 }}
                 aria-label={t('profile_views', 'Profile Views')}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#1C1C1E] dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press shrink-0"
               >
                 <AppIcon icon={Footprints} size="xl" />
               </button>
@@ -1251,9 +1256,24 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   if (onOpenSettings) onOpenSettings();
                   else setShowSettingsPage(true);
                 }}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press shrink-0"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#1C1C1E] dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press shrink-0"
               >
-                <AppIcon icon={Settings} size="xl" />
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="w-6 h-6 shrink-0"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 6.5h16M4 12h16M4 17.5h16"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
             </div>
           </div>
@@ -1784,7 +1804,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               >
                                 <AppIcon
                                   icon={Heart}
-                                  size="md"
+                                  size="xl"
                                   active={isLiked}
                                   filledWhenActive={isLiked}
                                   className={isLiked ? 'text-[#FF3B30]' : ''}
@@ -1801,7 +1821,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 aria-label={t('comments', 'Comments')}
                                 className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                               >
-                                <AppIcon icon={MessageCircle} size="md" />
+                                <AppIcon icon={MessageCircle} size="xl" />
                                 <span className="tabular-nums">{post.commentsCount}</span>
                               </button>
 
@@ -1816,7 +1836,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   post.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
-                                <AppIcon icon={Repeat2} size="md" active={post.isReposted} />
+                                <AppIcon icon={Repeat2} size="xl" active={post.isReposted} />
                                 <span className="tabular-nums">{post.sharesCount}</span>
                               </button>
                             </div>
@@ -1834,7 +1854,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             >
                               <AppIcon
                                 icon={Bookmark}
-                                size="md"
+                                size="xl"
                                 active={Boolean(post.isSaved)}
                                 filledWhenActive={Boolean(post.isSaved)}
                               />
@@ -2117,7 +2137,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                       aria-label={t('remove_bookmark', 'Remove bookmark')}
                                       className="min-w-[44px] min-h-[44px] inline-flex items-center justify-end gap-1 text-[13px] text-[#0A84FF] font-semibold cursor-pointer ios-press bg-transparent border-0 p-0"
                                     >
-                                      <AppIcon icon={Bookmark} size="sm" active filledWhenActive className="text-[#0A84FF]" />
+                                      <AppIcon icon={Bookmark} size="xl" active filledWhenActive className="text-[#0A84FF]" />
                                     </button>
                                   </div>
                                   {post.content && (
@@ -2436,7 +2456,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               >
                                   <AppIcon
                                     icon={Heart}
-                                    size="md"
+                                    size="xl"
                                     active={isLiked}
                                     filledWhenActive={isLiked}
                                     className={isLiked ? 'text-[#FF3B30]' : ''}
@@ -2453,7 +2473,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   aria-label={t('comments', 'Comments')}
                                   className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                                 >
-                                  <AppIcon icon={MessageCircle} size="md" />
+                                  <AppIcon icon={MessageCircle} size="xl" />
                                   <span className="tabular-nums">{post.commentsCount}</span>
                                 </button>
 
@@ -2466,7 +2486,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   aria-label={t('remove_repost', 'Remove repost')}
                                   className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[#0A84FF] font-semibold cursor-pointer ios-press"
                                 >
-                                  <AppIcon icon={Repeat2} size="md" active />
+                                  <AppIcon icon={Repeat2} size="xl" active />
                                   <span className="tabular-nums">{post.sharesCount}</span>
                                 </button>
                               </div>
@@ -2484,7 +2504,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               >
                                 <AppIcon
                                   icon={Bookmark}
-                                  size="md"
+                                  size="xl"
                                   active={Boolean(post.isSaved)}
                                   filledWhenActive={Boolean(post.isSaved)}
                                 />
@@ -2778,93 +2798,34 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
         onClose={() => setShowBadgesExplanation(false)}
       />
 
-      {/* Subscribers / Subscriptions Bottom Sheet */}
-      <BottomSheet
-        isOpen={Boolean(followSheetMode)}
+      {/* Subscribers / Subscriptions Full-Screen View */}
+      <FollowListScreen
+        mode={followSheetMode}
+        onModeChange={(nextMode) => setFollowSheetMode(nextMode)}
         onClose={() => setFollowSheetMode(null)}
-        title={
-          followSheetMode === 'following'
-            ? t('subscriptions', 'Subscriptions')
-            : t('subscribers', 'Subscribers')
+        profileUsername={cleanUsername}
+        profileName={displayUser.name}
+        isOtherUser={isOtherUser}
+        followersCount={displayUser.followersCount ?? 0}
+        followingCount={
+          isOtherUser
+            ? displayUser.followingCount ?? 0
+            : followingIds.length || displayUser.followingCount || 0
         }
-      >
-        <div className="px-4 py-2 divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-          {followListUsers.length === 0 ? (
-            <EmptyState
-              icon={<AppIcon icon={Users} size="hero" />}
-              title={
-                followSheetMode === 'following' ? 'No subscriptions yet' : 'No subscribers yet'
-              }
-              description={
-                isOtherUser
-                  ? followSheetMode === 'following'
-                    ? `${displayUser.name} isn't subscribed to anyone publicly.`
-                    : `No public subscribers listed for ${displayUser.name}.`
-                  : 'Discover creators in Search to build your subscriptions.'
-              }
-            />
-          ) : (
-            followListUsers.map((creator) => {
-              const followed = followingIds.includes(creator.id);
-              const isSelfRow = creator.id === currentUser.id;
-              return (
-                <div
-                  key={creator.id}
-                  className="py-3 flex items-center justify-between gap-3"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFollowSheetMode(null);
-                      if (onOpenUserProfile) {
-                        onOpenUserProfile(creator);
-                      } else {
-                        setInspectUser(creator);
-                      }
-                    }}
-                    className="flex items-center gap-3 min-w-0 flex-1 text-start cursor-pointer"
-                  >
-                    <Avatar src={creator.avatar} name={creator.name} size="md" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <span className="text-[15px] font-semibold truncate">
-                          {creator.name}
-                        </span>
-                        {creator.isVerified && <VerifiedBadge size={14} />}
-                      </div>
-                      <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate">
-                        @{creator.username}
-                      </p>
-                    </div>
-                  </button>
-
-                  {onToggleFollow && !isSelfRow && (
-                    <Button
-                      variant={followed ? 'secondary' : 'primary'}
-                      size="sm"
-                      aria-label={
-                        followed
-                          ? `Unsubscribe from ${creator.name}`
-                          : `Subscribe to ${creator.name}`
-                      }
-                      title={
-                        followed
-                          ? t('unsubscribe', 'Unsubscribe')
-                          : t('subscribe', 'Subscribe')
-                      }
-                      onClick={() => onToggleFollow(creator.id)}
-                    >
-                      {followed
-                        ? t('subscribed', 'Subscribed')
-                        : t('subscribe', 'Subscribe')}
-                    </Button>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      </BottomSheet>
+        users={followListUsers}
+        currentUserId={currentUser.id}
+        followingIds={followingIds}
+        isInspectingUser={Boolean(inspectUser)}
+        onSelectUser={(creator) => {
+          if (onOpenUserProfile) {
+            setFollowSheetMode(null);
+            onOpenUserProfile(creator);
+          } else {
+            setInspectUser(creator);
+          }
+        }}
+        onToggleFollow={onToggleFollow}
+      />
 
       <AnimatePresence>
         {inspectUser && (
@@ -3128,7 +3089,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 >
                   <AppIcon
                     icon={Heart}
-                    size="md"
+                    size="xl"
                     active={Boolean(selectedPost.userReaction)}
                     filledWhenActive={Boolean(selectedPost.userReaction)}
                     className={selectedPost.userReaction ? 'text-[#FF3B30]' : ''}
@@ -3146,7 +3107,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   aria-label={t('comments', 'Comments')}
                   className="inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                 >
-                  <AppIcon icon={MessageCircle} size="md" />
+                  <AppIcon icon={MessageCircle} size="xl" />
                   <span className="tabular-nums">{selectedPost.commentsCount}</span>
                 </button>
 
@@ -3158,7 +3119,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     selectedPost.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                   }`}
                 >
-                  <AppIcon icon={Repeat2} size="md" active={selectedPost.isReposted} />
+                  <AppIcon icon={Repeat2} size="xl" active={selectedPost.isReposted} />
                   <span className="tabular-nums">{selectedPost.sharesCount}</span>
                 </button>
               </div>
@@ -3173,7 +3134,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
               >
                 <AppIcon
                   icon={Bookmark}
-                  size="md"
+                  size="xl"
                   active={Boolean(selectedPost.isSaved)}
                   filledWhenActive={Boolean(selectedPost.isSaved)}
                 />
@@ -3267,7 +3228,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       }}
                       className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
-                      <AppIcon icon={MessageCircle} size="md" className="text-[#0A84FF]" />
+                      <AppIcon icon={MessageCircle} size="xl" className="text-[#0A84FF]" />
                       <span className="font-medium">{t('send_message', 'Send Message')}</span>
                     </button>
                   )}
@@ -3284,9 +3245,9 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                     >
                       {isFollowed ? (
-                        <AppIcon icon={UserMinus} size="md" className="text-[#FF3B30]" />
+                        <AppIcon icon={UserMinus} size="xl" className="text-[#FF3B30]" />
                       ) : (
-                        <AppIcon icon={UserPlus} size="md" className="text-[#0A84FF]" />
+                        <AppIcon icon={UserPlus} size="xl" className="text-[#0A84FF]" />
                       )}
                       <span className="font-medium">
                         {isFollowed
@@ -3320,7 +3281,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon
                           icon={Star}
-                          size="md"
+                          size="xl"
                           active={isInCloseFriends}
                           filledWhenActive={isInCloseFriends}
                           className={isInCloseFriends ? 'text-[#FF9500]' : 'text-[#636366] dark:text-[#98989D]'}
@@ -3357,7 +3318,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     >
                       <AppIcon
                         icon={isStoryMuted ? Volume2 : VolumeX}
-                        size="md"
+                        size="xl"
                         className="text-[#636366] dark:text-[#98989D]"
                       />
                       <span className="font-medium">
@@ -3375,7 +3336,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     onClick={handleCopyProfileLink}
                     className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
-                    <AppIcon icon={Link2} size="md" className="text-[#636366] dark:text-[#98989D]" />
+                    <AppIcon icon={Link2} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                     <span className="font-medium">{t('copy_profile_url', 'Copy Profile URL')}</span>
                   </button>
 
@@ -3387,7 +3348,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start text-[16px] text-black dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <AppIcon icon={Info} size="md" className="text-[#636366] dark:text-[#98989D]" />
+                      <AppIcon icon={Info} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                       <span className="font-medium">
                         {t('about_this_account', 'About This Account')}
                       </span>
@@ -3416,7 +3377,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   >
                     <AppIcon
                       icon={Ban}
-                      size="md"
+                      size="xl"
                       className={isBlocked ? 'text-[#0A84FF]' : 'text-[#FF3B30]'}
                     />
                     <span className="font-semibold">
@@ -3440,7 +3401,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     }}
                     className="w-full px-4 py-3.5 flex items-center gap-3 text-start text-[16px] text-[#FF3B30] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] cursor-pointer"
                   >
-                    <AppIcon icon={Flag} size="md" className="text-[#FF3B30]" />
+                    <AppIcon icon={Flag} size="xl" className="text-[#FF3B30]" />
                     <span className="font-semibold">
                       {t('report_account', 'Report')} @{cleanUsername}
                     </span>

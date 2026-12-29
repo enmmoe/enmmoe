@@ -1405,7 +1405,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               >
                 <AppIcon
                   icon={Star}
-                  size={26}
+                  size="xl"
                   weight="regular"
                   active={active}
                   filledWhenActive
@@ -1548,7 +1548,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     aria-label={t('reader_preferences', 'Reader Preferences')}
                     className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-75 transition-opacity duration-150"
                   >
-                    <AppIcon icon={SlidersHorizontal} size="md" />
+                    <AppIcon icon={SlidersHorizontal} size="xl" />
                   </button>
                   <button
                     type="button"
@@ -1556,7 +1556,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     aria-label={t('episode_list', 'Episode list')}
                     className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-75 transition-opacity duration-150"
                   >
-                    <AppIcon icon={List} size="md" />
+                    <AppIcon icon={List} size="xl" />
                   </button>
                 </div>
               </div>
@@ -1715,7 +1715,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   >
                     <AppIcon
                       icon={Heart}
-                      size="md"
+                      size="xl"
                       active={Boolean(likedEpisodes[currentEpisode.id])}
                       filledWhenActive
                     />
@@ -1736,7 +1736,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     onClick={() => setShowCommentsSheet(true)}
                     className="min-h-[44px] px-5 rounded-full text-[15px] font-semibold bg-[#F2F2F7] dark:bg-[#1C1C1E] text-black dark:text-white inline-flex items-center gap-2 ios-press cursor-pointer"
                   >
-                    <AppIcon icon={MessageCircle} size="sm" />
+                    <AppIcon icon={MessageCircle} size="xl" />
                     <span>{t('comments', 'Comments')} ({currentComments.length})</span>
                   </button>
 

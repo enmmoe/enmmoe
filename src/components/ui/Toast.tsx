@@ -101,13 +101,13 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const renderIcon = (type: ToastType) => {
     switch (type) {
       case 'success':
-        return <AppIcon icon={CheckCircle2} size={18} className="text-[#0A84FF]" />;
+        return <AppIcon icon={CheckCircle2} size="xl" className="text-[#0A84FF]" />;
       case 'error':
-        return <AppIcon icon={AlertCircle} size={18} className="text-[#FF3B30]" />;
+        return <AppIcon icon={AlertCircle} size="xl" className="text-[#FF3B30]" />;
       case 'offline':
-        return <AppIcon icon={WifiOff} size={18} className="text-[#636366] dark:text-[#98989D]" />;
+        return <AppIcon icon={WifiOff} size="xl" className="text-[#636366] dark:text-[#98989D]" />;
       default:
-        return <AppIcon icon={Info} size={18} className="text-[#0A84FF]" />;
+        return <AppIcon icon={Info} size="xl" className="text-[#0A84FF]" />;
     }
   };
 

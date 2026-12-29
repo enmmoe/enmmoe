@@ -2,12 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Bookmark,
   ExternalLink,
-  Gamepad2,
   Heart,
   MessageCircle,
   Repeat2,
-  Search,
-  SquarePen,
 } from 'lucide-react';
 import { ReactionType, SocialPost, Story, User } from '../types';
 import { formatLocalizedTime, useLanguage } from '../utils/i18n';
@@ -19,7 +16,6 @@ import {
   Avatar,
   SmartImage,
   VerifiedBadge,
-  useNearestScrollScrolled,
 } from './ui';
 import { StoriesBar } from './StoriesBar';
 import { StoryAuthorGroup } from '../utils/storyMedia';
@@ -36,8 +32,6 @@ export interface PulseViewProps {
   onOpenCreate?: () => void;
   onOpenCreateStory?: () => void;
   onOpenNotifications?: () => void;
-  onOpenSearch?: () => void;
-  onOpenGame?: () => void;
   unreadNotificationsCount?: number;
   onReactPost?: (postId: string, reaction: ReactionType) => void;
   onOpenComments?: (postId: string) => void;
@@ -62,8 +56,6 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
   onOpenCreate,
   onOpenCreateStory,
   onOpenNotifications,
-  onOpenSearch,
-  onOpenGame,
   unreadNotificationsCount = 0,
   onReactPost,
   onOpenComments,
@@ -73,9 +65,6 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
   onOpenUserProfile,
 }) => {
   const { language, t } = useLanguage();
-
-  const rootRef = useRef<HTMLDivElement>(null);
-  const isScrolled = useNearestScrollScrolled(rootRef, 10);
 
   const [heartPopPostId, setHeartPopPostId] = useState<string | null>(null);
   const lastPostTapRef = useRef<{ postId: string; ts: number; x: number; y: number } | null>(null);
@@ -114,21 +103,16 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
 
   return (
     <div
-      ref={rootRef}
       id="enmmoe-pulse-view"
-      className="w-full bg-white dark:bg-black text-black dark:text-white pb-12 select-none"
+      className="w-full bg-white dark:bg-[#000000] text-black dark:text-white pb-12 select-none"
     >
-      {/* Shared Frosted App Header (Left enmmoe Logo — Right Search & Notifications) */}
+      {/* Borderless App Header (Start enmmoe Logo — End + Create & Heart Notifications) */}
       <header
         id="enmmoe-plus-top-bar"
-        className={`sticky top-0 z-30 pt-safe transition-colors duration-200 ${
-          isScrolled
-            ? 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
-            : 'bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b-[0.5px] border-transparent'
-        }`}
+        className="sticky top-0 z-30 pt-safe bg-white dark:bg-[#000000] border-0"
       >
         <div className="h-[48px] px-4 flex items-center justify-between gap-3">
-          {/* Far Left: Official Logo (Identical to Home / enmmoe+) */}
+          {/* Start: Official Logo */}
           <h1
             aria-label="enmmoe"
             className="shrink-0 flex items-center select-none pointer-events-none"
@@ -140,8 +124,8 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
             />
           </h1>
 
-          {/* Far Right: Compose, Game, Search Entry & Notifications Heart */}
-          <div className="flex items-center justify-end gap-0.5 shrink-0 -me-2.5">
+          {/* End: + Create & Notifications Heart Only */}
+          <div className="flex items-center justify-end gap-3 shrink-0 -me-1.5">
             {onOpenCreate && (
               <button
                 id="pulse-create-btn"
@@ -149,46 +133,46 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 onClick={onOpenCreate}
                 aria-label={t('create_post', 'Create Post')}
                 title={t('create_post', 'Create Post')}
-                className="w-[44px] h-[44px] rounded-full flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+                className="w-9 h-9 rounded-full flex items-center justify-center text-[#1C1C1E] dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press shrink-0"
               >
-                <AppIcon icon={SquarePen} size="xl" weight="regular" />
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="w-6 h-6 shrink-0"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="3.25"
+                    y="3.25"
+                    width="17.5"
+                    height="17.5"
+                    rx="5"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                  />
+                  <path
+                    d="M12 8.25v7.5M8.25 12h7.5"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
             )}
-
-            {onOpenGame && (
-              <button
-                id="enmmoe-plus-game-btn"
-                type="button"
-                onClick={onOpenGame}
-                aria-label={t('nav_game', 'Play Game')}
-                title={t('nav_game', 'Play Game')}
-                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
-              >
-                <AppIcon icon={Gamepad2} size="xl" />
-              </button>
-            )}
-
-            <button
-              id="enmmoe-plus-search-btn"
-              type="button"
-              onClick={onOpenSearch}
-              aria-label={t('search', 'Search')}
-              title={t('search', 'Search')}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
-            >
-              <AppIcon icon={Search} size="xl" />
-            </button>
 
             <button
               id="enmmoe-plus-activity-btn"
               type="button"
               onClick={onOpenNotifications}
               aria-label={t('notifications_title', 'Activity & Notifications')}
-              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
+              className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#1C1C1E] dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press shrink-0"
             >
-              <AppIcon icon={Heart} size="xl" />
+              <AppIcon icon={Heart} size="xl" weight="regular" className="w-6 h-6 shrink-0" />
               {unreadNotificationsCount > 0 && (
-                <span className="absolute top-1.5 end-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 end-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
                 </span>
               )}
@@ -198,7 +182,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
       </header>
 
       <div className="max-w-2xl mx-auto">
-        {/* 1. Stories Row (Moved from Home, full story creation/view/privacy preserved) */}
+        {/* 1. Stories Row */}
         <StoriesBar
           currentUser={currentUser}
           stories={stories}
@@ -214,12 +198,12 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
             if (onOpenCreateStory) onOpenCreateStory();
             else if (onOpenCreate) onOpenCreate();
           }}
-          className="pt-0.5 pb-2"
+          className="pt-0.5 pb-2 border-0"
         />
 
         <section
           aria-label={t('enmmoe_plus_feed', 'enmmoe+ Feed')}
-          className="border-t-[0.5px] border-black/[0.06] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.08]"
+          className="border-0 divide-y divide-black/[0.06] dark:divide-white/[0.08]"
         >
           {posts.map((post) => {
               const isLiked = Boolean(post.userReaction);
@@ -396,7 +380,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                       >
                         <AppIcon
                           icon={Heart}
-                          size="md"
+                          size="xl"
                           active={isLiked}
                           filledWhenActive={isLiked}
                           className={isLiked ? 'text-[#FF3B30]' : ''}
@@ -410,7 +394,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                         aria-label={t('comments', 'Comments')}
                         className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer ios-press"
                       >
-                        <AppIcon icon={MessageCircle} size="md" />
+                        <AppIcon icon={MessageCircle} size="xl" />
                         <span className="tabular-nums">{post.commentsCount}</span>
                       </button>
 
@@ -422,7 +406,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                           post.isReposted ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                         }`}
                       >
-                        <AppIcon icon={Repeat2} size="md" active={post.isReposted} />
+                        <AppIcon icon={Repeat2} size="xl" active={post.isReposted} />
                         <span className="tabular-nums">{post.sharesCount}</span>
                       </button>
                     </div>
@@ -437,7 +421,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                     >
                       <AppIcon
                         icon={Bookmark}
-                        size="md"
+                        size="xl"
                         active={Boolean(post.isSaved)}
                         filledWhenActive={Boolean(post.isSaved)}
                       />

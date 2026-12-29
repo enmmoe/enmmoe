@@ -12,16 +12,17 @@ export interface IosSettingIconProps {
 }
 
 /**
- * Shared Apple Settings-style solid rounded-square icon badge (28x28, rounded-[7px]).
+ * Shared Apple Settings-style solid rounded-square icon badge (32x32, rounded-[8px])
+ * with centered 24x24px uniform-stroke glyph matching BottomNav.tsx.
  */
 export const IosSettingIcon: React.FC<IosSettingIconProps> = ({ icon: Icon, bg }) => (
   <span
     aria-hidden="true"
-    className="w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 text-white"
+    className="w-8 h-8 rounded-[8px] flex items-center justify-center shrink-0 text-white"
     style={{ backgroundColor: bg }}
   >
     <Icon
-      className="w-[17px] h-[17px]"
+      className="w-6 h-6 shrink-0"
       strokeWidth={ENMMOE_ICON_WEIGHT.regular}
       strokeLinecap="round"
       strokeLinejoin="round"

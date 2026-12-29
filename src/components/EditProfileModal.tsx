@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { User } from '../types';
 import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
-import { AppIcon, Avatar, FullScreenScreen, TextField, useToast } from './ui';
+import { AppIcon, Avatar, BackButton, FullScreenScreen, useToast } from './ui';
 import { useLanguage } from '../utils/i18n';
 
 interface EditProfileModalProps {
@@ -71,17 +71,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={t('edit_profile', 'Edit Profile')}
-      bgClassName="bg-[#F2F2F7] dark:bg-black"
-      headerBgClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl"
+      hideHeaderBorder
+      bgClassName="bg-white dark:bg-[#000000]"
+      headerBgClassName="bg-white dark:bg-[#000000] border-0"
       leftAction={
-        <button
-          id="edit-profile-back-btn"
-          type="button"
-          onClick={onClose}
-          className="min-h-[44px] px-1 text-[17px] text-[#0A84FF] cursor-pointer ios-press bg-transparent border-0"
-        >
-          {t('cancel', 'Cancel')}
-        </button>
+        <BackButton id="edit-profile-back-btn" onClick={onClose} />
       }
       headerRight={
         <button
@@ -93,11 +87,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           {t('save_button', 'Save')}
         </button>
       }
-      bodyClassName="select-none"
+      bodyClassName="select-none bg-white dark:bg-[#000000]"
     >
-      <div className="px-4 py-5 space-y-4">
+      <div className="px-4 pt-1 pb-6 space-y-5 bg-white dark:bg-[#000000]">
         {/* Current Profile Image Preview + Avatar Picker */}
-        <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl p-4 space-y-4">
+        <div className="bg-white dark:bg-[#000000] space-y-3.5">
           <div className="flex items-center gap-3.5">
             <Avatar
               src={avatar}
@@ -123,7 +117,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             id="enmmoe-avatar-grid"
             role="radiogroup"
             aria-label={t('enmmoe_profile_icons', 'enmmoe profile icons')}
-            className="grid grid-cols-4 sm:grid-cols-6 gap-3 pt-1"
+            className="grid grid-cols-4 sm:grid-cols-6 gap-3"
           >
             {ENMMOE_AVATARS.map((item, idx) => {
               const isSelected = avatar === item.src;
@@ -160,42 +154,66 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         </div>
 
         {error && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] text-[#D70015] dark:text-[#FF453A] text-[14px] font-medium">
+          <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#000000] border border-[#FF3B30]/35 dark:border-[#FF453A]/40 text-[#D70015] dark:text-[#FF453A] text-[14px] font-medium">
             {error}
           </div>
         )}
 
-        <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl p-4 space-y-4">
-          <TextField
-            label={t('name', 'Display Name')}
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setError(null);
-            }}
-            placeholder={t('your_name_placeholder', 'Your name')}
-          />
+        <div className="bg-white dark:bg-[#000000] space-y-4">
+          <div className="space-y-1.5 w-full">
+            <label
+              htmlFor="edit-profile-name-input"
+              className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1 text-start"
+            >
+              {t('name', 'Display Name')}
+            </label>
+            <input
+              id="edit-profile-name-input"
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError(null);
+              }}
+              placeholder={t('your_name_placeholder', 'Your name')}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[12px] bg-white dark:bg-[#000000] text-[16px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] border border-black/[0.12] dark:border-white/[0.16] focus:outline-none focus:border-[#0A84FF] transition-colors text-start"
+            />
+          </div>
 
-          <TextField
-            label={t('username', 'Username')}
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value);
-              setError(null);
-            }}
-            placeholder={t('username_placeholder', 'username')}
-          />
+          <div className="space-y-1.5 w-full">
+            <label
+              htmlFor="edit-profile-username-input"
+              className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1 text-start"
+            >
+              {t('username', 'Username')}
+            </label>
+            <input
+              id="edit-profile-username-input"
+              type="text"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setError(null);
+              }}
+              placeholder={t('username_placeholder', 'username')}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[12px] bg-white dark:bg-[#000000] text-[16px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] border border-black/[0.12] dark:border-white/[0.16] focus:outline-none focus:border-[#0A84FF] transition-colors text-start"
+            />
+          </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1">
+          <div className="space-y-1.5 w-full">
+            <label
+              htmlFor="edit-profile-bio-input"
+              className="block text-[13px] font-medium text-[#636366] dark:text-[#98989D] px-1 text-start"
+            >
               {t('bio', 'Bio')}
             </label>
             <textarea
+              id="edit-profile-bio-input"
               rows={4}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder={t('bio_placeholder', 'Write a short bio...')}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[16px] text-black dark:text-white placeholder-[#636366] dark:placeholder-[#98989D] focus:outline-none focus:ring-2 focus:ring-[#0A84FF]/35 resize-none transition-all"
+              className="w-full px-3.5 py-2.5 rounded-[12px] bg-white dark:bg-[#000000] text-[16px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] border border-black/[0.12] dark:border-white/[0.16] focus:outline-none focus:border-[#0A84FF] resize-none transition-colors text-start"
             />
           </div>
         </div>

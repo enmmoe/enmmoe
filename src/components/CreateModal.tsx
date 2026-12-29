@@ -231,7 +231,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                     onClick={() => handleRemovePollOption(i)}
                     className="w-9 h-9 rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4 text-[#FF3B30]" />
+                    <Trash2 className="w-6 h-6 shrink-0 text-[#FF3B30]" />
                   </button>
                 )}
               </div>

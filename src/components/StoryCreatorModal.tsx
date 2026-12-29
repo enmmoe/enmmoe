@@ -507,7 +507,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
             }}
             className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press"
           >
-            <span className="w-9 h-9 rounded-full bg-black/55 backdrop-blur-md text-white shadow-md flex items-center justify-center"><X className="w-5 h-5" /></span>
+            <span className="w-9 h-9 rounded-full bg-black/55 backdrop-blur-md text-white shadow-md flex items-center justify-center"><X className="w-6 h-6 shrink-0" /></span>
           </button>
 
           {!isPreviewMode ? (
@@ -539,7 +539,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
                 aria-label={t('preview_story', 'Preview story')}
                 className="min-w-[40px] h-9 px-2.5 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center gap-1 text-[13px] cursor-pointer ios-press"
               >
-                <Eye className="w-3.5 h-3.5" />
+                <Eye className="w-6 h-6 shrink-0" />
               </button>
             </div>
           ) : (

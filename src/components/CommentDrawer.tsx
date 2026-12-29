@@ -240,7 +240,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
               aria-label={t('post_comment', 'Post')}
               className="w-10 h-10 rounded-full bg-[#0A84FF] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer ios-press"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-6 h-6 shrink-0" />
             </button>
           </form>
         </div>

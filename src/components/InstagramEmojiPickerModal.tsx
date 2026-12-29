@@ -483,7 +483,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
               title={t('reset', 'Reset')}
               className="w-8 h-8 rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.1] cursor-pointer shrink-0 transition-colors"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-6 h-6 shrink-0" />
             </button>
 
             {/* Close Button */}
@@ -493,7 +493,7 @@ export const InstagramEmojiPickerModal: React.FC<InstagramEmojiPickerModalProps>
               aria-label={t('close', 'Close')}
               className="w-8 h-8 rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.1] cursor-pointer shrink-0 transition-colors"
             >
-              <X className="w-4 h-4" />
+              <X className="w-6 h-6 shrink-0" />
             </button>
           </div>
 

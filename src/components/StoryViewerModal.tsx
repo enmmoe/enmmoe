@@ -794,7 +794,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             aria-label={t('previous_author_story', 'Previous author story')}
             className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/50 text-white items-center justify-center cursor-pointer"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-6 h-6 shrink-0" />
           </button>
         )}
         {groupIndex < effectiveGroups.length - 1 && (
@@ -809,7 +809,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             aria-label={t('next_author_story', 'Next author story')}
             className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/50 text-white items-center justify-center cursor-pointer"
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="w-6 h-6 shrink-0" />
           </button>
         )}
 
@@ -901,7 +901,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   aria-label={isMutedVideo ? t('unmute_video', 'Unmute video') : t('mute_video', 'Mute video')}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press"
                 >
-                  <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md">{isMutedVideo ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}</span>
+                  <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md">{isMutedVideo ? <VolumeX className="w-6 h-6 shrink-0" /> : <Volume2 className="w-6 h-6 shrink-0" />}</span>
                 </button>
               )}
 
@@ -915,7 +915,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 aria-label={t('story_options', 'Story Options')}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer ios-press"
               >
-                <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md"><MoreHorizontal className="w-4 h-4" /></span>
+                <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md"><MoreHorizontal className="w-6 h-6 shrink-0" /></span>
               </button>
             </div>
           </div>
@@ -1016,7 +1016,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     className="w-11 h-11 flex items-center justify-center cursor-pointer ios-press"
                   >
                     <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md">
-                      <AppIcon icon={Share2} size="md" />
+                      <AppIcon icon={Share2} size="xl" />
                     </span>
                   </button>
                 )}
@@ -1058,7 +1058,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                         aria-label={t('send_message', 'Send message')}
                         className="w-11 h-11 rounded-full bg-[#0A84FF] text-white flex items-center justify-center cursor-pointer ios-press shrink-0"
                       >
-                        <AppIcon icon={Send} size="md" />
+                        <AppIcon icon={Send} size="xl" />
                       </button>
                     )}
                   </form>
@@ -1097,7 +1097,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     className="w-11 h-11 flex items-center justify-center cursor-pointer ios-press shrink-0"
                   >
                     <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md">
-                      <AppIcon icon={Share2} size="md" />
+                      <AppIcon icon={Share2} size="xl" />
                     </span>
                   </button>
                 )}
@@ -1230,7 +1230,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                       : '15-minute post-publish edit window expired'}
                   </span>
                 </div>
-                <AppIcon icon={Pencil} size="md" className="text-[#0A84FF]" />
+                <AppIcon icon={Pencil} size="xl" className="text-[#0A84FF]" />
               </button>
 
               {onAddToHighlight && (
@@ -1243,7 +1243,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] cursor-pointer"
                 >
                   <span className="font-medium">{t('add_to_highlight', 'Add to Profile Highlight')}</span>
-                  <AppIcon icon={Bookmark} size="md" className="text-[#636366] dark:text-[#98989D]" />
+                  <AppIcon icon={Bookmark} size="xl" className="text-[#636366] dark:text-[#98989D]" />
                 </button>
               )}
 
@@ -1256,7 +1256,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] font-semibold text-[#FF3B30] cursor-pointer"
               >
                 <span>{t('delete_story', 'Delete Story')}</span>
-                <AppIcon icon={Trash2} size="md" className="text-[#FF3B30]" />
+                <AppIcon icon={Trash2} size="xl" className="text-[#FF3B30]" />
               </button>
             </>
           ) : (
@@ -1272,7 +1272,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] cursor-pointer"
               >
                 <span>{t('settings_mute', 'Mute')} · {currentStory.authorName.split(' ')[0]}</span>
-                <EyeOff className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
+                <EyeOff className="w-6 h-6 text-[#636366] dark:text-[#98989D] shrink-0" />
               </button>
 
               <button
@@ -1284,7 +1284,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] font-semibold text-[#FF3B30] cursor-pointer"
               >
                 <span>{t('report_story', 'Report Story')}</span>
-                <Flag className="w-5 h-5 text-[#FF3B30] shrink-0" />
+                <Flag className="w-6 h-6 text-[#FF3B30] shrink-0" />
               </button>
             </>
           )}

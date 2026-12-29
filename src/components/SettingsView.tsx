@@ -6,7 +6,6 @@ import {
   BookOpen,
   Bookmark,
   CheckCircle2,
-  ChevronRight,
   Eye,
   EyeOff,
   Globe,
@@ -74,7 +73,6 @@ import {
   SegmentedControl,
   TextField,
   Toggle,
-  useNearestScrollScrolled,
 } from './ui';
 
 interface SettingsViewProps {
@@ -93,6 +91,26 @@ interface SettingsViewProps {
   onOpenEditProfile?: () => void;
   onOpenStudio?: () => void;
 }
+
+const SettingsDisclosureChevron: React.FC = () => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className="w-[18px] h-[18px] text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+    aria-hidden="true"
+  >
+    <path
+      d="M8.75 4.75 16.25 12l-7.5 7.25"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   currentUser,
@@ -553,8 +571,6 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     socialApi.toggleBlockUser(currentUser.id, targetUserId, false).catch(() => {});
   };
 
-  const isScrolled = useNearestScrollScrolled(rootRef, 12, activeSubScreen);
-
   if (activeSubScreen === 'language') {
     return (
       <LanguageScreen
@@ -598,16 +614,18 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           <IosNavHeader
             title={t('settings_title', 'Settings')}
             alwaysShowTitle
-            scrolled={isScrolled}
+            scrolled={false}
             left={<BackButton id="settings-back-btn" onClick={onBack} />}
-            unscrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
-            scrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
+            unscrolledBgClassName="bg-white dark:bg-[#000000]"
+            scrolledBgClassName="bg-white dark:bg-[#000000]"
+            className="border-0"
           />
 
           <main className="w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-6 pt-2">
             {/* 1. Account */}
             <InsetGroupedSection
-              variant="plain"
+              variant="insetGrouped"
+              cardClassName="bg-[#F5F5F7] dark:bg-[#1C1C1E]"
               title={t('settings_account', 'Account')}
               insetDivider="icon"
             >
@@ -615,24 +633,20 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 id="settings-item-account"
                 type="button"
                 onClick={() => setActiveSubScreen('account')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={UserCircle2} bg="#0A84FF" />
                   <span className="text-[17px] truncate">{t('settings_account', 'Account')}</span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
 
               <button
                 id="settings-item-security"
                 type="button"
                 onClick={() => setActiveSubModal('security')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={KeyRound} bg="#5856D6" />
@@ -640,18 +654,14 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('password_and_security', 'Password & Security')}
                   </span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
 
               <button
                 id="settings-item-sessions"
                 type="button"
                 onClick={() => setActiveSubModal('sessions')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={MonitorSmartphone} bg="#5856D6" />
@@ -659,11 +669,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('active_sessions', 'Active Sessions')}
                   </span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
 
               {onOpenStudio && studioAuthorized && (
@@ -671,7 +677,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   id="settings-item-publishing-studio"
                   type="button"
                   onClick={onOpenStudio}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                  className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <IosSettingIcon icon={BookOpen} bg="#0A84FF" />
@@ -679,18 +685,15 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {t('studio_title', 'Publishing Studio')}
                     </span>
                   </div>
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </button>
               )}
             </InsetGroupedSection>
 
             {/* 2. Privacy & Safety */}
             <InsetGroupedSection
-              variant="plain"
+              variant="insetGrouped"
+              cardClassName="bg-[#F5F5F7] dark:bg-[#1C1C1E]"
               title={t('privacy_safety', 'Privacy & Safety')}
               insetDivider="icon"
             >
@@ -698,24 +701,20 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 id="settings-item-privacy"
                 type="button"
                 onClick={() => setActiveSubModal('privacy')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Lock} bg="#30B0C7" />
                   <span className="text-[17px] truncate">{t('profile_privacy', 'Profile Privacy')}</span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
 
               <button
                 id="settings-item-close-friends"
                 type="button"
                 onClick={() => setActiveSubScreen('close_friends')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Users} bg="#FF9500" />
@@ -727,11 +726,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {closeFriendsCount}
                     </span>
                   )}
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </div>
               </button>
 
@@ -739,7 +734,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 id="settings-item-blocked"
                 type="button"
                 onClick={() => setActiveSubScreen('blocked')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={UserMinus} bg="#FF3B30" />
@@ -751,18 +746,15 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {blockedCount}
                     </span>
                   )}
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </div>
               </button>
             </InsetGroupedSection>
 
             {/* 3. Preferences */}
             <InsetGroupedSection
-              variant="plain"
+              variant="insetGrouped"
+              cardClassName="bg-[#F5F5F7] dark:bg-[#1C1C1E]"
               title={t('settings_section_preferences', 'Preferences')}
               insetDivider="icon"
             >
@@ -770,7 +762,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 id="settings-item-appearance"
                 type="button"
                 onClick={() => setActiveSubModal('appearance')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Moon} bg="#5856D6" />
@@ -778,11 +770,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-[15px] text-[#636366] dark:text-[#98989D]">{themeLabel}</span>
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </div>
               </button>
 
@@ -790,7 +778,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 id="settings-item-media"
                 type="button"
                 onClick={() => setActiveSubModal('media')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={SlidersHorizontal} bg="#0A84FF" />
@@ -798,18 +786,14 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('media_and_playback', 'Media & Playback')}
                   </span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
 
               <button
                 id="settings-item-language"
                 type="button"
                 onClick={() => setActiveSubScreen('language')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Globe} bg="#0A84FF" />
@@ -817,15 +801,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-[15px] text-[#636366] dark:text-[#98989D] truncate max-w-[110px]">{currentLangLabel}</span>
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </div>
               </button>
 
-              <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Volume2} bg="#FF2D55" />
                   <span className="text-[17px] truncate">{t('sound_effects', 'Sound Effects')}</span>
@@ -841,24 +821,20 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 id="settings-item-mute"
                 type="button"
                 onClick={() => setActiveSubModal('mute')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Bell} bg="#FF3B30" />
                   <span className="text-[17px] truncate">{t('notifications_mute', 'Notifications & Mute')}</span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
 
               <button
                 id="settings-item-favourite"
                 type="button"
                 onClick={() => setActiveSubModal('favourite')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Bookmark} bg="#0A84FF" />
@@ -868,18 +844,15 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   <span className="text-[15px] text-[#636366] dark:text-[#98989D] tabular-nums">
                     {favouritePosts.length}
                   </span>
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </div>
               </button>
             </InsetGroupedSection>
 
             {/* 4. Support */}
             <InsetGroupedSection
-              variant="plain"
+              variant="insetGrouped"
+              cardClassName="bg-[#F5F5F7] dark:bg-[#1C1C1E]"
               title={t('settings_section_support', 'Support')}
               insetDivider="icon"
             >
@@ -887,24 +860,20 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 id="settings-item-help"
                 type="button"
                 onClick={() => setActiveSubModal('help')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={HelpCircle} bg="#0A84FF" />
                   <span className="text-[17px] truncate">{t('help_feedback', 'Help')}</span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
 
               <button
                 id="settings-item-about"
                 type="button"
                 onClick={() => setActiveSubModal('about')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Info} bg="#8E8E93" />
@@ -912,18 +881,15 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-[15px] text-[#636366] dark:text-[#98989D]">v2.0</span>
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </div>
               </button>
             </InsetGroupedSection>
 
             {/* 5. Account Actions */}
             <InsetGroupedSection
-              variant="plain"
+              variant="insetGrouped"
+              cardClassName="bg-[#F5F5F7] dark:bg-[#1C1C1E]"
               title={t('settings_section_actions', 'Account Actions')}
               insetDivider="icon"
             >
@@ -935,7 +901,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     if (onOpenAccountSwitcher) onOpenAccountSwitcher();
                     else onOpenAuthModal?.();
                   }}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                  className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <IosSettingIcon icon={UserCircle2} bg="#0A84FF" />
@@ -943,11 +909,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {t('logout_switch', 'Switch Account')}
                     </span>
                   </div>
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </button>
               )}
 
@@ -956,7 +918,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   id="settings-item-logout"
                   type="button"
                   onClick={onLogout}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                  className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <IosSettingIcon icon={LogOut} bg="#FF9500" />
@@ -964,11 +926,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                       {t('log_out', 'Log Out')}
                     </span>
                   </div>
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                  />
+                  <SettingsDisclosureChevron />
                 </button>
               )}
 
@@ -976,7 +934,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 id="settings-item-delete-account"
                 type="button"
                 onClick={() => setActiveSubModal('delete_account')}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Trash2} bg="#FF9500" />
@@ -984,11 +942,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('clear_local_data', 'Clear Local Data & Log Out')}
                   </span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
 
               <button
@@ -999,7 +953,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   setShowPermanentDeleteDialog(false);
                   setActiveSubModal('permanent_delete');
                 }}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <IosSettingIcon icon={Trash2} bg="#FF3B30" />
@@ -1007,11 +961,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     {t('delete_account_permanently', 'Delete Account Permanently')}
                   </span>
                 </div>
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
-                />
+                <SettingsDisclosureChevron />
               </button>
             </InsetGroupedSection>
           </main>
@@ -1826,7 +1776,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           <div className="px-4 py-4 border-y-[0.5px] border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-full bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-[#FF3B30] dark:text-[#FF453A] flex items-center justify-center shrink-0">
-                <AppIcon icon={AlertTriangle} size={20} weight="medium" />
+                <AppIcon icon={AlertTriangle} size="xl" weight="medium" />
               </div>
               <div className="min-w-0 flex-1 text-start">
                 <h3 className="text-[16px] font-semibold text-black dark:text-white leading-snug">
@@ -1907,7 +1857,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     aria-label={showDeletePassword ? t('hide', 'Hide') : t('show', 'Show')}
                     className="min-w-[44px] min-h-[44px] -me-2 flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white bg-transparent border-0 cursor-pointer transition-colors"
                   >
-                    <AppIcon icon={showDeletePassword ? EyeOff : Eye} size={18} />
+                    <AppIcon icon={showDeletePassword ? EyeOff : Eye} size="xl" />
                   </button>
                 </div>
               )}

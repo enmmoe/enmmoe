@@ -114,7 +114,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
                         >
                           <AppIcon
                             icon={Check}
-                            size={19}
+                            size="xl"
                             weight="emphasis"
                             className="text-[#0A84FF]"
                           />
@@ -130,7 +130,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
                         title={t('remove_account_from_device', 'Remove from device')}
                         className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-[#FF3B30] dark:hover:text-[#FF453A] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer bg-transparent border-0 transition-colors ios-press shrink-0"
                       >
-                        <AppIcon icon={Trash2} size={17} />
+                        <AppIcon icon={Trash2} size="xl" />
                       </button>
                     )}
                   </div>
@@ -147,7 +147,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
             >
               <div className="flex items-center gap-3 min-w-0">
                 <span className="w-[44px] h-[44px] rounded-full bg-[#0A84FF]/10 text-[#0A84FF] flex items-center justify-center shrink-0">
-                  <AppIcon icon={Plus} size={20} weight="medium" />
+                  <AppIcon icon={Plus} size="xl" weight="medium" />
                 </span>
                 <span className="text-[16px] font-medium text-[#0A84FF] truncate">
                   {t('add_account', 'Add Account')}
@@ -170,7 +170,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
               className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.05] transition-colors bg-transparent border-0 ios-press"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <AppIcon icon={UserPlus} size={19} className="text-[#0A84FF] shrink-0" />
+                <AppIcon icon={UserPlus} size="xl" className="text-[#0A84FF] shrink-0" />
                 <span className="text-[16px] font-normal text-black dark:text-white truncate">
                   {t('create_new_account', 'Create New Account')}
                 </span>
@@ -192,7 +192,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
                 <div className="flex items-center gap-3 min-w-0">
                   <AppIcon
                     icon={ShieldCheck}
-                    size={19}
+                    size="xl"
                     className="text-[#636366] dark:text-[#98989D] shrink-0"
                   />
                   <span className="text-[16px] font-normal text-black dark:text-white truncate">
@@ -213,7 +213,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
               onClick={onSignOutCurrent}
               className="w-full min-h-[50px] px-4 py-2.5 flex items-center gap-3 text-start cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.05] transition-colors bg-transparent border-0 ios-press"
             >
-              <AppIcon icon={LogOut} size={19} className="text-[#FF3B30] dark:text-[#FF453A] shrink-0" />
+              <AppIcon icon={LogOut} size="xl" className="text-[#FF3B30] dark:text-[#FF453A] shrink-0" />
               <span className="text-[16px] font-medium text-[#FF3B30] dark:text-[#FF453A] truncate">
                 {t('sign_out_current_account', 'Sign Out Current Account')}
               </span>

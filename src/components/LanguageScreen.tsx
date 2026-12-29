@@ -119,7 +119,7 @@ export const LanguageScreen: React.FC<LanguageScreenProps> = ({ onBack }) => {
                     </div>
 
                     {isSelected && (
-                      <AppIcon icon={Check} size="md" weight="emphasis" className="text-[#0A84FF]" />
+                      <AppIcon icon={Check} size="xl" weight="emphasis" className="text-[#0A84FF]" />
                     )}
                   </button>
                 );

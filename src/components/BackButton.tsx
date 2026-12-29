@@ -52,12 +52,12 @@ export const BackButton: React.FC<BackButtonProps> = ({
       className={`w-9 h-9 inline-flex items-center justify-center rounded-full -ms-1 bg-transparent border-0 p-0 shadow-none ${toneClass} active:opacity-60 hover:opacity-80 transition-opacity duration-150 cursor-pointer select-none shrink-0 focus-visible:outline-none ${className}`}
     >
       <svg
-        width="22"
-        height="22"
+        width="24"
+        height="24"
         viewBox="0 0 24 24"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-[22px] h-[22px] shrink-0 rtl:rotate-180"
+        className="w-6 h-6 shrink-0 rtl:rotate-180"
         aria-hidden="true"
       >
         <path

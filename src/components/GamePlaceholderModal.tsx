@@ -38,7 +38,7 @@ export const GamePlaceholderModal: React.FC<GamePlaceholderModalProps> = ({
       <header className="shrink-0 pt-safe border-b border-black/[0.06] dark:border-white/[0.08] bg-white/95 dark:bg-black/95 backdrop-blur-xl">
         <div className="h-12 px-4 flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
-            <Gamepad2 className="w-5 h-5 text-[#0A84FF] shrink-0" />
+            <Gamepad2 className="w-6 h-6 text-[#0A84FF] shrink-0" />
             <h1
               id="game-placeholder-title"
               className="text-[17px] font-semibold tracking-tight truncate"
@@ -53,7 +53,7 @@ export const GamePlaceholderModal: React.FC<GamePlaceholderModalProps> = ({
             aria-label={t('close', 'Close')}
             className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-6 h-6 shrink-0" />
           </button>
         </div>
       </header>

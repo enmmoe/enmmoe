@@ -112,7 +112,7 @@ export const IosNavHeader: React.FC<IosNavHeaderProps> = ({
       } ${
         showHairline
           ? 'border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
-          : 'border-b-[0.5px] border-transparent'
+          : 'border-0'
       } ${className}`}
     >
       <div

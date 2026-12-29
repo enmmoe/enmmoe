@@ -931,7 +931,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                       aria-label={t('retry', 'Retry')}
                       className="min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center text-[#0A84FF] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:opacity-75 transition-opacity duration-150 cursor-pointer"
                     >
-                      <AppIcon icon={RefreshCw} size="sm" />
+                      <AppIcon icon={RefreshCw} size="xl" />
                     </button>
                   )}
                   <button
@@ -940,7 +940,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                     aria-label={t('studio_remove_item', 'Remove')}
                     className="min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white active:opacity-75 transition-opacity duration-150 cursor-pointer"
                   >
-                    <AppIcon icon={X} size="sm" />
+                    <AppIcon icon={X} size="xl" />
                   </button>
                 </div>
               </div>
@@ -1062,7 +1062,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                     onClick={() => handleMovePanel(index, -1)}
                     className="min-w-[34px] min-h-[30px] rounded-full bg-white dark:bg-[#2C2C2E] flex items-center justify-center text-[#0A84FF] disabled:opacity-30 active:opacity-75 transition-opacity duration-150 cursor-pointer"
                   >
-                    <AppIcon icon={ArrowUp} size="sm" />
+                    <AppIcon icon={ArrowUp} size="xl" />
                   </button>
                   <button
                     type="button"
@@ -1071,7 +1071,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
                     onClick={() => handleMovePanel(index, 1)}
                     className="min-w-[34px] min-h-[30px] rounded-full bg-white dark:bg-[#2C2C2E] flex items-center justify-center text-[#0A84FF] disabled:opacity-30 active:opacity-75 transition-opacity duration-150 cursor-pointer"
                   >
-                    <AppIcon icon={ArrowDown} size="sm" />
+                    <AppIcon icon={ArrowDown} size="xl" />
                   </button>
                 </div>
               </div>

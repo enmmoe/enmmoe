@@ -4666,8 +4666,6 @@ function AppContent() {
               onOpenCreate={handleOpenCreateModal}
               onOpenCreateStory={handleOpenStoryCreatorModal}
               onOpenNotifications={handleOpenNotificationsModal}
-              onOpenSearch={openDiscover}
-              onOpenGame={() => setGameOpen(true)}
               unreadNotificationsCount={unreadNotifsCount}
               onReactPost={handleReactPost}
               onOpenComments={handleOpenCommentsModal}
@@ -4895,7 +4893,6 @@ function AppContent() {
                     onBack={goBack}
                     onOpenSettings={openSettings}
                     onOpenAccountSwitcher={handleOpenAccountSwitcher}
-                    onOpenGame={() => setGameOpen(true)}
                     onDeleteAccount={handleDeleteAccountLocal}
                     onOpenEditProfile={handleOpenEditProfileModal}
                     onReactPost={handleReactPost}
@@ -5060,7 +5057,6 @@ function AppContent() {
                           showBackButton={true}
                           onBack={goBack}
                           onOpenSettings={openSettings}
-                          onOpenGame={() => setGameOpen(true)}
                           onOpenEditProfile={handleOpenEditProfileModal}
                           onReactPost={handleReactPost}
                           onOpenComments={handleOpenCommentsModal}
