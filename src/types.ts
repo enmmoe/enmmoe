@@ -164,50 +164,126 @@ export interface ChatStreakState {
   updatedAt?: number;
 }
 
-export type ChatPetStage = 'kitten' | 'curious' | 'playful' | 'companion' | 'guardian';
+export type StreakPetSpecies = 'maltese_pup' | 'ember_fox';
+
+export type StreakPetClothingId =
+  | 'none'
+  | 'bandana'
+  | 'shades'
+  | 'scarf'
+  | 'crown'
+  | 'hoodie';
+
+export type ChatPetStage =
+  | 'egg'
+  | 'pup'
+  | 'bandana_pup'
+  | 'vip_pup'
+  | 'kitten'
+  | 'curious'
+  | 'playful'
+  | 'companion'
+  | 'guardian';
+
+export type CanonicalPetStage = 'egg' | 'pup' | 'bandana_pup' | 'vip_pup';
 
 export type ChatPetAccessoryId =
-  | 'none'
+  | StreakPetClothingId
   | 'blue_collar'
   | 'star_tag'
   | 'tiny_glasses'
   | 'cozy_scarf'
   | 'royal_crown';
 
-export type ChatPetMood = 'happy' | 'excited' | 'cozy' | 'sleepy' | 'at_risk';
+export type ChatPetMood = 'happy' | 'excited' | 'cozy' | 'sleepy' | 'at_risk' | 'frozen';
 
 export interface ChatPetDailyProgress {
   xp: number;
   senders: Record<string, number>;
   mutualBonusAwarded?: boolean;
   streakBonusAwarded?: boolean;
+  hatchBonusAwarded?: boolean;
+}
+
+export interface ChatPetMetaSnapshot {
+  species?: StreakPetSpecies;
+  lastFedAt?: number;
+  lastRestoreAt?: number;
+  visibleInChat?: boolean;
+  position?: { x: number; y: number };
 }
 
 export interface ChatPetState {
   name: string;
+  species?: StreakPetSpecies;
   xp: number;
   level: number;
   stage: ChatPetStage;
-  equippedAccessory: ChatPetAccessoryId;
-  unlockedAccessories: ChatPetAccessoryId[];
+  equippedAccessory: StreakPetClothingId | ChatPetAccessoryId;
+  unlockedAccessories: Array<StreakPetClothingId | ChatPetAccessoryId>;
   totalMessagesCount: number;
   totalMediaSharedCount: number;
   totalMutualDays: number;
-  dailyXpByDate?: Record<string, ChatPetDailyProgress>;
+  dailyXpByDate?: Record<string, ChatPetDailyProgress | ChatPetMetaSnapshot>;
   lastInteractionAt?: number;
+  lastFedAt?: number;
+  lastRestoreAt?: number;
   lastPettedBy?: string;
   lastPettedAt?: number;
   moodOverrideUntil?: number;
+  visibleInChat?: boolean;
+  position?: { x: number; y: number };
+  updatedAt?: number;
+}
+
+export interface CanonicalStreakCompanion {
+  id: string;
+  name: string;
+  species: StreakPetSpecies;
+  stage: CanonicalPetStage;
+  stageNumber: 0 | 1 | 2 | 3;
+  level: number;
+  xp: number;
+  currentThresholdXp: number;
+  nextThresholdXp: number;
+  xpToNextAppearance: number;
+  nextAppearanceStage: CanonicalPetStage | null;
+  progressPercent: number;
+  equippedClothing: StreakPetClothingId;
+  unlockedClothing: StreakPetClothingId[];
+  mood: ChatPetMood;
+  status: 'active' | 'at_risk' | 'expired' | 'none';
+  streakDays: number;
+  lastCount: number;
+  longestStreak: number;
+  mySentToday: boolean;
+  partnerSentToday: boolean;
+  activeMembersToday: number;
+  hoursRemaining: number;
+  visibleInChat: boolean;
+  position: { x: number; y: number };
+  isFrozen: boolean;
+  isHatched: boolean;
+  daysUntilHatch: number;
+  lastFedAt?: number;
+  feedCooldownEndsAt: number;
+  lastRestoreAt?: number;
+  canRestoreStreak: boolean;
+  lastInteractionAt?: number;
+  lastPettedAt?: number;
+  lastPettedBy?: string;
   updatedAt?: number;
 }
 
 export type CompanionPetSpecies =
+  | StreakPetSpecies
   | 'lumi_sprite'
   | 'mochi_fox'
   | 'boba_bear'
   | 'astro_bunny';
 
 export type CompanionPetStage =
+  | CanonicalPetStage
   | 'hatchling'
   | 'sprout'
   | 'buddy'
@@ -222,7 +298,7 @@ export type CompanionPetMood =
   | 'sleepy';
 
 export type CompanionPetAccessoryId =
-  | 'none'
+  | StreakPetClothingId
   | 'sky_beanie'
   | 'leaf_sprout'
   | 'headphones'

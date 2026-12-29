@@ -46,7 +46,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
           }`}
           style={{ width: `${size}px`, height: `${size}px` }}
         >
-          <svg viewBox="0 0 24 24" fill="none" className="w-full h-full">
+          <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full shrink-0" aria-hidden="true">
             <circle cx="12" cy="12" r="8" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="2" />
             <circle cx="12" cy="12" r="3" fill="#FFFFFF" fillOpacity="0.85" />
           </svg>
@@ -72,7 +72,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
           }`}
           style={{ width: `${size}px`, height: `${size}px` }}
         >
-          <svg viewBox="0 0 24 24" fill="none" className="w-full h-full">
+          <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full shrink-0" aria-hidden="true">
             <path d="M4 12L14 4L11 12H20L10 20L13 12H4Z" fill="#0A84FF" />
           </svg>
         </div>
@@ -97,7 +97,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
           }`}
           style={{ width: `${size}px`, height: `${size}px` }}
         >
-          <svg viewBox="0 0 24 24" fill="none" className="w-full h-full">
+          <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full shrink-0" aria-hidden="true">
             <path d="M5 17L17 5M11 5H17V11" stroke="#0A84FF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
@@ -122,7 +122,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
           }`}
           style={{ width: `${size}px`, height: `${size}px` }}
         >
-          <svg viewBox="0 0 24 24" fill="none" className="w-full h-full">
+          <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full shrink-0" aria-hidden="true">
             <rect x="5" y="5" width="14" height="14" rx="4" stroke="#0A84FF" strokeWidth="2" />
           </svg>
         </div>
@@ -147,7 +147,7 @@ export const BUBBLE_STYLES: BubbleStyleDef[] = [
           }`}
           style={{ width: `${size}px`, height: `${size}px` }}
         >
-          <svg viewBox="0 0 24 24" fill="none" className="w-full h-full">
+          <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full shrink-0" aria-hidden="true">
             <path d="M12 4L14.5 9.5L20 12L14.5 14.5L12 20L9.5 14.5L4 12L9.5 9.5L12 4Z" fill="#FFFFFF" fillOpacity="0.7" />
           </svg>
         </div>
@@ -269,7 +269,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
             paddingTop: 'max(12px, env(safe-area-inset-top, 12px))',
           }}
         >
-          <div className="min-w-[76px] shrink-0 flex justify-start items-center">
+          <div className="min-w-[44px] shrink-0 flex justify-start items-center">
             <BackButton
               id="bubble-style-cancel-btn"
               onClick={handleCancel}
@@ -326,7 +326,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
                 <span>10:42 PM</span>
                 <span>·</span>
                 <span>{t('sent', 'Sent')}</span>
-                <svg className="w-3.5 h-3.5 stroke-current" viewBox="0 0 24 24" fill="none" strokeWidth="2.5">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" strokeWidth="2.5" xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0 stroke-current" aria-hidden="true">
                   <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>

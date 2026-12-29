@@ -15,3 +15,4 @@ export * from './Icon';
 export * from './NavigationHeader';
 export * from './InsetGroupedSection';
 export * from './SegmentedControl';
+export * from '../BackButton';

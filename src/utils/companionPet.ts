@@ -15,6 +15,8 @@ export interface CompanionSpeciesDefinition {
 }
 
 export const COMPANION_SPECIES_DEFS: CompanionSpeciesDefinition[] = [
+  { id: 'maltese_pup', defaultName: 'Mochi' },
+  { id: 'ember_fox', defaultName: 'Ember' },
   { id: 'lumi_sprite', defaultName: 'Pip' },
   { id: 'mochi_fox', defaultName: 'Kiko' },
   { id: 'boba_bear', defaultName: 'Boba' },
@@ -28,19 +30,18 @@ export interface CompanionAccessoryDefinition {
 
 export const COMPANION_ACCESSORY_DEFS: CompanionAccessoryDefinition[] = [
   { id: 'none', unlockLevel: 1 },
-  { id: 'sky_beanie', unlockLevel: 2 },
-  { id: 'leaf_sprout', unlockLevel: 3 },
-  { id: 'headphones', unlockLevel: 4 },
-  { id: 'star_glasses', unlockLevel: 5 },
-  { id: 'cozy_hoodie', unlockLevel: 6 },
+  { id: 'bandana', unlockLevel: 2 },
+  { id: 'scarf', unlockLevel: 3 },
+  { id: 'shades', unlockLevel: 4 },
+  { id: 'hoodie', unlockLevel: 5 },
+  { id: 'crown', unlockLevel: 6 },
 ];
 
 export function getCompanionStageForLevel(level: number): CompanionPetStage {
-  if (level >= 6) return 'legend';
-  if (level === 5) return 'guardian';
-  if (level === 4) return 'buddy';
-  if (level === 3) return 'sprout';
-  return 'hatchling';
+  if (level >= 6) return 'vip_pup';
+  if (level >= 4) return 'bandana_pup';
+  if (level >= 2) return 'pup';
+  return 'egg';
 }
 
 export function getCompanionProgressSummary(xp: number = 0): {
@@ -109,7 +110,7 @@ export function getUnlockedCompanionAccessories(
 }
 
 export function createDefaultCompanionPetState(
-  species: CompanionPetSpecies = 'lumi_sprite'
+  species: CompanionPetSpecies = 'maltese_pup'
 ): ConversationCompanionState {
   const speciesDef =
     COMPANION_SPECIES_DEFS.find((s) => s.id === species) ||
@@ -119,7 +120,7 @@ export function createDefaultCompanionPetState(
     species: speciesDef.id,
     xp: 0,
     level: 1,
-    stage: 'hatchling',
+    stage: 'egg',
     happiness: 78,
     energy: 85,
     equippedAccessory: 'none',
@@ -139,12 +140,14 @@ export function normalizeCompanionPetState(
   raw: Partial<ConversationCompanionState> | undefined | null
 ): ConversationCompanionState {
   const validSpecies: CompanionPetSpecies =
+    raw?.species === 'maltese_pup' ||
+    raw?.species === 'ember_fox' ||
     raw?.species === 'lumi_sprite' ||
     raw?.species === 'mochi_fox' ||
     raw?.species === 'boba_bear' ||
     raw?.species === 'astro_bunny'
       ? raw.species
-      : 'lumi_sprite';
+      : 'maltese_pup';
 
   const progress = getCompanionProgressSummary(raw?.xp || 0);
   const computedUnlocked = getUnlockedCompanionAccessories(progress.level);

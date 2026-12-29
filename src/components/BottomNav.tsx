@@ -153,7 +153,7 @@ export function SearchNavIcon({ active = false }: { active?: boolean }) {
 
 const ProfilePersonGlyph: AppIconProps['icon'] = ({
   size = 24,
-  strokeWidth = 1.75,
+  strokeWidth = 1.8,
   strokeLinecap = 'round',
   strokeLinejoin = 'round',
   fill = 'none',
@@ -168,7 +168,7 @@ const ProfilePersonGlyph: AppIconProps['icon'] = ({
       viewBox="0 0 24 24"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={className}
+      className={`shrink-0 ${className}`.trim()}
       {...rest}
     >
       {isFilled ? (

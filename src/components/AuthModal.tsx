@@ -17,6 +17,7 @@ import {
 import { User, Gender } from '../types';
 import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
 import { AppIcon, Avatar, Button, FullScreenScreen, useToast } from './ui';
+import { BackButton } from './BackButton';
 import { EnmmoeAppIcon } from './EnmmoeLogo';
 import { useLanguage } from '../utils/i18n';
 import { IOS_EASE, IOS_TRANSITION_ROUTE, getEffectiveTransition } from '../utils/motion';
@@ -527,7 +528,7 @@ const IosOtpInput: React.FC<IosOtpInputProps> = ({
 };
 
 const GROUPED_CARD =
-  'rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] divide-y divide-[#E5E5EA] dark:divide-[#38383A] overflow-hidden';
+  'rounded-[14px] bg-[#F5F5F7] dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 divide-y divide-black/10 dark:divide-white/10 overflow-hidden';
 
 const GROUPED_ROW =
   'flex items-center min-h-[50px] px-3.5 gap-2.5 transition-colors focus-within:bg-[#0A84FF]/[0.03] dark:focus-within:bg-[#0A84FF]/[0.06]';
@@ -538,7 +539,7 @@ const GROUPED_INPUT =
 const PRIMARY_AUTH_BTN = '!h-[50px] !min-h-[50px] !rounded-full active:scale-[0.98] active:opacity-75 transition-all duration-150';
 
 const SECONDARY_AUTH_BTN =
-  '!h-[50px] !min-h-[50px] !rounded-full !bg-[#FFFFFF] hover:!bg-[#E5E5EA]/60 dark:!bg-[#1C1C1E] dark:hover:!bg-[#2C2C2E] border border-[#E5E5EA] dark:border-[#38383A] active:scale-[0.98] active:opacity-75 transition-all duration-150';
+  '!h-[50px] !min-h-[50px] !rounded-full !bg-[#F5F5F7] hover:!bg-[#E5E5EA] dark:!bg-[#1C1C1E] dark:hover:!bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-black dark:text-white active:scale-[0.98] active:opacity-75 transition-all duration-150';
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
@@ -1296,15 +1297,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onClose={onClose}
       dismissible={dismissible}
       showCloseButton={dismissible}
-      hideHeader={!dismissible}
+      hideHeader={showOnboardingNavBar}
       hideHeaderBorder
       title={sheetTitle}
-      bgClassName="bg-[#F2F2F7] dark:bg-black"
-      headerBgClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl"
-      footerClassName="bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl border-t border-[#E5E5EA]/70 dark:border-[#38383A]/70"
+      leftAction={dismissible ? undefined : <div className="w-[44px]" aria-hidden="true" />}
+      bgClassName="bg-white dark:bg-[#000000]"
+      headerBgClassName="bg-white dark:bg-[#000000] border-0 shadow-none"
+      footerClassName="bg-white dark:bg-[#000000] border-0 shadow-none"
       footer={bottomModeSwitchFooter}
       contentMaxWidthClass="max-w-md"
-      bodyClassName={`flex flex-col ${dismissible ? '' : 'pt-safe'}`}
+      bodyClassName={`flex flex-col bg-white dark:bg-[#000000] ${dismissible ? '' : 'pt-safe'}`}
     >
       <div
         dir={isRtl ? 'rtl' : 'ltr'}
@@ -1313,17 +1315,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       >
         {/* Top Native iOS Navigation Bar for Multi-Step Sign-Up & Forgot Password */}
         {showOnboardingNavBar && (
-          <div className="sticky top-0 z-20 -mx-5 sm:-mx-6 px-4 h-[48px] flex items-center justify-between bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl">
-            <button
+          <div className="sticky top-0 z-20 -mx-5 sm:-mx-6 px-4 h-[48px] flex items-center justify-between bg-white dark:bg-[#000000] border-0 shadow-none">
+            <BackButton
               id="auth-step-back-btn"
-              type="button"
               onClick={handleOnboardingBack}
-              aria-label={t('back', 'Back')}
-              className="min-w-[44px] min-h-[44px] -ms-1.5 px-1 inline-flex items-center gap-0.5 text-[16px] font-medium text-[#0A84FF] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-0 outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] rounded-lg"
-            >
-              <AppIcon icon={ChevronLeft} size="md" active rtlFlip />
-              <span>{t('back', 'Back')}</span>
-            </button>
+            />
 
             <div className="flex flex-col items-center gap-1">
               <div
@@ -1357,7 +1353,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {/* Centered Native iOS Hero Branding (Sign In & Telegram) */}
           {(activeViewKey === 'login' || activeViewKey === 'telegram') && (
             <div className="mb-6 text-center">
-              <div className="w-16 h-16 rounded-[18px] mx-auto mb-4 bg-[#FFFFFF] dark:bg-[#1C1C1E] border border-[#E5E5EA] dark:border-[#38383A] shadow-[0_6px_18px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_22px_rgba(0,0,0,0.45)] flex items-center justify-center">
+              <div className="w-16 h-16 rounded-[18px] mx-auto mb-4 bg-[#F5F5F7] dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 text-black dark:text-white flex items-center justify-center">
                 <EnmmoeAppIcon className="w-9 h-9" ariaLabel="enmmoe" />
               </div>
               <h1

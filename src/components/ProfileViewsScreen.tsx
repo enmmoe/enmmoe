@@ -169,8 +169,8 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
     >
       {/* Minimal iOS Navigation Bar */}
       <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-md pt-safe border-b border-black/[0.06] dark:border-white/[0.08]">
-        <div className="max-w-2xl mx-auto h-[48px] px-4 flex items-center justify-between gap-2">
-          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+        <div className="max-w-2xl mx-auto h-[48px] px-3 sm:px-4 flex items-center justify-between gap-2">
+          <div className="min-w-[44px] shrink-0 flex items-center justify-start">
             <BackButton id="profile-views-back-btn" onClick={onBack} />
           </div>
 
@@ -178,7 +178,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
             {t('profile_views', 'Profile Views')}
           </h1>
 
-          <div className="min-w-[76px] shrink-0" />
+          <div className="min-w-[44px] shrink-0" />
         </div>
       </header>
 

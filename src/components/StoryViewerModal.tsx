@@ -41,7 +41,7 @@ import { loadMediaPrefs, shouldAutoplayVideo } from '../utils/streaks';
 import { safeStorage } from '../utils/storage';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import { BackButton } from './BackButton';
-import { Avatar, BottomSheet, Button, Dialog, VerifiedBadge, useToast } from './ui';
+import { AppIcon, Avatar, BottomSheet, Button, Dialog, VerifiedBadge, useToast } from './ui';
 
 export interface StoryViewerModalProps {
   isOpen: boolean;
@@ -1003,7 +1003,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     onClick={() => onAddToHighlight(currentStory)}
                     className="h-11 px-3.5 rounded-full bg-white/15 backdrop-blur-md text-white text-[13px] font-medium flex items-center gap-1.5 cursor-pointer ios-press"
                   >
-                    <Bookmark className="w-4 h-4 shrink-0" />
+                    <AppIcon icon={Bookmark} size="sm" />
                     <span>{t('highlight', 'Highlight')}</span>
                   </button>
                 )}
@@ -1015,7 +1015,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     aria-label={t('share_story', 'Share Story')}
                     className="w-11 h-11 flex items-center justify-center cursor-pointer ios-press"
                   >
-                    <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md"><Share2 className="w-4 h-4" /></span>
+                    <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md">
+                      <AppIcon icon={Share2} size="md" />
+                    </span>
                   </button>
                 )}
               </div>
@@ -1056,7 +1058,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                         aria-label={t('send_message', 'Send message')}
                         className="w-11 h-11 rounded-full bg-[#0A84FF] text-white flex items-center justify-center cursor-pointer ios-press shrink-0"
                       >
-                        <Send className="w-[18px] h-[18px]" />
+                        <AppIcon icon={Send} size="md" />
                       </button>
                     )}
                   </form>
@@ -1075,7 +1077,13 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   aria-label={isLiked ? t('unlike_story', 'Unlike story') : t('like_story', 'Like story')}
                   className="min-w-[44px] h-11 px-3 rounded-full bg-white/15 text-white flex items-center justify-center gap-1.5 cursor-pointer ios-press shrink-0"
                 >
-                  <Heart className={`w-6 h-6 ${isLiked ? 'text-[#FF3B30] fill-[#FF3B30]' : 'text-white'}`} />
+                  <AppIcon
+                    icon={Heart}
+                    size="xl"
+                    active={isLiked}
+                    filledWhenActive
+                    className={isLiked ? 'text-[#FF3B30]' : 'text-white'}
+                  />
                   {likesCount > 0 && (
                     <span className="text-[13px] font-medium tabular-nums">{likesCount}</span>
                   )}
@@ -1088,7 +1096,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     aria-label={t('share_story_to_chat', 'Share story to chat')}
                     className="w-11 h-11 flex items-center justify-center cursor-pointer ios-press shrink-0"
                   >
-                    <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md"><Share2 className="w-4 h-4" /></span>
+                    <span className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center shadow-md">
+                      <AppIcon icon={Share2} size="md" />
+                    </span>
                   </button>
                 )}
               </div>
@@ -1220,7 +1230,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                       : '15-minute post-publish edit window expired'}
                   </span>
                 </div>
-                <Pencil className="w-5 h-5 text-[#0A84FF] shrink-0" />
+                <AppIcon icon={Pencil} size="md" className="text-[#0A84FF]" />
               </button>
 
               {onAddToHighlight && (
@@ -1233,7 +1243,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] cursor-pointer"
                 >
                   <span className="font-medium">{t('add_to_highlight', 'Add to Profile Highlight')}</span>
-                  <Bookmark className="w-5 h-5 text-[#636366] dark:text-[#98989D] shrink-0" />
+                  <AppIcon icon={Bookmark} size="md" className="text-[#636366] dark:text-[#98989D]" />
                 </button>
               )}
 
@@ -1246,7 +1256,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full p-3.5 rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] flex items-center justify-between text-[16px] font-semibold text-[#FF3B30] cursor-pointer"
               >
                 <span>{t('delete_story', 'Delete Story')}</span>
-                <Trash2 className="w-5 h-5 text-[#FF3B30] shrink-0" />
+                <AppIcon icon={Trash2} size="md" className="text-[#FF3B30]" />
               </button>
             </>
           ) : (

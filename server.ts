@@ -130,6 +130,7 @@ import {
   updateStoryMetadataDb,
   upsertAuthCredential,
   upsertChatPet,
+  upsertChatStreak,
   upsertConversationCompanion,
   upsertDailyReward,
   upsertReadingStreakDb,
@@ -611,18 +612,48 @@ function isStreakStillActive(lastCompletedDate: string | undefined, todayKey: st
   );
 }
 
-const SERVER_PET_LEVEL_XP_THRESHOLDS = [0, 50, 130, 250, 420, 650, 950, 1350];
-const SERVER_PET_ACCESSORY_DEFS: Array<{ id: string; unlockLevel: number; unlockStreak?: number }> = [
-  { id: 'none', unlockLevel: 1 },
-  { id: 'blue_collar', unlockLevel: 2, unlockStreak: 2 },
-  { id: 'star_tag', unlockLevel: 3, unlockStreak: 5 },
-  { id: 'tiny_glasses', unlockLevel: 4, unlockStreak: 7 },
-  { id: 'cozy_scarf', unlockLevel: 5, unlockStreak: 14 },
-  { id: 'royal_crown', unlockLevel: 6, unlockStreak: 30 },
+const SERVER_PET_FEED_COOLDOWN_MS = 15_000;
+const SERVER_PET_LEVEL_XP_THRESHOLDS = [0, 100, 200, 300, 450, 600, 900, 1250];
+const SERVER_PET_ACCESSORY_DEFS: Array<{ id: string; unlockLevel: number; unlockXp: number; unlockStreak?: number }> = [
+  { id: 'none', unlockLevel: 1, unlockXp: 0 },
+  { id: 'bandana', unlockLevel: 2, unlockXp: 100, unlockStreak: 3 },
+  { id: 'scarf', unlockLevel: 3, unlockXp: 200, unlockStreak: 5 },
+  { id: 'shades', unlockLevel: 4, unlockXp: 300, unlockStreak: 7 },
+  { id: 'hoodie', unlockLevel: 5, unlockXp: 450, unlockStreak: 14 },
+  { id: 'crown', unlockLevel: 6, unlockXp: 600, unlockStreak: 30 },
 ];
 const SERVER_ALLOWED_PET_ACCESSORIES = new Set(SERVER_PET_ACCESSORY_DEFS.map((d) => d.id));
 
-function getServerPetLevelAndStage(xp: number): { level: number; stage: string } {
+function normalizeServerClothingId(rawId: unknown): string {
+  const clean = typeof rawId === 'string' ? rawId.trim() : '';
+  switch (clean) {
+    case 'bandana':
+    case 'blue_collar':
+    case 'star_tag':
+    case 'sky_beanie':
+      return 'bandana';
+    case 'shades':
+    case 'tiny_glasses':
+    case 'star_glasses':
+    case 'headphones':
+      return 'shades';
+    case 'scarf':
+    case 'cozy_scarf':
+    case 'leaf_sprout':
+      return 'scarf';
+    case 'hoodie':
+    case 'cozy_hoodie':
+    case 'beanie':
+      return 'hoodie';
+    case 'crown':
+    case 'royal_crown':
+      return 'crown';
+    default:
+      return 'none';
+  }
+}
+
+function getServerPetLevelAndStage(xp: number, longestStreak: number = 0): { level: number; stage: string } {
   const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
   let level = 1;
   for (let i = 0; i < SERVER_PET_LEVEL_XP_THRESHOLDS.length; i++) {
@@ -634,25 +665,27 @@ function getServerPetLevelAndStage(xp: number): { level: number; stage: string }
   }
   const topThreshold = SERVER_PET_LEVEL_XP_THRESHOLDS[SERVER_PET_LEVEL_XP_THRESHOLDS.length - 1];
   if (safeXp >= topThreshold) {
-    level = SERVER_PET_LEVEL_XP_THRESHOLDS.length + Math.floor((safeXp - topThreshold) / 500);
+    level = SERVER_PET_LEVEL_XP_THRESHOLDS.length + Math.floor((safeXp - topThreshold) / 350);
   }
   const stage =
-    level >= 5
-      ? 'guardian'
-      : level === 4
-      ? 'companion'
-      : level === 3
-      ? 'playful'
-      : level === 2
-      ? 'curious'
-      : 'kitten';
+    safeXp >= 600
+      ? 'vip_pup'
+      : safeXp >= 300
+      ? 'bandana_pup'
+      : safeXp >= 100 || longestStreak >= 3
+      ? 'pup'
+      : 'egg';
   return { level, stage };
 }
 
-function getServerUnlockedAccessories(level: number, longestStreak: number = 0): string[] {
+function getServerUnlockedAccessories(level: number, longestStreak: number = 0, xp: number = 0): string[] {
   const out: string[] = [];
   for (const def of SERVER_PET_ACCESSORY_DEFS) {
-    if (level >= def.unlockLevel || (def.unlockStreak && longestStreak >= def.unlockStreak)) {
+    if (
+      level >= def.unlockLevel ||
+      xp >= def.unlockXp ||
+      (def.unlockStreak && longestStreak >= def.unlockStreak)
+    ) {
       out.push(def.id);
     }
   }
@@ -661,24 +694,57 @@ function getServerUnlockedAccessories(level: number, longestStreak: number = 0):
 
 function normalizeServerPetState(raw: any, longestStreak: number = 0) {
   const xp = Math.max(0, Math.floor(Number(raw?.xp || 0)));
-  const { level, stage } = getServerPetLevelAndStage(xp);
+  const { level, stage } = getServerPetLevelAndStage(xp, longestStreak);
+  const dailyMeta = raw?.dailyXpByDate?._meta && typeof raw.dailyXpByDate._meta === 'object'
+    ? raw.dailyXpByDate._meta
+    : {};
+  const species =
+    raw?.species === 'ember_fox' || dailyMeta.species === 'ember_fox'
+      ? 'ember_fox'
+      : 'maltese_pup';
+  const lastFedAt =
+    typeof raw?.lastFedAt === 'number'
+      ? raw.lastFedAt
+      : typeof dailyMeta.lastFedAt === 'number'
+      ? dailyMeta.lastFedAt
+      : undefined;
+  const lastRestoreAt =
+    typeof raw?.lastRestoreAt === 'number'
+      ? raw.lastRestoreAt
+      : typeof dailyMeta.lastRestoreAt === 'number'
+      ? dailyMeta.lastRestoreAt
+      : undefined;
+
   const unlockedSet = new Set<string>([
     'none',
-    ...getServerUnlockedAccessories(level, longestStreak),
+    ...getServerUnlockedAccessories(level, longestStreak, xp),
     ...(Array.isArray(raw?.unlockedAccessories)
-      ? raw.unlockedAccessories.map(String).filter((id: string) => SERVER_ALLOWED_PET_ACCESSORIES.has(id))
+      ? raw.unlockedAccessories
+          .map((id: unknown) => normalizeServerClothingId(id))
+          .filter((id: string) => SERVER_ALLOWED_PET_ACCESSORIES.has(id))
       : []),
   ]);
   const unlockedAccessories = SERVER_PET_ACCESSORY_DEFS.map((d) => d.id).filter((id) =>
     unlockedSet.has(id)
   );
-  const equippedAccessory =
-    typeof raw?.equippedAccessory === 'string' && unlockedSet.has(raw.equippedAccessory)
-      ? raw.equippedAccessory
-      : 'none';
+  const normalizedEquipped = normalizeServerClothingId(raw?.equippedAccessory);
+  const equippedAccessory = unlockedSet.has(normalizedEquipped) ? normalizedEquipped : 'none';
+
+  const cleanDaily: Record<string, any> = {};
+  if (raw?.dailyXpByDate && typeof raw.dailyXpByDate === 'object') {
+    for (const k of Object.keys(raw.dailyXpByDate)) {
+      if (k !== '_meta') cleanDaily[k] = raw.dailyXpByDate[k];
+    }
+  }
+  cleanDaily._meta = {
+    species,
+    ...(lastFedAt ? { lastFedAt } : {}),
+    ...(lastRestoreAt ? { lastRestoreAt } : {}),
+  };
 
   return {
     name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 24) : 'Mochi',
+    species,
     xp,
     level,
     stage,
@@ -687,8 +753,10 @@ function normalizeServerPetState(raw: any, longestStreak: number = 0) {
     totalMessagesCount: Math.max(0, Number(raw?.totalMessagesCount || 0)),
     totalMediaSharedCount: Math.max(0, Number(raw?.totalMediaSharedCount || 0)),
     totalMutualDays: Math.max(0, Number(raw?.totalMutualDays || 0)),
-    dailyXpByDate: raw?.dailyXpByDate && typeof raw.dailyXpByDate === 'object' ? raw.dailyXpByDate : {},
+    dailyXpByDate: cleanDaily,
     lastInteractionAt: typeof raw?.lastInteractionAt === 'number' ? raw.lastInteractionAt : undefined,
+    lastFedAt,
+    lastRestoreAt,
     lastPettedBy: typeof raw?.lastPettedBy === 'string' ? raw.lastPettedBy : undefined,
     lastPettedAt: typeof raw?.lastPettedAt === 'number' ? raw.lastPettedAt : undefined,
     moodOverrideUntil: typeof raw?.moodOverrideUntil === 'number' ? raw.moodOverrideUntil : undefined,
@@ -825,9 +893,15 @@ function applyConversationActivityProgression(
     const activeMembersToday = memberIds.filter((mid) => lastSentDateByUser[mid] === dateKey).length;
     const requiredMembers = Math.max(2, Math.min(memberIds.length || 2, 2));
 
-    let nextCount = Number(prevStreak.currentStreak || 0);
-    let nextLastCompleted = prevStreak.lastCompletedDate;
-    if (nextLastCompleted && !isStreakStillActive(nextLastCompleted, dateKey)) {
+    const prevCount = Number(prevStreak.currentStreak || 0);
+    const prevLastCompleted = prevStreak.lastCompletedDate;
+    const wasExpiredBeforeToday = Boolean(
+      prevLastCompleted && !isStreakStillActive(prevLastCompleted, dateKey) && prevCount > 0
+    );
+
+    let nextCount = prevCount;
+    let nextLastCompleted = prevLastCompleted;
+    if (wasExpiredBeforeToday) {
       nextCount = 0;
     }
 
@@ -841,24 +915,29 @@ function applyConversationActivityProgression(
       streakExtendedToday = true;
     }
 
+    const isStillFrozen = wasExpiredBeforeToday && !streakExtendedToday;
+
     const longestStreak = Math.max(Number(prevStreak.longestStreak || 0), nextCount);
     conv.chatStreak = {
-      currentStreak: nextCount,
+      currentStreak: isStillFrozen ? prevCount : nextCount,
       longestStreak,
       lastCompletedDate: nextLastCompleted,
       lastSentDateByUser,
       updatedAt: now,
     };
 
-    // Real conversation activity drives Shared Cat Pet growth (anti-spam daily cap + mutual bonus)
+    // Real conversation activity drives Streak Pet growth (paused when streak is expired/frozen)
     const prevPet = normalizeServerPetState(conv.petState, longestStreak);
     const prevLevel = prevPet.level;
     const prevDaily = { ...(prevPet.dailyXpByDate || {}) };
 
-    // Keep last 14 days cleanly
+    // Keep last 14 days cleanly while preserving _meta
     const trimmedDaily: Record<string, any> = {};
-    for (const key of Object.keys(prevDaily).sort().slice(-14)) {
+    for (const key of Object.keys(prevDaily).filter((k) => k !== '_meta').sort().slice(-14)) {
       trimmedDaily[key] = prevDaily[key];
+    }
+    if (prevDaily._meta) {
+      trimmedDaily._meta = prevDaily._meta;
     }
 
     const dayEntry = trimmedDaily[dateKey] || {
@@ -866,12 +945,13 @@ function applyConversationActivityProgression(
       senders: {},
       mutualBonusAwarded: false,
       streakBonusAwarded: false,
+      hatchBonusAwarded: false,
     };
     const nextSenders = { ...(dayEntry.senders || {}) };
     const senderMsgToday = Number(nextSenders[senderId] || 0) + 1;
     nextSenders[senderId] = senderMsgToday;
 
-    const DAILY_PET_XP_CAP = 60;
+    const DAILY_PET_XP_CAP = 75;
     let dayXpRemaining = Math.max(0, DAILY_PET_XP_CAP - Number(dayEntry.xp || 0));
 
     const addBoundedXp = (amount: number) => {
@@ -881,38 +961,44 @@ function applyConversationActivityProgression(
       dayXpRemaining -= grant;
     };
 
-    // Bounded per-message XP (first 3 messages grant +3, 4th-6th grant +1 -> max 12 solo XP/user/day)
-    if (senderMsgToday <= 3) {
-      addBoundedXp(3);
-    } else if (senderMsgToday <= 6) {
-      addBoundedXp(1);
-    }
-
-    // Eligible shared content bonus (photo, video, voice, audio, file, story reply, forwarded)
     const isMediaOrContent = Boolean(
       (msg?.mediaType && msg.mediaType !== 'text') ||
         msg?.mediaUrl ||
         msg?.storyReply ||
         msg?.isForwarded
     );
-    if (isMediaOrContent && senderMsgToday <= 2) {
-      addBoundedXp(4);
-    }
 
-    // Mutual reply bonus once per calendar day when >= 2 participants participate today
     let mutualBonusAwarded = Boolean(dayEntry.mutualBonusAwarded);
-    let totalMutualDays = prevPet.totalMutualDays;
-    if (activeMembersToday >= requiredMembers && !mutualBonusAwarded) {
-      addBoundedXp(20);
-      mutualBonusAwarded = true;
-      totalMutualDays += 1;
-    }
-
-    // Streak continuation celebration bonus once per calendar day
     let streakBonusAwarded = Boolean(dayEntry.streakBonusAwarded);
-    if (streakExtendedToday && !streakBonusAwarded) {
-      addBoundedXp(15);
-      streakBonusAwarded = true;
+    let hatchBonusAwarded = Boolean(dayEntry.hatchBonusAwarded);
+    let totalMutualDays = prevPet.totalMutualDays;
+
+    if (!isStillFrozen) {
+      // Bounded per-message XP
+      if (senderMsgToday <= 3) {
+        addBoundedXp(3);
+      } else if (senderMsgToday <= 6) {
+        addBoundedXp(1);
+      }
+
+      if (isMediaOrContent && senderMsgToday <= 2) {
+        addBoundedXp(4);
+      }
+
+      // Mutual reply + daily streak (+25 XP) once per calendar day when >= 2 members message today
+      if (activeMembersToday >= requiredMembers && !mutualBonusAwarded) {
+        addBoundedXp(25);
+        mutualBonusAwarded = true;
+        streakBonusAwarded = true;
+        totalMutualDays += 1;
+      }
+
+      // 3-day Hatch Milestone bonus
+      if (streakExtendedToday && nextCount === 3 && !hatchBonusAwarded) {
+        const minToHatch = Math.max(25, 100 - (prevPet.xp + xpGained));
+        xpGained += minToHatch;
+        hatchBonusAwarded = true;
+      }
     }
 
     trimmedDaily[dateKey] = {
@@ -920,6 +1006,7 @@ function applyConversationActivityProgression(
       senders: nextSenders,
       mutualBonusAwarded,
       streakBonusAwarded,
+      hatchBonusAwarded,
     };
 
     const nextXp = prevPet.xp + xpGained;
@@ -4993,14 +5080,125 @@ app.post('/api/messages/send', requireAuth, messagesSendLimiter, asyncHandler(as
   });
 }));
 
-// 4b. Shared Cat Pet interaction (pet, equip unlocked accessory, or rename — synchronized via WebSocket)
+// 4b. Unified Streak Pet interaction (pet, feed, equip clothing, rename, species, restore — synced via WebSocket)
 app.post('/api/messages/pet/interact', requireAuth, messagesSendLimiter, asyncHandler(async (req, res) => {
-  const { conversationId, userId: claimedUserId, action, accessoryId, name } = req.body || {};
+  const { conversationId, userId: claimedUserId, action, accessoryId, name, species, clientDateKey } = req.body || {};
   const uid = resolveAuthorizedUserId(req as AuthenticatedRequest, res, claimedUserId);
   if (!uid) return;
   if (!conversationId || typeof conversationId !== 'string') {
     return res.status(400).json({ error: 'conversationId is required.' });
   }
+
+  const runPetAction = (conv: any) => {
+    const longestStreak = Math.max(
+      Number(conv?.chatStreak?.longestStreak || 0),
+      Number(conv?.chatStreak?.currentStreak || 0)
+    );
+    const pet = normalizeServerPetState(conv?.petState, longestStreak);
+    const now = Date.now();
+    const dateKey = normalizeDateKey(clientDateKey);
+    const streak = conv?.chatStreak || { currentStreak: 0, longestStreak: 0, lastSentDateByUser: {} };
+    const isFrozen = Boolean(
+      streak.lastCompletedDate && !isStreakStillActive(streak.lastCompletedDate, dateKey) && Number(streak.currentStreak || 0) > 0
+    );
+
+    let xpGained = 0;
+    let leveledUp = false;
+    let nextStreak = streak;
+    let streakUpdated = false;
+
+    if (action === 'pet') {
+      pet.lastPettedBy = uid;
+      pet.lastPettedAt = now;
+      pet.lastInteractionAt = now;
+      pet.moodOverrideUntil = now + 2 * 60 * 1000;
+      pet.updatedAt = now;
+    } else if (action === 'feed') {
+      if (isFrozen) {
+        return {
+          errorStatus: 400,
+          error: 'Pet progression is frozen while the streak is expired. Restore the streak or send messages together to thaw.',
+        };
+      }
+      if (pet.lastFedAt && now - pet.lastFedAt < SERVER_PET_FEED_COOLDOWN_MS) {
+        const cooldownRemainingMs = Math.max(1000, SERVER_PET_FEED_COOLDOWN_MS - (now - pet.lastFedAt));
+        return {
+          errorStatus: 429,
+          error: `Please wait ${Math.ceil(cooldownRemainingMs / 1000)}s before feeding again.`,
+          cooldownRemainingMs,
+        };
+      }
+
+      const prevLevel = pet.level;
+      const dayEntry = pet.dailyXpByDate?.[dateKey] || { xp: 0, senders: {} };
+      const DAILY_CAP = 75;
+      const remaining = Math.max(0, DAILY_CAP - Number(dayEntry.xp || 0));
+      xpGained = Math.min(10, remaining);
+      pet.dailyXpByDate = {
+        ...pet.dailyXpByDate,
+        [dateKey]: {
+          ...dayEntry,
+          xp: Number(dayEntry.xp || 0) + xpGained,
+        },
+      };
+      pet.xp += xpGained;
+      pet.lastFedAt = now;
+      pet.lastPettedBy = uid;
+      pet.lastInteractionAt = now;
+      pet.moodOverrideUntil = now + 2 * 60 * 1000;
+      pet.updatedAt = now;
+
+      const updatedPet = normalizeServerPetState(pet, longestStreak);
+      leveledUp = updatedPet.level > prevLevel;
+      return { pet: updatedPet, chatStreak: nextStreak, streakUpdated, xpGained, leveledUp };
+    } else if (action === 'equip') {
+      const cleanAcc = normalizeServerClothingId(accessoryId);
+      if (!SERVER_ALLOWED_PET_ACCESSORIES.has(cleanAcc)) {
+        return { errorStatus: 400, error: 'Invalid pet clothing item.' };
+      }
+      if (!pet.unlockedAccessories.includes(cleanAcc)) {
+        return { errorStatus: 403, error: 'This item is not unlocked yet.' };
+      }
+      pet.equippedAccessory = cleanAcc;
+      pet.updatedAt = now;
+    } else if (action === 'rename') {
+      const cleanName = typeof name === 'string' ? name.replace(/[\r\n]+/g, ' ').trim().slice(0, 24) : '';
+      if (!cleanName) {
+        return { errorStatus: 400, error: 'Pet name cannot be empty.' };
+      }
+      pet.name = cleanName;
+      pet.updatedAt = now;
+    } else if (action === 'species') {
+      if (species !== 'maltese_pup' && species !== 'ember_fox') {
+        return { errorStatus: 400, error: 'Unsupported companion species.' };
+      }
+      pet.species = species;
+      pet.updatedAt = now;
+    } else if (action === 'restore') {
+      if (!isFrozen || Number(streak.currentStreak || 0) <= 0) {
+        return { errorStatus: 400, error: 'No expired streak to restore.' };
+      }
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      if (pet.lastRestoreAt && now - pet.lastRestoreAt < thirtyDaysMs) {
+        return { errorStatus: 429, error: 'Streak restore can only be used once every 30 days per chat.' };
+      }
+      nextStreak = {
+        ...streak,
+        lastCompletedDate: getPreviousDateKeyServer(dateKey),
+        updatedAt: now,
+      };
+      streakUpdated = true;
+      pet.lastRestoreAt = now;
+      pet.lastInteractionAt = now;
+      pet.moodOverrideUntil = now + 2 * 60 * 1000;
+      pet.updatedAt = now;
+    } else {
+      return { errorStatus: 400, error: 'Unsupported pet action.' };
+    }
+
+    const updatedPet = normalizeServerPetState(pet, longestStreak);
+    return { pet: updatedPet, chatStreak: nextStreak, streakUpdated, xpGained, leveledUp };
+  };
 
   if (isDatabaseConfigured()) {
     const convMeta = await getConversationMetaDb(conversationId);
@@ -5020,51 +5218,40 @@ app.post('/api/messages/pet/interact', requireAuth, messagesSendLimiter, asyncHa
     }
 
     const rawConvs = await getRawConversationsForViewerDb(uid, conversationId);
-    const conv = rawConvs[0];
-    const longestStreak = Number(conv?.chatStreak?.longestStreak || 0);
-    const pet = normalizeServerPetState(conv?.petState, longestStreak);
-    const now = Date.now();
-
-    if (action === 'pet') {
-      pet.lastPettedBy = uid;
-      pet.lastPettedAt = now;
-      pet.moodOverrideUntil = now + 2 * 60 * 1000;
-      pet.updatedAt = now;
-    } else if (action === 'equip') {
-      const cleanAcc = typeof accessoryId === 'string' ? accessoryId.trim() : '';
-      if (!SERVER_ALLOWED_PET_ACCESSORIES.has(cleanAcc)) {
-        return res.status(400).json({ error: 'Invalid pet accessory.' });
-      }
-      if (!pet.unlockedAccessories.includes(cleanAcc)) {
-        return res.status(403).json({ error: 'This accessory is not unlocked yet.' });
-      }
-      pet.equippedAccessory = cleanAcc;
-      pet.updatedAt = now;
-    } else if (action === 'rename') {
-      const cleanName = typeof name === 'string' ? name.replace(/[\r\n]+/g, ' ').trim().slice(0, 24) : '';
-      if (!cleanName) {
-        return res.status(400).json({ error: 'Pet name cannot be empty.' });
-      }
-      pet.name = cleanName;
-      pet.updatedAt = now;
-    } else {
-      return res.status(400).json({ error: 'Unsupported pet action.' });
+    const result = runPetAction(rawConvs[0]);
+    if ('error' in result) {
+      return res.status(result.errorStatus).json({
+        error: result.error,
+        cooldownRemainingMs: result.cooldownRemainingMs,
+      });
     }
 
-    await upsertChatPet(conversationId, pet);
+    await upsertChatPet(conversationId, result.pet);
+    if (result.streakUpdated) {
+      await upsertChatStreak(conversationId, result.chatStreak);
+    }
 
     broadcastSocialEvent(
       {
         type: 'dm:pet',
         conversationId,
-        petState: pet,
+        petState: result.pet,
+        chatStreak: result.streakUpdated ? result.chatStreak : undefined,
         actorId: uid,
         action,
+        xpGained: result.xpGained,
+        leveledUp: result.leveledUp,
       },
       convMeta.memberIds
     );
 
-    return res.json({ success: true, petState: pet });
+    return res.json({
+      success: true,
+      petState: result.pet,
+      chatStreak: result.streakUpdated ? result.chatStreak : undefined,
+      xpGained: result.xpGained,
+      leveledUp: result.leveledUp,
+    });
   }
 
   const conv = serverConversations.find((c) => c.id === conversationId);
@@ -5085,51 +5272,41 @@ app.post('/api/messages/pet/interact', requireAuth, messagesSendLimiter, asyncHa
     }
   }
 
-  const longestStreak = Number(conv.chatStreak?.longestStreak || 0);
-  const pet = normalizeServerPetState(conv.petState, longestStreak);
-  const now = Date.now();
-
-  if (action === 'pet') {
-    pet.lastPettedBy = uid;
-    pet.lastPettedAt = now;
-    pet.moodOverrideUntil = now + 2 * 60 * 1000;
-    pet.updatedAt = now;
-  } else if (action === 'equip') {
-    const cleanAcc = typeof accessoryId === 'string' ? accessoryId.trim() : '';
-    if (!SERVER_ALLOWED_PET_ACCESSORIES.has(cleanAcc)) {
-      return res.status(400).json({ error: 'Invalid pet accessory.' });
-    }
-    if (!pet.unlockedAccessories.includes(cleanAcc)) {
-      return res.status(403).json({ error: 'This accessory is not unlocked yet.' });
-    }
-    pet.equippedAccessory = cleanAcc;
-    pet.updatedAt = now;
-  } else if (action === 'rename') {
-    const cleanName = typeof name === 'string' ? name.replace(/[\r\n]+/g, ' ').trim().slice(0, 24) : '';
-    if (!cleanName) {
-      return res.status(400).json({ error: 'Pet name cannot be empty.' });
-    }
-    pet.name = cleanName;
-    pet.updatedAt = now;
-  } else {
-    return res.status(400).json({ error: 'Unsupported pet action.' });
+  const result = runPetAction(conv);
+  if ('error' in result) {
+    return res.status(result.errorStatus).json({
+      error: result.error,
+      cooldownRemainingMs: result.cooldownRemainingMs,
+    });
   }
 
-  conv.petState = pet;
+  conv.petState = result.pet;
+  if (result.streakUpdated) {
+    conv.chatStreak = result.chatStreak;
+  }
   saveSocialDb();
 
   broadcastSocialEvent(
     {
       type: 'dm:pet',
       conversationId,
-      petState: pet,
+      petState: result.pet,
+      chatStreak: result.streakUpdated ? result.chatStreak : undefined,
       actorId: uid,
       action,
+      xpGained: result.xpGained,
+      leveledUp: result.leveledUp,
     },
     memberIds
   );
 
-  return res.json({ success: true, petState: pet });
+  return res.json({
+    success: true,
+    petState: result.pet,
+    chatStreak: result.streakUpdated ? result.chatStreak : undefined,
+    xpGained: result.xpGained,
+    leveledUp: result.leveledUp,
+  });
 }));
 
 // 4c. NEW Shared Conversation Pet interaction (independent from Streak Cat & chatStreak)

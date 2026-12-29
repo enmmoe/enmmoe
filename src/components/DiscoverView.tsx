@@ -454,10 +454,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
             : 'bg-white/90 dark:bg-[#000000]/90 backdrop-blur-xl border-b-[0.5px] border-transparent'
         }`}
       >
-        <div className="max-w-5xl mx-auto h-[48px] px-4 flex items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto h-[48px] px-3 sm:px-4 flex items-center justify-between gap-3">
           {isInSearchSubpage ? (
             <>
-              <div className="min-w-[68px] shrink-0 flex items-center justify-start">
+              <div className="min-w-[44px] shrink-0 flex items-center justify-start">
                 <BackButton id="discover-back-btn" onClick={handleDiscoverBack} />
               </div>
               <div className="flex-1 min-w-0 flex items-center justify-center">
@@ -465,7 +465,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                   {subpageTitle}
                 </span>
               </div>
-              <div className="min-w-[68px] shrink-0" />
+              <div className="min-w-[44px] shrink-0" />
             </>
           ) : (
             <h1

@@ -1,17 +1,73 @@
+import { useEffect, useState } from 'react';
 import {
+  CanonicalPetStage,
+  CanonicalStreakCompanion,
   ChatPetAccessoryId,
+  ChatPetMetaSnapshot,
   ChatPetMood,
   ChatPetStage,
   ChatPetState,
   ChatStreakState,
+  ConversationCompanionState,
   ImageQualityMode,
   MediaPreferences,
   NotificationPreferences,
   ReadingStreakState,
+  SocialConversation,
   StoryAudioDefault,
+  StreakPetClothingId,
+  StreakPetSpecies,
   VideoAutoplayMode,
 } from '../types';
 import { safeStorage } from './storage';
+
+export const PET_FEED_COOLDOWN_MS = 15_000;
+export const PET_HATCH_STREAK_DAYS = 3;
+export const PET_STAGE_THRESHOLDS = {
+  egg: 0,
+  pup: 100,
+  bandana_pup: 300,
+  vip_pup: 600,
+} as const;
+
+export function isReducedMotionPreferred(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+      document.documentElement.classList.contains('reduce-motion')
+  );
+}
+
+export function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState<boolean>(() => isReducedMotionPreferred());
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mql = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduced(isReducedMotionPreferred());
+    sync();
+    if (mql) {
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', sync);
+      } else if (typeof (mql as unknown as { addListener?: (fn: () => void) => void }).addListener === 'function') {
+        (mql as unknown as { addListener: (fn: () => void) => void }).addListener(sync);
+      }
+    }
+    window.addEventListener('enmmoe:sensory-prefs-changed', sync);
+    return () => {
+      if (mql) {
+        if (typeof mql.removeEventListener === 'function') {
+          mql.removeEventListener('change', sync);
+        } else if (typeof (mql as unknown as { removeListener?: (fn: () => void) => void }).removeListener === 'function') {
+          (mql as unknown as { removeListener: (fn: () => void) => void }).removeListener(sync);
+        }
+      }
+      window.removeEventListener('enmmoe:sensory-prefs-changed', sync);
+    };
+  }, []);
+
+  return reduced;
+}
 
 const READING_STREAK_KEY = 'enmmoe_reading_streak_v1';
 const READING_STREAK_ARCHIVE_KEY = 'enmmoe_reading_streak_migrated_v1';
@@ -533,19 +589,22 @@ export interface ChatStreakDetailInfo {
   longestStreak: number;
   mySentToday: boolean;
   partnerSentToday: boolean;
+  activeMembersToday: number;
   hoursUntilReset: number;
   restoreAvailable: boolean;
 }
 
 /**
- * Evaluates a conversation's Chat Streak status honestly for the detail modal.
+ * Evaluates a conversation's Chat Streak status honestly for cards, pills, and sheets.
  * Uses local calendar day boundaries matching mutual daily reply tracking.
  */
 export function getChatStreakStatus(
   streak: ChatStreakState | undefined | null,
   myUserId: string,
   partnerUserId?: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  memberIds?: string[],
+  lastRestoreAt?: number
 ): ChatStreakDetailInfo {
   const todayKey = getLocalDateKey(now);
   const yesterdayKey = getPreviousDateKey(todayKey);
@@ -555,6 +614,10 @@ export function getChatStreakStatus(
   const partnerSentToday = partnerUserId
     ? sentMap[partnerUserId] === todayKey || sentMap[partnerUserId] === nextKey
     : false;
+  const activeMembersToday = Array.isArray(memberIds) && memberIds.length > 0
+    ? memberIds.filter((id) => sentMap[id] === todayKey || sentMap[id] === nextKey).length
+    : (mySentToday ? 1 : 0) + (partnerSentToday ? 1 : 0);
+
   const lastCount = streak?.currentStreak || 0;
   const longestStreak = Math.max(streak?.longestStreak || 0, lastCount);
 
@@ -570,6 +633,7 @@ export function getChatStreakStatus(
       longestStreak: 0,
       mySentToday,
       partnerSentToday,
+      activeMembersToday,
       hoursUntilReset,
       restoreAvailable: false,
     };
@@ -583,6 +647,7 @@ export function getChatStreakStatus(
       longestStreak,
       mySentToday,
       partnerSentToday,
+      activeMembersToday,
       hoursUntilReset,
       restoreAvailable: false,
     };
@@ -596,10 +661,14 @@ export function getChatStreakStatus(
       longestStreak,
       mySentToday,
       partnerSentToday,
+      activeMembersToday,
       hoursUntilReset,
       restoreAvailable: false,
     };
   }
+
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+  const cooldownClear = !lastRestoreAt || now.getTime() - lastRestoreAt >= thirtyDaysMs;
 
   return {
     status: 'expired',
@@ -608,44 +677,116 @@ export function getChatStreakStatus(
     longestStreak,
     mySentToday,
     partnerSentToday,
+    activeMembersToday,
     hoursUntilReset,
-    restoreAvailable: false, // Server-side restore flow is not yet enabled
+    restoreAvailable: lastCount > 0 && cooldownClear,
   };
 }
 
 export interface PetAccessoryDefinition {
-  id: ChatPetAccessoryId;
+  id: StreakPetClothingId;
   unlockLevel: number;
+  unlockXp: number;
   unlockStreak?: number;
 }
 
 export const PET_ACCESSORY_DEFS: PetAccessoryDefinition[] = [
-  { id: 'none', unlockLevel: 1 },
-  { id: 'blue_collar', unlockLevel: 2, unlockStreak: 2 },
-  { id: 'star_tag', unlockLevel: 3, unlockStreak: 5 },
-  { id: 'tiny_glasses', unlockLevel: 4, unlockStreak: 7 },
-  { id: 'cozy_scarf', unlockLevel: 5, unlockStreak: 14 },
-  { id: 'royal_crown', unlockLevel: 6, unlockStreak: 30 },
+  { id: 'none', unlockLevel: 1, unlockXp: 0 },
+  { id: 'bandana', unlockLevel: 2, unlockXp: 100, unlockStreak: 3 },
+  { id: 'scarf', unlockLevel: 3, unlockXp: 200, unlockStreak: 5 },
+  { id: 'shades', unlockLevel: 4, unlockXp: 300, unlockStreak: 7 },
+  { id: 'hoodie', unlockLevel: 5, unlockXp: 450, unlockStreak: 14 },
+  { id: 'crown', unlockLevel: 6, unlockXp: 600, unlockStreak: 30 },
 ];
 
-export const PET_LEVEL_XP_THRESHOLDS = [0, 50, 130, 250, 420, 650, 950, 1350];
+export const PET_CLOTHING_DEFS = PET_ACCESSORY_DEFS;
 
-export function getPetStageForLevel(level: number): ChatPetStage {
-  if (level >= 6) return 'guardian';
-  if (level === 5) return 'guardian';
-  if (level === 4) return 'companion';
-  if (level === 3) return 'playful';
-  if (level === 2) return 'curious';
-  return 'kitten';
+export const PET_LEVEL_XP_THRESHOLDS = [0, 100, 200, 300, 450, 600, 900, 1250];
+
+export function normalizeClothingId(rawId?: string | null): StreakPetClothingId {
+  switch ((rawId || '').trim()) {
+    case 'bandana':
+    case 'blue_collar':
+    case 'star_tag':
+    case 'sky_beanie':
+      return 'bandana';
+    case 'shades':
+    case 'tiny_glasses':
+    case 'star_glasses':
+    case 'headphones':
+      return 'shades';
+    case 'scarf':
+    case 'cozy_scarf':
+    case 'leaf_sprout':
+      return 'scarf';
+    case 'hoodie':
+    case 'cozy_hoodie':
+    case 'beanie':
+      return 'hoodie';
+    case 'crown':
+    case 'royal_crown':
+      return 'crown';
+    default:
+      return 'none';
+  }
 }
 
-export function getPetProgressSummary(xp: number = 0): {
+export function normalizePetSpecies(rawSpecies?: string | null): StreakPetSpecies {
+  if (rawSpecies === 'ember_fox' || rawSpecies === 'mochi_fox') return 'ember_fox';
+  return 'maltese_pup';
+}
+
+export function getCanonicalPetStage(
+  xp: number = 0,
+  longestStreak: number = 0,
+  rawStage?: string | null
+): CanonicalPetStage {
+  const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+  if (safeXp >= PET_STAGE_THRESHOLDS.vip_pup) return 'vip_pup';
+  if (safeXp >= PET_STAGE_THRESHOLDS.bandana_pup) return 'bandana_pup';
+  if (safeXp >= PET_STAGE_THRESHOLDS.pup || longestStreak >= PET_HATCH_STREAK_DAYS) return 'pup';
+  if (rawStage === 'vip_pup' || rawStage === 'guardian') return 'vip_pup';
+  if (rawStage === 'bandana_pup' || rawStage === 'playful' || rawStage === 'companion') return 'bandana_pup';
+  if (rawStage === 'pup' || rawStage === 'curious') return 'pup';
+  return 'egg';
+}
+
+export function getPetStageNumber(stage: CanonicalPetStage): 0 | 1 | 2 | 3 {
+  switch (stage) {
+    case 'vip_pup':
+      return 3;
+    case 'bandana_pup':
+      return 2;
+    case 'pup':
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+export function getPetStageForLevel(level: number): CanonicalPetStage {
+  if (level >= 6) return 'vip_pup';
+  if (level >= 4) return 'bandana_pup';
+  if (level >= 2) return 'pup';
+  return 'egg';
+}
+
+export function getPetProgressSummary(
+  xp: number = 0,
+  longestStreak: number = 0
+): {
   xp: number;
   level: number;
-  stage: ChatPetStage;
+  stage: CanonicalPetStage;
+  stageNumber: 0 | 1 | 2 | 3;
   currentLevelFloorXp: number;
   nextLevelXp: number;
+  currentStageFloorXp: number;
+  nextAppearanceXp: number;
+  nextAppearanceStage: CanonicalPetStage | null;
+  xpToNextAppearance: number;
   progressPercent: number;
+  stageProgressPercent: number;
   xpIntoLevel: number;
   xpForNextLevel: number;
 } {
@@ -658,10 +799,8 @@ export function getPetProgressSummary(xp: number = 0): {
       break;
     }
   }
-  const extraLevels =
-    safeXp >= PET_LEVEL_XP_THRESHOLDS[PET_LEVEL_XP_THRESHOLDS.length - 1]
-      ? Math.floor((safeXp - PET_LEVEL_XP_THRESHOLDS[PET_LEVEL_XP_THRESHOLDS.length - 1]) / 500)
-      : 0;
+  const topThreshold = PET_LEVEL_XP_THRESHOLDS[PET_LEVEL_XP_THRESHOLDS.length - 1];
+  const extraLevels = safeXp >= topThreshold ? Math.floor((safeXp - topThreshold) / 350) : 0;
   if (extraLevels > 0) {
     level = PET_LEVEL_XP_THRESHOLDS.length + extraLevels;
   }
@@ -670,24 +809,61 @@ export function getPetProgressSummary(xp: number = 0): {
   const currentLevelFloorXp =
     baseIdx < PET_LEVEL_XP_THRESHOLDS.length
       ? PET_LEVEL_XP_THRESHOLDS[baseIdx]
-      : PET_LEVEL_XP_THRESHOLDS[PET_LEVEL_XP_THRESHOLDS.length - 1] +
-        (baseIdx - (PET_LEVEL_XP_THRESHOLDS.length - 1)) * 500;
+      : topThreshold + (baseIdx - (PET_LEVEL_XP_THRESHOLDS.length - 1)) * 350;
   const nextLevelXp =
     baseIdx + 1 < PET_LEVEL_XP_THRESHOLDS.length
       ? PET_LEVEL_XP_THRESHOLDS[baseIdx + 1]
-      : currentLevelFloorXp + 500;
+      : currentLevelFloorXp + 350;
 
   const span = Math.max(1, nextLevelXp - currentLevelFloorXp);
   const xpIntoLevel = Math.max(0, safeXp - currentLevelFloorXp);
   const progressPercent = Math.min(100, Math.max(0, Math.round((xpIntoLevel / span) * 100)));
 
+  const stage = getCanonicalPetStage(safeXp, longestStreak);
+  const stageNumber = getPetStageNumber(stage);
+
+  let currentStageFloorXp: number = 0;
+  let nextAppearanceXp: number = PET_STAGE_THRESHOLDS.pup;
+  let nextAppearanceStage: CanonicalPetStage | null = 'pup';
+
+  if (stage === 'egg') {
+    currentStageFloorXp = PET_STAGE_THRESHOLDS.egg;
+    nextAppearanceXp = PET_STAGE_THRESHOLDS.pup;
+    nextAppearanceStage = 'pup';
+  } else if (stage === 'pup') {
+    currentStageFloorXp = safeXp >= PET_STAGE_THRESHOLDS.pup ? PET_STAGE_THRESHOLDS.pup : 0;
+    nextAppearanceXp = PET_STAGE_THRESHOLDS.bandana_pup;
+    nextAppearanceStage = 'bandana_pup';
+  } else if (stage === 'bandana_pup') {
+    currentStageFloorXp = PET_STAGE_THRESHOLDS.bandana_pup;
+    nextAppearanceXp = PET_STAGE_THRESHOLDS.vip_pup;
+    nextAppearanceStage = 'vip_pup';
+  } else {
+    currentStageFloorXp = PET_STAGE_THRESHOLDS.vip_pup;
+    const step = Math.floor((safeXp - PET_STAGE_THRESHOLDS.vip_pup) / 300) + 1;
+    nextAppearanceXp = PET_STAGE_THRESHOLDS.vip_pup + step * 300;
+    nextAppearanceStage = null;
+  }
+
+  const stageSpan = Math.max(1, nextAppearanceXp - currentStageFloorXp);
+  const stageProgressPercent = Math.min(
+    100,
+    Math.max(0, Math.round(((safeXp - currentStageFloorXp) / stageSpan) * 100))
+  );
+
   return {
     xp: safeXp,
     level,
-    stage: getPetStageForLevel(level),
+    stage,
+    stageNumber,
     currentLevelFloorXp,
     nextLevelXp,
+    currentStageFloorXp,
+    nextAppearanceXp,
+    nextAppearanceStage,
+    xpToNextAppearance: Math.max(0, nextAppearanceXp - safeXp),
     progressPercent,
+    stageProgressPercent,
     xpIntoLevel,
     xpForNextLevel: Math.max(0, nextLevelXp - safeXp),
   };
@@ -695,11 +871,16 @@ export function getPetProgressSummary(xp: number = 0): {
 
 export function getUnlockedPetAccessories(
   level: number,
-  longestStreak: number = 0
-): ChatPetAccessoryId[] {
-  const unlocked: ChatPetAccessoryId[] = [];
+  longestStreak: number = 0,
+  xp: number = 0
+): StreakPetClothingId[] {
+  const unlocked: StreakPetClothingId[] = [];
   for (const def of PET_ACCESSORY_DEFS) {
-    if (level >= def.unlockLevel || (def.unlockStreak && longestStreak >= def.unlockStreak)) {
+    if (
+      level >= def.unlockLevel ||
+      xp >= def.unlockXp ||
+      (def.unlockStreak && longestStreak >= def.unlockStreak)
+    ) {
       unlocked.push(def.id);
     }
   }
@@ -709,37 +890,60 @@ export function getUnlockedPetAccessories(
 export function createDefaultPetState(name = 'Mochi'): ChatPetState {
   return {
     name,
+    species: 'maltese_pup',
     xp: 0,
     level: 1,
-    stage: 'kitten',
+    stage: 'egg',
     equippedAccessory: 'none',
     unlockedAccessories: ['none'],
     totalMessagesCount: 0,
     totalMediaSharedCount: 0,
     totalMutualDays: 0,
     dailyXpByDate: {},
+    visibleInChat: true,
+    position: { x: 0, y: 0 },
     updatedAt: Date.now(),
   };
+}
+
+function readPetMeta(raw: Partial<ChatPetState> | undefined | null): ChatPetMetaSnapshot {
+  const dailyMeta = (raw?.dailyXpByDate as Record<string, unknown> | undefined)?._meta;
+  if (dailyMeta && typeof dailyMeta === 'object') {
+    return dailyMeta as ChatPetMetaSnapshot;
+  }
+  return {};
 }
 
 export function normalizeChatPetState(
   raw: Partial<ChatPetState> | undefined | null,
   longestStreak: number = 0
-): ChatPetState {
-  const progress = getPetProgressSummary(raw?.xp || 0);
-  const computedUnlocked = getUnlockedPetAccessories(progress.level, longestStreak);
-  const existingUnlocked = Array.isArray(raw?.unlockedAccessories) ? raw.unlockedAccessories : [];
-  const unlockedSet = new Set<ChatPetAccessoryId>(['none', ...computedUnlocked, ...existingUnlocked]);
+): ChatPetState & {
+  species: StreakPetSpecies;
+  stage: CanonicalPetStage;
+  equippedAccessory: StreakPetClothingId;
+  unlockedAccessories: StreakPetClothingId[];
+} {
+  const meta = readPetMeta(raw);
+  const progress = getPetProgressSummary(raw?.xp || 0, longestStreak);
+  const computedUnlocked = getUnlockedPetAccessories(progress.level, longestStreak, progress.xp);
+  const existingUnlocked = Array.isArray(raw?.unlockedAccessories)
+    ? raw.unlockedAccessories.map((id) => normalizeClothingId(String(id)))
+    : [];
+  const unlockedSet = new Set<StreakPetClothingId>(['none', ...computedUnlocked, ...existingUnlocked]);
   const unlockedAccessories = PET_ACCESSORY_DEFS.map((d) => d.id).filter((id) =>
     unlockedSet.has(id)
   );
-  const equippedAccessory: ChatPetAccessoryId =
-    raw?.equippedAccessory && unlockedSet.has(raw.equippedAccessory)
-      ? raw.equippedAccessory
-      : 'none';
+  const normalizedEquipped = normalizeClothingId(
+    raw?.equippedAccessory ? String(raw.equippedAccessory) : undefined
+  );
+  const equippedAccessory: StreakPetClothingId = unlockedSet.has(normalizedEquipped)
+    ? normalizedEquipped
+    : 'none';
+  const species = normalizePetSpecies(raw?.species || meta.species);
 
   return {
     name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 24) : 'Mochi',
+    species,
     xp: progress.xp,
     level: progress.level,
     stage: progress.stage,
@@ -750,18 +954,23 @@ export function normalizeChatPetState(
     totalMutualDays: Math.max(0, Number(raw?.totalMutualDays || 0)),
     dailyXpByDate: raw?.dailyXpByDate || {},
     lastInteractionAt: raw?.lastInteractionAt,
+    lastFedAt: raw?.lastFedAt ?? meta.lastFedAt,
+    lastRestoreAt: raw?.lastRestoreAt ?? meta.lastRestoreAt,
     lastPettedBy: raw?.lastPettedBy,
     lastPettedAt: raw?.lastPettedAt,
     moodOverrideUntil: raw?.moodOverrideUntil,
+    visibleInChat: raw?.visibleInChat ?? meta.visibleInChat ?? true,
+    position: raw?.position ?? meta.position ?? { x: 0, y: 0 },
     updatedAt: raw?.updatedAt || Date.now(),
   };
 }
 
 export function getEffectiveChatPetMood(
-  pet: ChatPetState | undefined | null,
+  pet: Partial<ChatPetState> | undefined | null,
   streakStatus: ChatStreakDetailInfo['status'],
   nowMs: number = Date.now()
 ): ChatPetMood {
+  if (streakStatus === 'expired') return 'frozen';
   if (streakStatus === 'at_risk') return 'at_risk';
   if (pet?.moodOverrideUntil && pet.moodOverrideUntil > nowMs) return 'excited';
   if (streakStatus === 'active') return 'happy';
@@ -769,6 +978,151 @@ export function getEffectiveChatPetMood(
     return 'sleepy';
   }
   return 'cozy';
+}
+
+const COMPANION_POSITION_STORAGE_KEY = 'social_conv_companion_pos';
+
+export function loadStoredCompanionPosition(convId: string): { x: number; y: number } {
+  if (!convId) return { x: 0, y: 0 };
+  const map = safeStorage.getJSON<Record<string, { x: number; y: number }>>(
+    COMPANION_POSITION_STORAGE_KEY,
+    {}
+  );
+  const pos = map[convId];
+  if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
+    return { x: pos.x, y: pos.y };
+  }
+  return { x: 0, y: 0 };
+}
+
+export function saveStoredCompanionPosition(convId: string, position: { x: number; y: number }): void {
+  if (!convId) return;
+  const map = safeStorage.getJSON<Record<string, { x: number; y: number }>>(
+    COMPANION_POSITION_STORAGE_KEY,
+    {}
+  );
+  map[convId] = { x: Math.round(position.x), y: Math.round(position.y) };
+  safeStorage.setJSON(COMPANION_POSITION_STORAGE_KEY, map);
+}
+
+/**
+ * Single source of truth resolver unifying `petState`, legacy `companionPet`,
+ * `chatStreak`, visibility, and drag position into one canonical companion model.
+ */
+export function resolveConversationCompanion(
+  conversation: SocialConversation | null | undefined,
+  currentUserId: string,
+  options?: {
+    now?: Date;
+    visibleInChat?: boolean;
+    position?: { x: number; y: number };
+  }
+): CanonicalStreakCompanion {
+  const now = options?.now || new Date();
+  const nowMs = now.getTime();
+  const convId = conversation?.id || 'default';
+  const partner = conversation?.participants?.[0];
+  const memberIds = Array.from(
+    new Set([currentUserId, ...(conversation?.participants || []).map((p) => p.id)].filter(Boolean))
+  );
+
+  const rawPet = conversation?.petState;
+  const rawLegacy = conversation?.companionPet as Partial<ConversationCompanionState> | undefined;
+  const longestStreak = Math.max(
+    conversation?.chatStreak?.longestStreak || 0,
+    conversation?.chatStreak?.currentStreak || 0
+  );
+
+  const meta = readPetMeta(rawPet);
+  const mergedName =
+    typeof rawPet?.name === 'string' && rawPet.name.trim() && rawPet.name.trim() !== 'Mochi'
+      ? rawPet.name.trim().slice(0, 24)
+      : typeof rawLegacy?.name === 'string' && rawLegacy.name.trim()
+      ? rawLegacy.name.trim().slice(0, 24)
+      : typeof rawPet?.name === 'string' && rawPet.name.trim()
+      ? rawPet.name.trim().slice(0, 24)
+      : 'Mochi';
+
+  const mergedXp = Math.max(Number(rawPet?.xp || 0), Number(rawLegacy?.xp || 0));
+  const mergedPet = normalizeChatPetState(
+    {
+      ...rawPet,
+      name: mergedName,
+      xp: mergedXp,
+      species: rawPet?.species || meta.species || (rawLegacy?.species as StreakPetSpecies | undefined),
+      equippedAccessory: rawPet?.equippedAccessory || (rawLegacy?.equippedAccessory as ChatPetAccessoryId | undefined),
+      lastFedAt: rawPet?.lastFedAt ?? meta.lastFedAt ?? rawLegacy?.lastFedAt,
+      lastInteractionAt: rawPet?.lastInteractionAt ?? rawLegacy?.lastInteractionAt,
+    },
+    longestStreak
+  );
+
+  const streakInfo = getChatStreakStatus(
+    conversation?.chatStreak,
+    currentUserId,
+    partner?.id,
+    now,
+    memberIds,
+    mergedPet.lastRestoreAt
+  );
+  const progress = getPetProgressSummary(mergedPet.xp, longestStreak);
+  const mood = getEffectiveChatPetMood(mergedPet, streakInfo.status, nowMs);
+  const isFrozen = streakInfo.status === 'expired';
+  const isHatched = progress.stageNumber >= 1 || streakInfo.longestStreak >= PET_HATCH_STREAK_DAYS;
+  const daysUntilHatch = isHatched
+    ? 0
+    : Math.max(0, PET_HATCH_STREAK_DAYS - streakInfo.displayCount);
+
+  const hiddenMap = safeStorage.getJSON<Record<string, boolean>>('social_conv_companion_hidden', {});
+  const visibleInChat =
+    options?.visibleInChat !== undefined
+      ? options.visibleInChat
+      : mergedPet.visibleInChat !== undefined
+      ? Boolean(mergedPet.visibleInChat) && !hiddenMap[convId]
+      : !hiddenMap[convId];
+
+  const position = options?.position || mergedPet.position || loadStoredCompanionPosition(convId);
+  const lastFedAt = mergedPet.lastFedAt;
+  const feedCooldownEndsAt = lastFedAt ? lastFedAt + PET_FEED_COOLDOWN_MS : 0;
+
+  return {
+    id: `pet:${convId}`,
+    name: mergedPet.name,
+    species: mergedPet.species,
+    stage: progress.stage,
+    stageNumber: progress.stageNumber,
+    level: progress.level,
+    xp: progress.xp,
+    currentThresholdXp: progress.currentStageFloorXp,
+    nextThresholdXp: progress.nextAppearanceXp,
+    xpToNextAppearance: progress.xpToNextAppearance,
+    nextAppearanceStage: progress.nextAppearanceStage,
+    progressPercent: progress.stageProgressPercent,
+    equippedClothing: mergedPet.equippedAccessory,
+    unlockedClothing: mergedPet.unlockedAccessories,
+    mood,
+    status: streakInfo.status,
+    streakDays: streakInfo.displayCount,
+    lastCount: streakInfo.lastCount,
+    longestStreak: streakInfo.longestStreak,
+    mySentToday: streakInfo.mySentToday,
+    partnerSentToday: streakInfo.partnerSentToday,
+    activeMembersToday: streakInfo.activeMembersToday,
+    hoursRemaining: streakInfo.hoursUntilReset,
+    visibleInChat,
+    position,
+    isFrozen,
+    isHatched,
+    daysUntilHatch,
+    lastFedAt,
+    feedCooldownEndsAt,
+    lastRestoreAt: mergedPet.lastRestoreAt,
+    canRestoreStreak: streakInfo.restoreAvailable,
+    lastInteractionAt: mergedPet.lastInteractionAt,
+    lastPettedAt: mergedPet.lastPettedAt,
+    lastPettedBy: mergedPet.lastPettedBy,
+    updatedAt: mergedPet.updatedAt,
+  };
 }
 
 /**

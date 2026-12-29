@@ -78,7 +78,7 @@ export const CURRENT_USER: User = {
     { userId: 'user-3', name: 'Chloe Kim', avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80', timestamp: Date.now() - 14400000 },
   ],
   preferredLanguage: 'en',
-  theme: 'light',
+  theme: 'system',
 };
 
 export const INITIAL_CREATORS: User[] = [

@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
-import { Hourglass } from 'lucide-react';
+import { Hourglass, Snowflake } from 'lucide-react';
+import { AppIcon } from './ui';
 
 export type StreakFlameStatus = 'active' | 'at_risk' | 'inactive' | 'expired' | 'none';
 
@@ -16,9 +17,17 @@ const SIZE_MAP: Record<NonNullable<EnmmoeFlameProps['size']>, string> = {
   lg: 'w-9 h-9',
 };
 
+const PIXEL_SIZE_MAP: Record<NonNullable<EnmmoeFlameProps['size']>, number> = {
+  xs: 14,
+  sm: 16,
+  md: 28,
+  lg: 36,
+};
+
 /**
  * Glossy Apple SF-Symbol-inspired Flame SVG with multi-stop orange-to-coral
- * gradient (#FF9500 -> #FF3B30), luminous core, and specular highlight.
+ * gradient (#FF9500 -> #FF3B30), luminous core, icy frost tint when expired,
+ * and specular highlight.
  */
 export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
   status = 'active',
@@ -28,6 +37,7 @@ export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
   const uid = useId().replace(/:/g, '');
   const isActive = status === 'active';
   const isAtRisk = status === 'at_risk';
+  const isExpired = status === 'expired';
 
   const outerGradId = `flame-outer-${uid}`;
   const innerGradId = `flame-inner-${uid}`;
@@ -35,10 +45,13 @@ export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
 
   return (
     <svg
+      width={PIXEL_SIZE_MAP[size]}
+      height={PIXEL_SIZE_MAP[size]}
       viewBox="0 0 24 24"
       fill="none"
       strokeLinecap="round"
       strokeLinejoin="round"
+      xmlns="http://www.w3.org/2000/svg"
       className={`${SIZE_MAP[size]} shrink-0 ${isActive ? 'enmmoe-flame-active' : ''} ${className}`}
       aria-hidden="true"
     >
@@ -55,6 +68,11 @@ export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
               <stop offset="0%" stopColor="#FFD60A" />
               <stop offset="55%" stopColor="#FF9F0A" />
               <stop offset="100%" stopColor="#FF7A00" />
+            </>
+          ) : isExpired ? (
+            <>
+              <stop offset="0%" stopColor="#A5C4DE" stopOpacity="0.92" />
+              <stop offset="100%" stopColor="#6D8CA8" stopOpacity="0.88" />
             </>
           ) : (
             <>
@@ -73,6 +91,11 @@ export const EnmmoeFlame: React.FC<EnmmoeFlameProps> = ({
             <>
               <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.95" />
               <stop offset="100%" stopColor="#FFD60A" stopOpacity="0.85" />
+            </>
+          ) : isExpired ? (
+            <>
+              <stop offset="0%" stopColor="#F0F8FF" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#B8D4EB" stopOpacity="0.72" />
             </>
           ) : (
             <>
@@ -125,9 +148,11 @@ interface StreakFlamePillProps {
 
 /**
  * Compact iOS capsule pill for Inbox rows & Active Chat Header:
- * - Active (>= 1d): orange-coral glossy Flame + numeric count
- * - Expiring soon (at_risk): amber tint + subtle pulsing hourglass + count
- * - Inactive (0d / expired / none): muted gray flame pill
+ * - Active (>= 1d): orange-coral glossy Flame + high-contrast WCAG text (#C93400 / dark #FF9F0A)
+ * - Expiring soon (at_risk): amber tint + pulsing hourglass + WCAG text (#8F5200 / dark #FFD60A)
+ * - Expired / Frozen: frosted ice flame + 0d readout
+ * - Inactive (0d / none): muted gray flame pill
+ * Uses a 44×44px accessible touch target when interactive without bloating row height.
  */
 export const StreakFlamePill: React.FC<StreakFlamePillProps> = ({
   status,
@@ -140,33 +165,39 @@ export const StreakFlamePill: React.FC<StreakFlamePillProps> = ({
 }) => {
   const isActive = status === 'active' && streakDays >= 1;
   const isAtRisk = status === 'at_risk' && streakDays >= 1;
+  const isExpired = status === 'expired';
 
   const pillClasses = isActive
-    ? 'bg-orange-500/12 dark:bg-orange-400/15 text-[#FF6B00] dark:text-[#FF9F0A] hover:bg-orange-500/18 dark:hover:bg-orange-400/22'
+    ? 'bg-orange-500/12 dark:bg-orange-400/15 text-[#C93400] dark:text-[#FF9F0A] group-hover:bg-orange-500/18 dark:group-hover:bg-orange-400/22'
     : isAtRisk
-    ? 'bg-amber-500/15 dark:bg-amber-400/18 text-[#B86E00] dark:text-[#FFD60A] hover:bg-amber-500/22 dark:hover:bg-amber-400/25'
-    : 'bg-[#8E8E93]/12 dark:bg-white/[0.1] text-[#636366] dark:text-[#98989D] hover:bg-black/[0.08] dark:hover:bg-white/[0.15]';
+    ? 'bg-amber-500/15 dark:bg-amber-400/18 text-[#8F5200] dark:text-[#FFD60A] group-hover:bg-amber-500/22 dark:group-hover:bg-amber-400/25'
+    : isExpired
+    ? 'bg-sky-500/12 dark:bg-sky-400/15 text-[#3B6487] dark:text-[#93C5FD] group-hover:bg-sky-500/18 dark:group-hover:bg-sky-400/22'
+    : 'bg-[#8E8E93]/12 dark:bg-white/[0.1] text-[#636366] dark:text-[#98989D] group-hover:bg-black/[0.08] dark:group-hover:bg-white/[0.15]';
 
   const flameStatus: StreakFlameStatus = isActive
     ? 'active'
     : isAtRisk
     ? 'at_risk'
+    : isExpired
+    ? 'expired'
     : 'inactive';
 
-  const countToShow = isActive || isAtRisk ? streakDays : Math.max(0, streakDays);
+  const countToShow = isActive || isAtRisk ? streakDays : 0;
 
-  const innerContent = (
-    <>
+  const visualPill = (
+    <span
+      className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums leading-none transition-colors ${pillClasses}`}
+    >
       <EnmmoeFlame status={flameStatus} size="xs" />
       {isAtRisk && (
-        <Hourglass
-          className="w-3 h-3 animate-pulse motion-reduce:animate-none shrink-0"
-          strokeWidth={2.2}
-          aria-hidden="true"
-        />
+        <span className="animate-pulse motion-reduce:animate-none inline-flex items-center">
+          <AppIcon icon={Hourglass} size={11} />
+        </span>
       )}
+      {isExpired && <AppIcon icon={Snowflake} size={11} />}
       <span>{countToShow}</span>
-    </>
+    </span>
   );
 
   if (onClick) {
@@ -177,9 +208,9 @@ export const StreakFlamePill: React.FC<StreakFlamePillProps> = ({
         onClick={onClick}
         aria-label={ariaLabel}
         title={title}
-        className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 cursor-pointer transition-colors ${pillClasses} ${className}`}
+        className={`group min-w-[44px] min-h-[44px] -my-2 px-1 inline-flex items-center justify-center shrink-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9500]/50 ${className}`}
       >
-        {innerContent}
+        {visualPill}
       </button>
     );
   }
@@ -189,9 +220,9 @@ export const StreakFlamePill: React.FC<StreakFlamePillProps> = ({
       data-testid={testId}
       aria-label={ariaLabel}
       title={title}
-      className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums shrink-0 ${pillClasses} ${className}`}
+      className={`inline-flex items-center shrink-0 ${className}`}
     >
-      {innerContent}
+      {visualPill}
     </span>
   );
 };

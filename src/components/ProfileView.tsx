@@ -19,6 +19,7 @@ import {
   Lock,
   MessageCircle,
   Repeat2,
+  Settings,
   ShieldBan,
   Star,
   UserMinus,
@@ -115,6 +116,169 @@ import {
   useNearestScrollScrolled,
   useToast,
 } from './ui';
+
+function PostsTabIcon({ active = false }: { active?: boolean }) {
+  return active ? (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      xmlns="http://www.w3.org/2000/svg"
+      className="w-6 h-6 shrink-0 transition-opacity duration-200 opacity-100"
+      aria-hidden="true"
+    >
+      <rect x="2.75" y="2.75" width="8.25" height="8.25" rx="2.5" />
+      <rect x="13" y="2.75" width="8.25" height="8.25" rx="2.5" />
+      <rect x="2.75" y="13" width="8.25" height="8.25" rx="2.5" />
+      <rect x="13" y="13" width="8.25" height="8.25" rx="2.5" />
+    </svg>
+  ) : (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      xmlns="http://www.w3.org/2000/svg"
+      className="w-6 h-6 shrink-0 transition-opacity duration-200 opacity-85"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="7.75" height="7.75" rx="2.25" />
+      <rect x="13.25" y="3" width="7.75" height="7.75" rx="2.25" />
+      <rect x="3" y="13.25" width="7.75" height="7.75" rx="2.25" />
+      <rect x="13.25" y="13.25" width="7.75" height="7.75" rx="2.25" />
+    </svg>
+  );
+}
+
+function LibraryTabIcon({ active = false }: { active?: boolean }) {
+  return active ? (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      xmlns="http://www.w3.org/2000/svg"
+      className="w-6 h-6 shrink-0 transition-opacity duration-200 opacity-100"
+      aria-hidden="true"
+    >
+      <path d="M6.85 2.6h10.3c1.57 0 2.85 1.28 2.85 2.85v14.87c0 .88-.97 1.4-1.69.91l-5.73-3.92a1.02 1.02 0 0 0-1.16 0l-5.73 3.92c-.72.49-1.69-.03-1.69-.91V5.45C4 3.88 5.28 2.6 6.85 2.6Z" />
+    </svg>
+  ) : (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      xmlns="http://www.w3.org/2000/svg"
+      className="w-6 h-6 shrink-0 transition-opacity duration-200 opacity-85"
+      aria-hidden="true"
+    >
+      <path d="M7 3h10a2.25 2.25 0 0 1 2.25 2.25v14.88c0 .67-.74 1.07-1.29.7l-5.41-3.71a.98.98 0 0 0-1.1 0l-5.41 3.71c-.55.37-1.29-.03-1.29-.7V5.25A2.25 2.25 0 0 1 7 3Z" />
+    </svg>
+  );
+}
+
+function RepostsTabIcon({ active = false }: { active?: boolean }) {
+  const strokeWidth = active ? 2.2 : 1.8;
+  return (
+    <svg
+      width="26"
+      height="26"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={`w-[26px] h-[26px] shrink-0 transition-opacity duration-200 rtl:-scale-x-100 ${
+        active ? 'opacity-100' : 'opacity-85'
+      }`}
+      aria-hidden="true"
+    >
+      <path
+        d="M5.25 13.75V11.25A4.75 4.75 0 0 1 10 6.5h6"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.75 3.25 16 6.5l-3.25 3.25"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M18.75 10.25v2.5A4.75 4.75 0 0 1 14 17.5H8"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M11.25 14.25 8 17.5l3.25 3.25"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function AchievementsTabIcon({ active = false }: { active?: boolean }) {
+  return active ? (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="w-6 h-6 shrink-0 transition-opacity duration-200 opacity-100"
+      aria-hidden="true"
+    >
+      <path
+        d="M5.75 4.25A1.5 1.5 0 0 1 7.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5V7.5a6.25 6.25 0 0 1-12.5 0V4.25Z"
+        fill="currentColor"
+      />
+      <path
+        d="M5.75 5H4.25A1.5 1.5 0 0 0 2.75 6.5v1.35A3.15 3.15 0 0 0 5.9 11h.65M18.25 5h1.5a1.5 1.5 0 0 1 1.5 1.5v1.35A3.15 3.15 0 0 1 18.1 11h-.65M12 13.5v4.5"
+        stroke="currentColor"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="7.25" y="17.75" width="9.5" height="3.25" rx="1.625" fill="currentColor" />
+    </svg>
+  ) : (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      xmlns="http://www.w3.org/2000/svg"
+      className="w-6 h-6 shrink-0 transition-opacity duration-200 opacity-85"
+      aria-hidden="true"
+    >
+      <path d="M6 4.25A1.25 1.25 0 0 1 7.25 3h9.5A1.25 1.25 0 0 1 18 4.25V7.5a6 6 0 0 1-12 0V4.25Z" />
+      <path d="M6 5H4.25A1.25 1.25 0 0 0 3 6.25v1.5a3 3 0 0 0 3 3" />
+      <path d="M18 5h1.75A1.25 1.25 0 0 1 21 6.25v1.5a3 3 0 0 1-3 3" />
+      <path d="M12 13.5V18" />
+      <rect x="7.5" y="18" width="9" height="3" rx="1.5" />
+    </svg>
+  );
+}
 
 export interface ProfileViewProps {
   currentUser: User;
@@ -224,7 +388,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
   isActive,
   onOpenGame,
 }) => {
-  const { language, t } = useLanguage();
+  const { language, isRtl, t } = useLanguage();
   const { showToast } = useToast();
 
   const safePosts = useMemo(() => (Array.isArray(posts) ? posts.filter(Boolean) : []), [posts]);
@@ -997,22 +1161,23 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
         className={`sticky top-0 z-30 pt-safe transition-colors duration-200 ${
           isScrolled
             ? 'bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.12] dark:border-white/[0.14]'
-            : 'bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b-[0.5px] border-transparent'
+            : 'bg-white/90 dark:bg-[#000000]/90 backdrop-blur-xl border-b-[0.5px] border-transparent'
         }`}
       >
         {isOtherUser || showBackButton ? (
-          <div className="max-w-3xl mx-auto h-[48px] px-4 flex items-center justify-between gap-2">
-            <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+          <div className="max-w-3xl mx-auto h-[48px] px-3 sm:px-4 flex items-center justify-between gap-2">
+            <div className="min-w-[44px] shrink-0 flex items-center justify-start">
               <BackButton id="profile-top-back-btn" onClick={onBack} />
             </div>
 
             <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1" />
 
-            <div className="min-w-[76px] shrink-0 flex items-center justify-end">
+            <div className="min-w-[44px] shrink-0 flex items-center justify-end">
               {!isOtherUser ? (
-                <HamburgerButton
+                <button
                   id="profile-top-more-button"
-                  ariaLabel={t('settings_title', 'Settings')}
+                  type="button"
+                  aria-label={t('settings_title', 'Settings')}
                   onPointerEnter={() => { loadSettingsView().catch(() => {}); }}
                   onTouchStart={() => { loadSettingsView().catch(() => {}); }}
                   onFocus={() => { loadSettingsView().catch(() => {}); }}
@@ -1020,7 +1185,10 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     if (onOpenSettings) onOpenSettings();
                     else setShowSettingsPage(true);
                   }}
-                />
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
+                >
+                  <AppIcon icon={Settings} size="xl" />
+                </button>
               ) : (
                 <HamburgerButton
                   id="other-profile-top-menu-btn"
@@ -1055,10 +1223,9 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   type="button"
                   onClick={onOpenGame}
                   aria-label={t('open_game', 'Play Mini Game')}
-                  title={t('open_game', 'Play Mini Game')}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
                 >
-                  <AppIcon icon={Gamepad2} size={21} />
+                  <AppIcon icon={Gamepad2} size="xl" />
                 </button>
               )}
               <button
@@ -1069,14 +1236,14 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   else setShowProfileViewsPage(true);
                 }}
                 aria-label={t('profile_views', 'Profile Views')}
-                title={t('profile_views', 'Profile Views')}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press"
               >
-                <AppIcon icon={Footprints} size={21} />
+                <AppIcon icon={Footprints} size="xl" />
               </button>
-              <HamburgerButton
+              <button
                 id="profile-top-more-button"
-                ariaLabel={t('settings_title', 'Settings')}
+                type="button"
+                aria-label={t('settings_title', 'Settings')}
                 onPointerEnter={() => { loadSettingsView().catch(() => {}); }}
                 onTouchStart={() => { loadSettingsView().catch(() => {}); }}
                 onFocus={() => { loadSettingsView().catch(() => {}); }}
@@ -1084,7 +1251,10 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   if (onOpenSettings) onOpenSettings();
                   else setShowSettingsPage(true);
                 }}
-              />
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none ios-press shrink-0"
+              >
+                <AppIcon icon={Settings} size="xl" />
+              </button>
             </div>
           </div>
         )}
@@ -1092,7 +1262,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
 
       <div className="max-w-3xl mx-auto">
         {/* Unified Profile Header */}
-        <section className="px-4 pt-4 pb-5 space-y-3.5">
+        <section className="px-4 pt-3 pb-5 space-y-3.5">
           <div className="flex items-center gap-3.5 sm:gap-5">
             <Avatar
               src={displayUser.avatar}
@@ -1334,43 +1504,101 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
           </div>
         ) : (
           <>
-            <div className="px-4 py-2 sticky top-[48px] z-20 bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b-[0.5px] border-black/[0.08] dark:border-white/[0.12]">
-              <SegmentedControl
-                layoutId={isOtherUser ? 'other-profile-section-tabs' : 'profile-section-tabs'}
-                ariaLabel={t('profile_sections', 'Profile sections')}
-                value={activeTab}
-                onChange={(tabId) => {
-                  if (tabId === 'library' && activeTab === 'library' && !isOtherUser) {
-                    setLibraryTab(null);
-                  } else {
-                    setActiveTab(tabId);
-                  }
-                }}
-                options={[
-                  {
-                    id: 'posts',
-                    label: t('posts', 'Posts'),
-                    buttonId: isOtherUser ? 'other-profile-tab-posts' : 'profile-tab-posts',
-                  },
-                  {
-                    id: 'library',
-                    label: t('library', 'Library'),
-                    buttonId: isOtherUser ? 'other-profile-tab-library' : 'profile-tab-library',
-                  },
-                  {
-                    id: 'reposts',
-                    label: t('reposts_tab', 'Reposts'),
-                    buttonId: isOtherUser ? 'other-profile-tab-reposts' : 'profile-tab-reposts',
-                  },
-                  {
-                    id: 'achievements',
-                    label: t('achievements', 'Achievements'),
-                    buttonId: isOtherUser
-                      ? 'other-profile-tab-achievements'
-                      : 'profile-tab-achievements',
-                  },
-                ]}
-              />
+            <div className="sticky top-[48px] z-20 bg-white dark:bg-[#000000] border-0 px-2">
+              <div
+                role="tablist"
+                aria-label={t('profile_sections', 'Profile sections')}
+                className="grid grid-cols-4 h-[48px] items-center border-0"
+              >
+                {(
+                  [
+                    {
+                      id: 'posts' as const,
+                      label: t('posts', 'Posts'),
+                      buttonId: isOtherUser ? 'other-profile-tab-posts' : 'profile-tab-posts',
+                    },
+                    {
+                      id: 'library' as const,
+                      label: t('library', 'Library'),
+                      buttonId: isOtherUser ? 'other-profile-tab-library' : 'profile-tab-library',
+                    },
+                    {
+                      id: 'reposts' as const,
+                      label: t('reposts_tab', 'Reposts'),
+                      buttonId: isOtherUser ? 'other-profile-tab-reposts' : 'profile-tab-reposts',
+                    },
+                    {
+                      id: 'achievements' as const,
+                      label: t('achievements', 'Achievements'),
+                      buttonId: isOtherUser
+                        ? 'other-profile-tab-achievements'
+                        : 'profile-tab-achievements',
+                    },
+                  ] as const
+                ).map((tab, idx, tabs) => {
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={tab.buttonId}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-label={tab.label}
+                      title={tab.label}
+                      onClick={() => {
+                        if (tab.id === 'library' && activeTab === 'library' && !isOtherUser) {
+                          setLibraryTab(null);
+                        } else {
+                          setActiveTab(tab.id);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        let nextIdx: number | null = null;
+                        if (e.key === 'ArrowRight') {
+                          nextIdx = isRtl
+                            ? (idx - 1 + tabs.length) % tabs.length
+                            : (idx + 1) % tabs.length;
+                        } else if (e.key === 'ArrowLeft') {
+                          nextIdx = isRtl
+                            ? (idx + 1) % tabs.length
+                            : (idx - 1 + tabs.length) % tabs.length;
+                        } else if (e.key === 'Home') {
+                          nextIdx = 0;
+                        } else if (e.key === 'End') {
+                          nextIdx = tabs.length - 1;
+                        }
+                        if (nextIdx !== null) {
+                          e.preventDefault();
+                          const nextTab = tabs[nextIdx];
+                          setActiveTab(nextTab.id);
+                          document.getElementById(nextTab.buttonId)?.focus();
+                        }
+                      }}
+                      className={`relative flex items-center justify-center min-h-[44px] h-full w-full bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0A84FF] [-webkit-tap-highlight-color:transparent] transition-colors ios-press ${
+                        isActive
+                          ? 'text-black dark:text-white'
+                          : 'text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white'
+                      }`}
+                    >
+                      <div
+                        className={`relative flex items-center justify-center rounded-full transition-colors duration-200 ${
+                          isActive
+                            ? 'w-[60px] h-[38px] bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24]'
+                            : 'w-[48px] h-[38px]'
+                        }`}
+                      >
+                        <div className="relative flex items-center justify-center w-6 h-6">
+                          {tab.id === 'posts' && <PostsTabIcon active={isActive} />}
+                          {tab.id === 'library' && <LibraryTabIcon active={isActive} />}
+                          {tab.id === 'reposts' && <RepostsTabIcon active={isActive} />}
+                          {tab.id === 'achievements' && <AchievementsTabIcon active={isActive} />}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {activeTab === 'posts' ? (
@@ -1556,7 +1784,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               >
                                 <AppIcon
                                   icon={Heart}
-                                  size={18}
+                                  size="md"
                                   active={isLiked}
                                   filledWhenActive={isLiked}
                                   className={isLiked ? 'text-[#FF3B30]' : ''}
@@ -1573,7 +1801,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                 aria-label={t('comments', 'Comments')}
                                 className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                               >
-                                <AppIcon icon={MessageCircle} size={18} />
+                                <AppIcon icon={MessageCircle} size="md" />
                                 <span className="tabular-nums">{post.commentsCount}</span>
                               </button>
 
@@ -1588,7 +1816,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   post.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                                 }`}
                               >
-                                <AppIcon icon={Repeat2} size={18} active={post.isReposted} />
+                                <AppIcon icon={Repeat2} size="md" active={post.isReposted} />
                                 <span className="tabular-nums">{post.sharesCount}</span>
                               </button>
                             </div>
@@ -1606,7 +1834,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                             >
                               <AppIcon
                                 icon={Bookmark}
-                                size={18}
+                                size="md"
                                 active={Boolean(post.isSaved)}
                                 filledWhenActive={Boolean(post.isSaved)}
                               />
@@ -2208,7 +2436,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               >
                                   <AppIcon
                                     icon={Heart}
-                                    size={18}
+                                    size="md"
                                     active={isLiked}
                                     filledWhenActive={isLiked}
                                     className={isLiked ? 'text-[#FF3B30]' : ''}
@@ -2225,7 +2453,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   aria-label={t('comments', 'Comments')}
                                   className="min-h-[44px] px-2 inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                                 >
-                                  <AppIcon icon={MessageCircle} size={18} />
+                                  <AppIcon icon={MessageCircle} size="md" />
                                   <span className="tabular-nums">{post.commentsCount}</span>
                                 </button>
 
@@ -2238,7 +2466,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                                   aria-label={t('remove_repost', 'Remove repost')}
                                   className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[#0A84FF] font-semibold cursor-pointer ios-press"
                                 >
-                                  <AppIcon icon={Repeat2} size={18} active />
+                                  <AppIcon icon={Repeat2} size="md" active />
                                   <span className="tabular-nums">{post.sharesCount}</span>
                                 </button>
                               </div>
@@ -2256,7 +2484,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                               >
                                 <AppIcon
                                   icon={Bookmark}
-                                  size={18}
+                                  size="md"
                                   active={Boolean(post.isSaved)}
                                   filledWhenActive={Boolean(post.isSaved)}
                                 />
@@ -2900,7 +3128,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                 >
                   <AppIcon
                     icon={Heart}
-                    size={18}
+                    size="md"
                     active={Boolean(selectedPost.userReaction)}
                     filledWhenActive={Boolean(selectedPost.userReaction)}
                     className={selectedPost.userReaction ? 'text-[#FF3B30]' : ''}
@@ -2918,7 +3146,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                   aria-label={t('comments', 'Comments')}
                   className="inline-flex items-center gap-1.5 hover:text-black dark:hover:text-white cursor-pointer ios-press"
                 >
-                  <AppIcon icon={MessageCircle} size={18} />
+                  <AppIcon icon={MessageCircle} size="md" />
                   <span className="tabular-nums">{selectedPost.commentsCount}</span>
                 </button>
 
@@ -2930,7 +3158,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     selectedPost.isReposted ? 'text-[#0A84FF] font-semibold' : ''
                   }`}
                 >
-                  <AppIcon icon={Repeat2} size={18} active={selectedPost.isReposted} />
+                  <AppIcon icon={Repeat2} size="md" active={selectedPost.isReposted} />
                   <span className="tabular-nums">{selectedPost.sharesCount}</span>
                 </button>
               </div>
@@ -2945,7 +3173,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
               >
                 <AppIcon
                   icon={Bookmark}
-                  size={18}
+                  size="md"
                   active={Boolean(selectedPost.isSaved)}
                   filledWhenActive={Boolean(selectedPost.isSaved)}
                 />

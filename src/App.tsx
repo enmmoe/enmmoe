@@ -350,7 +350,7 @@ const GUEST_USER_SHELL: User = {
   relationships: [],
   guests: [],
   preferredLanguage: 'en',
-  theme: 'light',
+  theme: 'system',
 };
 
 function loadPreviewInitialUser(): User {
@@ -378,9 +378,8 @@ function loadPreviewInitialUser(): User {
 
   let loaded = loadWithLegacy<User>(USER_STORAGE_KEY, LEGACY_USER_STORAGE_KEY, CURRENT_USER);
   setActiveReadingStreakUserId(loaded.id);
-  if (!safeStorage.getItem(LIGHT_MIGRATION_KEY)) {
-    safeStorage.setItem(LIGHT_MIGRATION_KEY, '1');
-    loaded = { ...loaded, theme: 'light' };
+  if (!loaded.theme) {
+    loaded = { ...loaded, theme: 'system' };
   }
   if (!safeStorage.getItem(AVATAR_MIGRATION_KEY)) {
     safeStorage.setItem(AVATAR_MIGRATION_KEY, '1');
@@ -1980,7 +1979,13 @@ function AppContent() {
           if (data.type === 'dm:pet' && data.conversationId && data.petState) {
             setConversations((prev) =>
               prev.map((c) =>
-                c.id === data.conversationId ? { ...c, petState: data.petState } : c
+                c.id === data.conversationId
+                  ? {
+                      ...c,
+                      petState: data.petState,
+                      chatStreak: data.chatStreak || c.chatStreak,
+                    }
+                  : c
               )
             );
             return;
@@ -2102,7 +2107,7 @@ function AppContent() {
       ? 'dark'
       : 'light';
 
-  // Synchronize light / dark mode cleanly via Tailwind `.dark` class
+  // Synchronize light / dark mode cleanly via Tailwind `.dark` class & dynamic meta theme-color
   useEffect(() => {
     const isLight = effectiveTheme === 'light';
     if (isLight) {
@@ -2111,6 +2116,10 @@ function AppContent() {
     } else {
       document.body.classList.add('dark');
       document.documentElement.classList.add('dark');
+    }
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', isLight ? '#FFFFFF' : '#000000');
     }
   }, [effectiveTheme]);
 
@@ -3258,9 +3267,10 @@ function AppContent() {
 
   const handleInteractWithChatPet = async (payload: {
     conversationId: string;
-    action: 'pet' | 'equip' | 'rename';
+    action: 'pet' | 'feed' | 'equip' | 'rename' | 'species' | 'restore';
     accessoryId?: ChatPetAccessoryId;
     name?: string;
+    species?: 'maltese_pup' | 'ember_fox';
   }) => {
     try {
       const res = await socialApi.interactWithChatPet({
@@ -3269,16 +3279,29 @@ function AppContent() {
         action: payload.action,
         accessoryId: payload.accessoryId,
         name: payload.name,
+        species: payload.species,
+        clientDateKey: getLocalDateKey(),
       });
-      if (res.petState) {
+      if (res.petState || res.chatStreak) {
         setConversations((prev) =>
           prev.map((c) =>
-            c.id === payload.conversationId ? { ...c, petState: res.petState } : c
+            c.id === payload.conversationId
+              ? {
+                  ...c,
+                  petState: res.petState || c.petState,
+                  chatStreak: res.chatStreak || c.chatStreak,
+                }
+              : c
           )
         );
       }
       if (payload.action === 'rename') {
         showToast(t('pet_renamed', 'Pet renamed'), { type: 'success', durationMs: 1600 });
+      } else if (payload.action === 'restore') {
+        showToast(t('streak_restored_toast', 'Streak thawed and restored!'), {
+          type: 'success',
+          durationMs: 2200,
+        });
       }
     } catch (err: any) {
       showToast(err?.message || 'Could not update shared pet', { type: 'error' });
@@ -4331,10 +4354,20 @@ function AppContent() {
   );
 
   const handleToggleTheme = useCallback(() => {
-    setUser((prev) => ({
-      ...prev,
-      theme: prev.theme === 'light' ? 'dark' : 'light',
-    }));
+    setUser((prev) => {
+      const currentEffective =
+        prev.theme === 'light'
+          ? 'light'
+          : prev.theme === 'dark'
+          ? 'dark'
+          : (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+          ? 'dark'
+          : 'light';
+      return {
+        ...prev,
+        theme: currentEffective === 'light' ? 'dark' : 'light',
+      };
+    });
   }, []);
 
   const handleOpenCreateModal = useCallback(() => setShowCreateModal(true), []);
@@ -4528,7 +4561,7 @@ function AppContent() {
           <ChunkErrorBoundary
             fallbackTitle={t('sign_in', 'Sign In')}
             onRetry={() => AuthModal.reset()}
-            className="fixed inset-0 z-50 bg-[#F2F2F7] dark:bg-black"
+            className="fixed inset-0 z-50 bg-white dark:bg-[#000000]"
           >
             <Suspense fallback={null}>
               <AuthModal
@@ -5160,7 +5193,7 @@ function AppContent() {
             fallbackTitle={t('settings_account', 'Account')}
             onRetry={() => AuthModal.reset()}
             onDismiss={() => setShowAuthModal(false)}
-            className="fixed inset-0 z-50 bg-[#F2F2F7] dark:bg-black"
+            className="fixed inset-0 z-50 bg-white dark:bg-[#000000]"
           >
             <Suspense fallback={null}>
               <AuthModal

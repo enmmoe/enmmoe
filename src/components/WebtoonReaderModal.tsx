@@ -1445,8 +1445,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     return (
       <div className={`fixed inset-0 h-app-screen w-full z-50 flex flex-col overflow-hidden select-none ${readerCanvasClass}`}>
         <header className="shrink-0 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md text-black dark:text-white pt-safe">
-          <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-            <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+          <div className="max-w-3xl mx-auto h-12 px-3 sm:px-4 flex items-center justify-between gap-2">
+            <div className="min-w-[44px] shrink-0 flex items-center justify-start">
               <BackButton
                 id="chapter-back-button"
                 onClick={() => {
@@ -1520,8 +1520,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               onClick={(e) => e.stopPropagation()}
               className="fixed top-0 inset-x-0 z-30 bg-white/92 dark:bg-[#1C1C1E]/92 backdrop-blur-md text-black dark:text-white pt-safe"
             >
-              <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-                <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+              <div className="max-w-3xl mx-auto h-12 px-3 sm:px-4 flex items-center justify-between gap-2">
+                <div className="min-w-[44px] shrink-0 flex items-center justify-start">
                   <BackButton
                     id="chapter-back-button"
                     onClick={() => {
@@ -1715,7 +1715,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   >
                     <AppIcon
                       icon={Heart}
-                      size="sm"
+                      size="md"
                       active={Boolean(likedEpisodes[currentEpisode.id])}
                       filledWhenActive
                     />
@@ -1940,8 +1940,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     <div className="fixed inset-0 h-app-screen w-full z-50 bg-white dark:bg-black text-black dark:text-white flex flex-col overflow-hidden select-none">
       {/* Navigation Bar */}
       <header className="shrink-0 bg-white/92 dark:bg-black/92 backdrop-blur-md pt-safe">
-        <div className="max-w-3xl mx-auto h-12 px-4 flex items-center justify-between gap-2">
-          <div className="min-w-[76px] shrink-0 flex items-center justify-start">
+        <div className="max-w-3xl mx-auto h-12 px-3 sm:px-4 flex items-center justify-between gap-2">
+          <div className="min-w-[44px] shrink-0 flex items-center justify-start">
             <BackButton
               id="book-back-button"
               onClick={onBack || onClose}
@@ -1952,7 +1952,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             {webtoon.title}
           </h2>
 
-          <div className="min-w-[76px] shrink-0 flex items-center justify-end -me-1">
+          <div className="min-w-[44px] shrink-0 flex items-center justify-end -me-1">
             {isPreviewMode ? (
               <span className="inline-flex items-center px-2 py-1 rounded-md text-[11px] font-semibold bg-[#0A84FF]/15 text-[#0A84FF] whitespace-nowrap">
                 {t('studio_preview_short', 'Preview')}
@@ -1965,7 +1965,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   aria-label={t('reader_preferences', 'Reader Preferences')}
                   className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-75 transition-opacity duration-150"
                 >
-                  <AppIcon icon={SlidersHorizontal} size="md" />
+                  <AppIcon icon={SlidersHorizontal} size="xl" />
                 </button>
                 <button
                   type="button"
@@ -1973,7 +1973,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   aria-label={t('share_series', 'Share series')}
                   className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#0A84FF] cursor-pointer active:opacity-75 transition-opacity duration-150"
                 >
-                  <AppIcon icon={Share2} size="md" />
+                  <AppIcon icon={Share2} size="xl" />
                 </button>
               </>
             )}

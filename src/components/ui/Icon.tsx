@@ -17,13 +17,13 @@ export type EnmmoeIconSize = keyof typeof ENMMOE_ICON_SIZE;
 
 /**
  * Unified stroke weights inspired by SF Symbols rendering weights:
- * - regular: standard resting toolbar / list / inline icons (1.9)
- * - medium: high-legibility chrome controls such as menu or send (2.0)
- * - active: selected tab bar / navigation back chevrons (2.3)
- * - emphasis: compact badges and small checkmarks / plus glyphs (2.4)
+ * - regular: standard resting toolbar / list / inline icons (1.8)
+ * - medium: high-legibility chrome controls such as menu or send (1.9)
+ * - active: selected tab bar / navigation back chevrons (2.15)
+ * - emphasis: compact badges and small checkmarks / plus glyphs (2.25)
  */
 export const ENMMOE_ICON_WEIGHT = {
-  regular: 1.75,
+  regular: 1.8,
   medium: 1.9,
   active: 2.15,
   emphasis: 2.25,

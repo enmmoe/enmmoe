@@ -151,7 +151,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 title={t('create_post', 'Create Post')}
                 className="w-[44px] h-[44px] rounded-full flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
               >
-                <AppIcon icon={SquarePen} size="lg" weight="regular" />
+                <AppIcon icon={SquarePen} size="xl" weight="regular" />
               </button>
             )}
 
@@ -164,7 +164,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                 title={t('nav_game', 'Play Game')}
                 className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
               >
-                <AppIcon icon={Gamepad2} size="lg" />
+                <AppIcon icon={Gamepad2} size="xl" />
               </button>
             )}
 
@@ -176,7 +176,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
               title={t('search', 'Search')}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
-              <AppIcon icon={Search} size="lg" />
+              <AppIcon icon={Search} size="xl" />
             </button>
 
             <button
@@ -186,7 +186,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
               aria-label={t('notifications_title', 'Activity & Notifications')}
               className="relative min-w-[44px] min-h-[44px] flex items-center justify-center text-black dark:text-white bg-transparent border-0 p-0 cursor-pointer active:opacity-50 transition-opacity focus-visible:outline-none"
             >
-              <AppIcon icon={Heart} size="lg" />
+              <AppIcon icon={Heart} size="xl" />
               {unreadNotificationsCount > 0 && (
                 <span className="absolute top-1.5 end-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
@@ -396,7 +396,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                       >
                         <AppIcon
                           icon={Heart}
-                          size={18}
+                          size="md"
                           active={isLiked}
                           filledWhenActive={isLiked}
                           className={isLiked ? 'text-[#FF3B30]' : ''}
@@ -410,7 +410,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                         aria-label={t('comments', 'Comments')}
                         className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer ios-press"
                       >
-                        <AppIcon icon={MessageCircle} size={18} />
+                        <AppIcon icon={MessageCircle} size="md" />
                         <span className="tabular-nums">{post.commentsCount}</span>
                       </button>
 
@@ -422,7 +422,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                           post.isReposted ? 'text-[#0A84FF]' : 'text-[#636366] dark:text-[#98989D]'
                         }`}
                       >
-                        <AppIcon icon={Repeat2} size={18} active={post.isReposted} />
+                        <AppIcon icon={Repeat2} size="md" active={post.isReposted} />
                         <span className="tabular-nums">{post.sharesCount}</span>
                       </button>
                     </div>
@@ -437,7 +437,7 @@ export const PulseView: React.FC<PulseViewProps> = React.memo(({
                     >
                       <AppIcon
                         icon={Bookmark}
-                        size={18}
+                        size="md"
                         active={Boolean(post.isSaved)}
                         filledWhenActive={Boolean(post.isSaved)}
                       />

@@ -69,7 +69,6 @@ import {
   EmptyState,
   FullScreenScreen,
   InsetGroupedSection,
-  IosLargeTitle,
   IosNavHeader,
   IosSettingIcon,
   SegmentedControl,
@@ -598,19 +597,14 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         <EdgeSwipeBack onBack={onBack}>
           <IosNavHeader
             title={t('settings_title', 'Settings')}
-            largeTitle={t('settings_title', 'Settings')}
+            alwaysShowTitle
             scrolled={isScrolled}
             left={<BackButton id="settings-back-btn" onClick={onBack} />}
             unscrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
             scrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
           />
 
-          <main className="w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-6 pt-1">
-            <IosLargeTitle
-              title={t('settings_title', 'Settings')}
-              collapsed={isScrolled}
-            />
-
+          <main className="w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-6 pt-2">
             {/* 1. Account */}
             <InsetGroupedSection
               variant="plain"

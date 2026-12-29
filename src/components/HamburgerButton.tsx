@@ -50,7 +50,7 @@ export const HamburgerButton: React.FC<HamburgerButtonProps> = ({
       aria-haspopup={ariaHaspopup}
       className={`min-w-[44px] min-h-[44px] -me-[7px] rounded-full inline-flex items-center justify-center p-0 bg-transparent border-0 shadow-none text-[#0A84FF] hover:opacity-75 transition-opacity duration-150 cursor-pointer select-none shrink-0 focus-visible:outline-none ${className}`}
     >
-      <AppIcon icon={Menu} size="lg" weight="medium" />
+      <AppIcon icon={Menu} size="xl" weight="medium" />
     </button>
   );
 };

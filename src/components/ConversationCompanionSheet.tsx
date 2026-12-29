@@ -1,13 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
-import {
-  CompanionPetAccessoryId,
-  CompanionPetSpecies,
-  SocialConversation,
-  User,
-} from '../types';
-import { normalizeCompanionPetState } from '../utils/companionPet';
-import { BottomSheet } from './ui';
+import { ChatPetAccessoryId, SocialConversation, StreakPetSpecies, User } from '../types';
+import { resolveConversationCompanion } from '../utils/streaks';
+import { AppIcon, BottomSheet } from './ui';
 import { useLanguage } from '../utils/i18n';
 import { InteractiveStreakSprite } from './StreakPetCompanion';
 
@@ -17,20 +12,18 @@ interface ConversationCompanionSheetProps {
   conversation: SocialConversation | null;
   currentUser: User;
   externalReactionNonce?: number;
-  externalReactionType?: 'happy' | 'playful' | 'pet';
   onInteract?: (payload: {
     conversationId: string;
-    action: 'pat' | 'feed' | 'play' | 'nap' | 'equip' | 'rename' | 'species';
-    accessoryId?: CompanionPetAccessoryId;
+    action: 'pet' | 'feed' | 'equip' | 'rename' | 'species' | 'restore';
+    accessoryId?: ChatPetAccessoryId;
     name?: string;
-    species?: CompanionPetSpecies;
+    species?: StreakPetSpecies;
   }) => Promise<void> | void;
 }
 
 /**
- * Minimal, serene Shared Cat Companion view.
- * No XP meters, no energy/happiness bars, no level badges, no dashboards.
- * Just the expressive animated black cat and its optional editable name.
+ * Minimal, serene Shared Maltese Puppy Companion sheet synced directly
+ * with the canonical conversation companion model.
  */
 export const ConversationCompanionSheet: React.FC<
   ConversationCompanionSheetProps
@@ -38,8 +31,8 @@ export const ConversationCompanionSheet: React.FC<
   isOpen,
   onClose,
   conversation,
+  currentUser,
   externalReactionNonce = 0,
-  externalReactionType = 'happy',
   onInteract,
 }) => {
   const { t } = useLanguage();
@@ -47,7 +40,7 @@ export const ConversationCompanionSheet: React.FC<
   const [draftName, setDraftName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  const companion = normalizeCompanionPetState(conversation?.companionPet);
+  const companion = resolveConversationCompanion(conversation, currentUser.id);
 
   useEffect(() => {
     setDraftName(companion.name);
@@ -79,24 +72,28 @@ export const ConversationCompanionSheet: React.FC<
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title={t('shared_companion_pet', 'Shared Companion Pet')}
+      title={t('shared_companion_pet', 'Shared Puppy Companion')}
     >
       <div
         className="px-6 pt-8 pb-12 flex flex-col items-center justify-center text-center"
         data-testid="conversation-companion-sheet"
       >
-        {/* Pure, spacious animated Ember Fox / Marshmallow Flame Sprite */}
         <InteractiveStreakSprite
           size={156}
-          streakDays={conversation.chatStreak?.currentStreak || 0}
-          status={conversation.chatStreak?.currentStreak ? 'active' : 'inactive'}
+          streakDays={companion.streakDays}
+          status={companion.status}
+          stage={companion.stage}
+          species={companion.species}
+          accessory={companion.equippedClothing}
+          mood={companion.mood}
+          isFrozen={companion.isFrozen}
           testId="companion-hero-tap-btn"
-          ariaLabel={t('tap_to_pat', 'Tap to pat')}
+          ariaLabel={t('tap_to_pat', 'Tap to pet')}
           externalReactionNonce={externalReactionNonce}
           onSyncAction={
             onInteract
-              ? (action) => {
-                  onInteract({ conversationId: conversation.id, action });
+              ? () => {
+                  onInteract({ conversationId: conversation.id, action: 'pet' });
                 }
               : undefined
           }
@@ -106,7 +103,7 @@ export const ConversationCompanionSheet: React.FC<
         {/* Quiet inline editable name */}
         <div className="mt-5 w-full flex flex-col items-center">
           {isEditingName ? (
-            <div className="flex items-center justify-center gap-2 max-w-[240px] w-full">
+            <div className="flex items-center justify-center gap-2 max-w-[260px] w-full">
               <input
                 type="text"
                 data-testid="companion-name-input"
@@ -119,20 +116,20 @@ export const ConversationCompanionSheet: React.FC<
                   if (e.key === 'Escape') setIsEditingName(false);
                 }}
                 aria-label={t('companion_name_label', 'Companion name')}
-                className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[16px] text-black dark:text-white outline-none text-center"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[16px] text-black dark:text-white outline-none text-center"
               />
               <button
                 type="button"
                 data-testid="companion-name-save-btn"
                 disabled={isSaving || !draftName.trim()}
                 onClick={handleSaveName}
-                className="px-4 py-1.5 rounded-full bg-black dark:bg-white text-white dark:text-black text-[14px] font-semibold cursor-pointer disabled:opacity-40"
+                className="min-h-[44px] px-4 py-2 rounded-full bg-black dark:bg-white text-white dark:text-black text-[14px] font-semibold cursor-pointer disabled:opacity-40"
               >
                 {t('save_label', 'Save')}
               </button>
             </div>
           ) : (
-            <div className="inline-flex items-center gap-1.5">
+            <div className="inline-flex items-center gap-1">
               <h3
                 data-testid="companion-name-heading"
                 className="text-[20px] font-semibold text-black dark:text-white tracking-tight"
@@ -148,9 +145,9 @@ export const ConversationCompanionSheet: React.FC<
                     setDraftName(companion.name);
                     setIsEditingName(true);
                   }}
-                  className="p-1.5 text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer transition-colors"
+                  className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white cursor-pointer transition-colors"
                 >
-                  <Pencil className="w-3.5 h-3.5" />
+                  <AppIcon icon={Pencil} size={15} />
                 </button>
               )}
             </div>

@@ -828,13 +828,19 @@ export const socialApi = {
   interactWithChatPet: (payload: {
     conversationId: string;
     userId: string;
-    action: 'pet' | 'equip' | 'rename';
+    action: 'pet' | 'feed' | 'equip' | 'rename' | 'species' | 'restore';
     accessoryId?: ChatPetAccessoryId;
     name?: string;
+    species?: 'maltese_pup' | 'ember_fox';
+    clientDateKey?: string;
   }) =>
     apiJson<{
       success: boolean;
       petState: ChatPetState;
+      chatStreak?: ChatStreakState;
+      xpGained?: number;
+      leveledUp?: boolean;
+      cooldownRemainingMs?: number;
     }>('/api/messages/pet/interact', {
       method: 'POST',
       body: JSON.stringify(payload),

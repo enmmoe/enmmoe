@@ -116,9 +116,9 @@ export const IosNavHeader: React.FC<IosNavHeaderProps> = ({
       } ${className}`}
     >
       <div
-        className={`${maxWidthClass} mx-auto h-[44px] sm:h-[48px] px-4 flex items-center justify-between gap-2`}
+        className={`${maxWidthClass} mx-auto h-[44px] sm:h-[48px] px-3 sm:px-4 flex items-center justify-between gap-2`}
       >
-        <div className="min-w-[68px] shrink-0 flex items-center justify-start">
+        <div className="min-w-[44px] shrink-0 flex items-center justify-start">
           {left}
         </div>
 
@@ -138,7 +138,7 @@ export const IosNavHeader: React.FC<IosNavHeaderProps> = ({
           ) : null}
         </div>
 
-        <div className="min-w-[68px] shrink-0 flex items-center justify-end gap-0.5">
+        <div className="min-w-[44px] shrink-0 flex items-center justify-end gap-0.5">
           {right}
         </div>
       </div>
