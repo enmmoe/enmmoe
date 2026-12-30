@@ -866,7 +866,7 @@ export const socialApi = {
     }),
 
   markConversationRead: (conversationId: string, readerId: string) =>
-    apiJson<{ success: boolean; receiptVisible: boolean; seenAt: number }>('/api/messages/read', {
+    apiJson<{ success: boolean; receiptVisible: boolean; seenAt?: number; blockedByRequest?: boolean }>('/api/messages/read', {
       method: 'POST',
       body: JSON.stringify({ conversationId, readerId }),
     }),

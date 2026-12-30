@@ -817,9 +817,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
 
                       <div className="w-12 h-16 rounded-xl overflow-hidden shrink-0 bg-[#F2F2F7] dark:bg-[#1C1C1E]">
                         <SmartImage
-                          src={series.coverUrl}
+                          src={series.coverUrl || series.bannerUrl}
+                          fallbackSrc={series.bannerUrl}
+                          fallbackVariant="poster"
                           alt={series.title}
-                          imageVariant="cover"
+                          imageVariant={series.coverUrl ? 'cover' : 'banner'}
                           aspectClassName="w-full h-full"
                         />
                       </div>
@@ -945,6 +947,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                       title={series.title}
                       subtitle={formatSeriesSubtitle(series)}
                       coverImage={series.coverUrl}
+                      fallbackCoverImage={series.bannerUrl}
                       onClick={() => handleOpenSeries(series)}
                     />
                   ))}

@@ -104,9 +104,11 @@ const HomePosterCard: React.FC<HomePosterCardProps> = ({
     >
       <div className="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E] mb-2.5">
         <SmartImage
-          src={item.coverUrl}
+          src={item.coverUrl || item.bannerUrl}
+          fallbackSrc={item.bannerUrl}
+          fallbackVariant="poster"
           alt={item.title}
-          imageVariant="cover"
+          imageVariant={item.coverUrl ? 'cover' : 'banner'}
           loading={priorityLoad ? 'eager' : 'lazy'}
           aspectClassName="w-full h-full"
           className="object-cover object-[center_14%] transition-transform duration-500 ease-out group-hover:scale-[1.03]"
@@ -220,33 +222,36 @@ const FeaturedPosterSlide: React.FC<FeaturedPosterSlideProps> = ({
       {hasDistinctBanner ? (
         <>
           <SmartImage
-            src={item.coverUrl}
+            src={item.coverUrl || item.bannerUrl}
+            fallbackSrc={item.bannerUrl}
+            fallbackVariant="hero-poster"
             alt={item.title}
-            imageVariant="cover"
+            imageVariant={item.coverUrl ? 'cover' : 'banner'}
             loading="eager"
             aspectClassName="w-full h-full sm:hidden"
             className="object-cover object-[center_14%] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-            fallbackText={item.title}
           />
           <SmartImage
-            src={item.bannerUrl}
+            src={item.bannerUrl || item.coverUrl}
+            fallbackSrc={item.coverUrl}
+            fallbackVariant="hero-poster"
             alt={item.title}
-            imageVariant="banner"
+            imageVariant={item.bannerUrl ? 'banner' : 'cover'}
             loading="eager"
             aspectClassName="hidden sm:block w-full h-full"
             className="object-cover object-[center_20%] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-            fallbackText={item.title}
           />
         </>
       ) : (
         <SmartImage
-          src={item.coverUrl}
+          src={item.coverUrl || item.bannerUrl}
+          fallbackSrc={item.bannerUrl}
+          fallbackVariant="hero-poster"
           alt={item.title}
-          imageVariant="cover"
+          imageVariant={item.coverUrl ? 'cover' : 'banner'}
           loading="eager"
           aspectClassName="w-full h-full"
           className="object-cover object-[center_14%] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-          fallbackText={item.title}
         />
       )}
 

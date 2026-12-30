@@ -216,14 +216,14 @@ const MessagesRouteSkeleton: React.FC = () => (
 );
 
 const SettingsRouteSkeleton: React.FC = () => (
-  <div className="min-h-full w-full bg-[#F2F2F7] dark:bg-black pt-safe" aria-busy="true">
-    <div className="h-[48px] px-4 flex items-center justify-between border-b-[0.5px] border-black/[0.06] dark:border-white/[0.08] bg-[#F2F2F7]/85 dark:bg-black/85 backdrop-blur-xl">
+  <div className="min-h-full w-full bg-[#FFFFFF] dark:bg-[#000000] pt-safe" aria-busy="true">
+    <div className="h-[48px] px-4 flex items-center justify-between bg-[#FFFFFF] dark:bg-[#000000]">
       <SkeletonBox className="h-5 w-14 rounded-md" />
       <SkeletonBox className="h-5 w-24 rounded-md" />
       <div className="w-14" />
     </div>
     <div className="max-w-2xl mx-auto px-4 py-5 space-y-5">
-      <div className="rounded-2xl bg-white dark:bg-[#1C1C1E] p-3.5 space-y-3.5">
+      <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#000000] p-3.5 space-y-3.5">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="flex items-center gap-3">
             <SkeletonBox className="w-7 h-7 rounded-[7px] shrink-0" />
@@ -1032,6 +1032,7 @@ function AppContent() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const activeConvIdRef = useRef<string>('');
+  const inFlightReadConvRef = useRef<Set<string>>(new Set());
   const userRef = useRef<User>(user);
   const hydratedUserIdRef = useRef<string | null>(null);
   const authGenerationRef = useRef<number>(0);
@@ -1863,8 +1864,6 @@ function AppContent() {
 
             if (!foundConv) {
               hydrateFromServer(me.id);
-            } else if (incomingMsg.senderId !== me.id && isViewingNow && !isUnacceptedRequest) {
-              socialApi.markConversationRead(convId, me.id).catch(() => {});
             }
             return;
           }
@@ -3505,37 +3504,105 @@ function AppContent() {
     }
   };
 
-  // Mark active conversation read & broadcast real receipt via backend (NEVER for unaccepted requests)
+  // Mark active conversation read & process real receipt response (NEVER for unaccepted requests)
+  const activeConvReadTarget = activeConversationId
+    ? conversations.find((c) => c.id === activeConversationId)
+    : undefined;
+  const activeConvIsUnacceptedRequest = Boolean(
+    activeConvReadTarget?.isRequest && activeConvReadTarget?.requestStatus !== 'accepted'
+  );
+  const activeConvHasUnread = Boolean(
+    activeConvReadTarget &&
+      !activeConvIsUnacceptedRequest &&
+      (activeConvReadTarget.unreadCount > 0 ||
+        (activeConvReadTarget.messages || []).some((m) => {
+          if (m.senderId === user.id) return false;
+          if (m.status === 'sent' || m.status === 'sending') return true;
+          return user.readReceiptsEnabled !== false && m.status !== 'read';
+        }))
+  );
+
   useEffect(() => {
-    if (!activeConversationId) return;
-    const targetConv = conversationsRef.current.find((c) => c.id === activeConversationId);
-    if (!targetConv || (targetConv.isRequest && targetConv.requestStatus !== 'accepted')) {
+    if (!activeConversationId || !activeConvReadTarget || activeConvIsUnacceptedRequest) {
       return;
     }
+    if (!activeConvHasUnread) return;
+    if (inFlightReadConvRef.current.has(activeConversationId)) return;
 
-    setConversations((prev) =>
-      prev.map((c) => {
-        if (c.id !== activeConversationId) return c;
-        if (c.isRequest && c.requestStatus !== 'accepted') return c;
-        const msgList = c.messages || [];
-        const hasUnread =
-          c.unreadCount > 0 || msgList.some((m) => m.senderId !== user.id && m.status !== 'read');
-        if (!hasUnread) return c;
-        return {
-          ...c,
-          unreadCount: 0,
-          messages: msgList.map((m) =>
-            m.senderId !== user.id ? { ...m, status: 'read' as const } : m
-          ),
-          lastMessage:
-            c.lastMessage && c.lastMessage.senderId !== user.id
-              ? { ...c.lastMessage, status: 'read' as const }
-              : c.lastMessage,
-        };
+    const convId = activeConversationId;
+    const readerId = user.id;
+    inFlightReadConvRef.current.add(convId);
+
+    socialApi
+      .markConversationRead(convId, readerId)
+      .then((res) => {
+        if (!res?.success || res.blockedByRequest) return;
+        const allowReceipt =
+          res.receiptVisible !== false && userRef.current.readReceiptsEnabled !== false;
+        const targetStatus: SocialMessage['status'] = allowReceipt ? 'read' : 'delivered';
+        const nextSeenAt =
+          allowReceipt && typeof res.seenAt === 'number' ? res.seenAt : undefined;
+
+        setConversations((prev) =>
+          prev.map((c) => {
+            if (c.id !== convId) return c;
+            if (c.isRequest && c.requestStatus !== 'accepted') return c;
+            let messagesChanged = false;
+            const nextMessages = (c.messages || []).map((m) => {
+              if (m.senderId === readerId) return m;
+              if (m.status === 'read' && (!allowReceipt || m.seenAt === nextSeenAt)) {
+                return m;
+              }
+              if (m.status === targetStatus && m.seenAt === nextSeenAt) {
+                return m;
+              }
+              messagesChanged = true;
+              return {
+                ...m,
+                status: targetStatus,
+                seenAt: nextSeenAt,
+              };
+            });
+            const lastMsg = c.lastMessage;
+            const nextLastMessage =
+              lastMsg &&
+              lastMsg.senderId !== readerId &&
+              !(lastMsg.status === 'read' && (!allowReceipt || lastMsg.seenAt === nextSeenAt)) &&
+              !(lastMsg.status === targetStatus && lastMsg.seenAt === nextSeenAt)
+                ? {
+                    ...lastMsg,
+                    status: targetStatus,
+                    seenAt: nextSeenAt,
+                  }
+                : lastMsg;
+            if (
+              c.unreadCount === 0 &&
+              !messagesChanged &&
+              nextLastMessage === lastMsg
+            ) {
+              return c;
+            }
+            return {
+              ...c,
+              unreadCount: 0,
+              messages: messagesChanged ? nextMessages : c.messages,
+              lastMessage: nextLastMessage,
+            };
+          })
+        );
       })
-    );
-    socialApi.markConversationRead(activeConversationId, user.id).catch(() => {});
-  }, [activeConversationId, user.id]);
+      .catch(() => {})
+      .finally(() => {
+        inFlightReadConvRef.current.delete(convId);
+      });
+  }, [
+    activeConversationId,
+    activeConvReadTarget?.id,
+    activeConvIsUnacceptedRequest,
+    activeConvHasUnread,
+    user.id,
+    user.readReceiptsEnabled,
+  ]);
 
   const handleReactMessage = (convId: string, messageId: string, emoji: string) => {
     setConversations((prev) =>
@@ -4927,7 +4994,7 @@ function AppContent() {
                 animate={{ x: 0, opacity: 1 }}
                 exit={getRoutePushExit(isRtl)}
                 transition={IOS_TRANSITION_ROUTE}
-                className="absolute inset-0 z-20 overflow-y-auto bg-[#F2F2F7] dark:bg-black"
+                className="absolute inset-0 z-20 overflow-y-auto bg-[#FFFFFF] dark:bg-[#000000]"
               >
                 <ChunkErrorBoundary
                   fallbackTitle={t('settings_title', 'Settings')}
@@ -4936,7 +5003,7 @@ function AppContent() {
                     SettingsView.reset();
                   }}
                   onDismiss={goBack}
-                  className="min-h-full bg-[#F2F2F7] dark:bg-black"
+                  className="min-h-full bg-[#FFFFFF] dark:bg-[#000000]"
                 >
                   <Suspense fallback={<SettingsRouteSkeleton />}>
                     <SettingsView

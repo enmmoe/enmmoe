@@ -143,6 +143,14 @@ export function hydrateImageKitEndpoint(): Promise<string | null> {
         (data?.storage?.provider === 'imagekit' ? data?.storage?.cdnBaseUrl : null);
       const normalized = setConfiguredImageKitEndpoint(endpointRaw);
       cachedPublicMediaEndpoint = normalized;
+      if (
+        normalized &&
+        typeof window !== 'undefined' &&
+        typeof window.dispatchEvent === 'function' &&
+        typeof CustomEvent === 'function'
+      ) {
+        window.dispatchEvent(new CustomEvent('enmmoe:media-prefs-changed'));
+      }
       return normalized;
     } catch {
       return null;

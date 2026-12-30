@@ -12,7 +12,7 @@ export const HeroBannerSkeleton: React.FC = () => (
 
 export const BookCardSkeleton: React.FC<{ horizontal?: boolean }> = ({ horizontal = false }) => (
   <div className={horizontal ? 'w-[146px] sm:w-[164px] shrink-0' : 'w-full'}>
-    <div className="aspect-[2/3] rounded-[14px] ios-skeleton mb-2.5" />
+    <div className="aspect-[3/4] rounded-[14px] ios-skeleton mb-2.5" />
     <div className="h-4 w-4/5 rounded-md ios-skeleton mb-1.5" />
     <div className="h-3 w-3/5 rounded-md ios-skeleton" />
   </div>

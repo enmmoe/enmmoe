@@ -128,6 +128,118 @@ export function formatLocalizedDate(
   }
 }
 
+export function formatLocalizedCompactTime(
+  value: string | number | Date,
+  lang: LanguageCode,
+  justNowLabel: string
+): string {
+  try {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const now = new Date();
+    const diffSec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
+    if (diffSec < 60) return justNowLabel;
+    const locale = getIntlLocale(lang);
+    const fmtUnit = (amount: number, unit: 'minute' | 'hour' | 'day' | 'week') => {
+      try {
+        return new Intl.NumberFormat(locale, {
+          style: 'unit',
+          unit,
+          unitDisplay: 'narrow',
+        }).format(amount);
+      } catch {
+        return formatLocalizedDate(date, lang);
+      }
+    };
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return fmtUnit(diffMin, 'minute');
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return fmtUnit(diffHr, 'hour');
+    const diffDays = Math.floor(diffHr / 24);
+    if (diffDays < 7) return fmtUnit(diffDays, 'day');
+    if (diffDays < 30) return fmtUnit(Math.floor(diffDays / 7), 'week');
+    return formatLocalizedDate(
+      date,
+      lang,
+      date.getFullYear() === now.getFullYear()
+        ? { month: 'short', day: 'numeric' }
+        : { month: 'short', day: 'numeric', year: 'numeric' }
+    );
+  } catch {
+    return '';
+  }
+}
+
+export function getLocalCalendarDateKey(value: string | number | Date): string {
+  try {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  } catch {
+    return '';
+  }
+}
+
+export function getLocalCalendarDayDiff(
+  value: string | number | Date,
+  now: Date = new Date()
+): number | null {
+  try {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    return Math.round((startOfToday.getTime() - startOfDate.getTime()) / 86_400_000);
+  } catch {
+    return null;
+  }
+}
+
+export function formatLocalizedChatDateSeparator(
+  value: string | number | Date,
+  lang: LanguageCode,
+  yesterdayLabel: string,
+  now: Date = new Date()
+): string {
+  try {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const dayDiff = getLocalCalendarDayDiff(date, now);
+    const locale = getIntlLocale(lang);
+    const timeStr = formatLocalizedTime(date, lang, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+
+    if (dayDiff === 0) {
+      return timeStr;
+    }
+    if (dayDiff === 1) {
+      return `${yesterdayLabel} ${timeStr}`;
+    }
+    if (dayDiff !== null && dayDiff >= 2 && dayDiff < 7) {
+      const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' })
+        .format(date)
+        .toLocaleUpperCase(locale);
+      return `${weekday} ${timeStr}`;
+    }
+
+    return formatLocalizedDate(
+      date,
+      lang,
+      date.getFullYear() === now.getFullYear()
+        ? { month: 'short', day: 'numeric' }
+        : { month: 'short', day: 'numeric', year: 'numeric' }
+    );
+  } catch {
+    return '';
+  }
+}
+
 export function formatLocalizedNumber(value: number, lang: LanguageCode): string {
   try {
     return new Intl.NumberFormat(getIntlLocale(lang)).format(value);

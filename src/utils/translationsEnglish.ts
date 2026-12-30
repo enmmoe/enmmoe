@@ -1275,5 +1275,18 @@ export const ENGLISH_TRANSLATIONS: Record<string, string> = {
   "restore_streak_cta": "Restore",
   "thaw_streak_cta": "Thaw",
   "streak_frozen_restore_desc": "Your puppy is frozen in ice. Restore your {days}d streak now or both send a message today to thaw.",
-  "streak_frozen_message_desc": "Your puppy is frozen in ice. Send messages with {name} today to thaw and restart your streak."
+  "streak_frozen_message_desc": "Your puppy is frozen in ice. Send messages with {name} today to thaw and restart your streak.",
+  "sent_a_photo": "Sent a photo",
+  "sent_a_video": "Sent a video",
+  "sent_a_voice_message": "Sent a voice message",
+  "sent_a_gif": "Sent a GIF",
+  "sent_a_sticker": "Sent a sticker",
+  "sent_a_file": "Sent a file",
+  "unread_messages_count": "{count} unread",
+  "sent_just_now": "Sent just now",
+  "sent_minutes_ago": "Sent {count}m ago",
+  "sent_hours_ago": "Sent {count}h ago",
+  "sent_yesterday": "Sent yesterday",
+  "sent_on_date": "Sent {date}",
+  "yesterday_label": "YESTERDAY"
 };

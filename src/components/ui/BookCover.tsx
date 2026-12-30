@@ -6,6 +6,7 @@ export interface BookCoverProps {
   title: string;
   subtitle?: string;
   coverImage: string;
+  fallbackCoverImage?: string;
   badgeText?: string;
   progressPercent?: number;
   onClick: () => void;
@@ -17,6 +18,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
   title,
   subtitle,
   coverImage,
+  fallbackCoverImage,
   badgeText,
   progressPercent,
   onClick,
@@ -29,9 +31,11 @@ export const BookCover: React.FC<BookCoverProps> = ({
   >
     <div className="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-[#F2F2F7] dark:bg-[#1C1C1E] mb-2">
       <SmartImage
-        src={coverImage}
+        src={coverImage || fallbackCoverImage || ''}
+        fallbackSrc={fallbackCoverImage}
+        fallbackVariant="poster"
         alt={title}
-        imageVariant="cover"
+        imageVariant={coverImage ? 'cover' : 'banner'}
         aspectClassName="w-full h-full"
         className="object-cover object-[center_14%] transition-transform duration-300 ease-out group-hover:scale-[1.03]"
         fallbackText={title}

@@ -1873,7 +1873,9 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                 >
                   <div className="w-16 h-11 rounded-lg overflow-hidden shrink-0 bg-[#F2F2F7] dark:bg-[#1C1C1E]">
                     <SmartImage
-                      src={ep.thumbnail}
+                      src={ep.thumbnail || webtoon.coverImage}
+                      fallbackSrc={webtoon.coverImage}
+                      fallbackVariant="poster"
                       alt={ep.title}
                       imageVariant="thumbnail"
                       aspectClassName="w-full h-full"
@@ -2004,6 +2006,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
             <div className="relative rounded-[20px] overflow-hidden aspect-[16/10] bg-[#F2F2F7] dark:bg-[#1C1C1E]">
               <SmartImage
                 src={webtoon.bannerImage || webtoon.coverImage}
+                fallbackSrc={webtoon.coverImage}
+                fallbackVariant="hero-poster"
                 alt={webtoon.title}
                 imageVariant={webtoon.bannerImage ? 'banner' : 'cover'}
                 aspectClassName="w-full h-full"
@@ -2369,7 +2373,9 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                     >
                       <div className="w-20 h-14 rounded-xl overflow-hidden shrink-0 bg-[#F2F2F7] dark:bg-[#1C1C1E] relative">
                         <SmartImage
-                          src={ep.thumbnail}
+                          src={ep.thumbnail || webtoon.coverImage}
+                          fallbackSrc={webtoon.coverImage}
+                          fallbackVariant="poster"
                           alt={ep.title}
                           imageVariant="thumbnail"
                           aspectClassName="w-full h-full"

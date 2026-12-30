@@ -59,7 +59,16 @@ import {
 } from '../types';
 import { INITIAL_CREATORS } from '../data/socialMockData';
 import { IS_PRODUCTION_BUILD } from '../utils/socialSync';
-import { formatLocalizedTime, useLanguage } from '../utils/i18n';
+import {
+  formatLocalizedChatDateSeparator,
+  formatLocalizedCompactTime,
+  formatLocalizedDate,
+  formatLocalizedTime,
+  getLocalCalendarDateKey,
+  getLocalCalendarDayDiff,
+  useLanguage,
+} from '../utils/i18n';
+import type { LanguageCode } from '../utils/languages';
 import { translateMessageText } from '../utils/translator';
 import { triggerHaptic } from '../utils/telegram';
 import { safeStorage } from '../utils/storage';
@@ -216,18 +225,13 @@ export function formatChatTimestamp(timestamp: number): string {
   return formatClockTime(timestamp);
 }
 
-export function formatCompactRequestTime(timestamp: number): string {
+export function formatCompactRequestTime(
+  timestamp: number,
+  lang: LanguageCode = 'en',
+  justNowLabel = ''
+): string {
   if (!timestamp || isNaN(timestamp)) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (diffSec < 60) return 'now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h`;
-  const diffDays = Math.floor(diffHr / 24);
-  if (diffDays < 7) return `${diffDays}d`;
-  const diffWeeks = Math.floor(diffDays / 7);
-  return `${diffWeeks}w`;
+  return formatLocalizedCompactTime(timestamp, lang, justNowLabel);
 }
 
 export interface DeleteMessageDialogConfig {
@@ -597,6 +601,85 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
 
   const readReceipts = currentUser.readReceiptsEnabled !== false;
   const typingIndicatorsEnabled = currentUser.typingIndicatorsEnabled !== false;
+
+  const getMessageAttachmentLabel = (msg: SocialMessage, isOutgoing: boolean): string => {
+    if (msg.isForwarded || msg.forwardedFrom) {
+      return isOutgoing
+        ? t('you_forwarded_message', 'You forwarded a message')
+        : t('forwarded_message_label', 'Forwarded message');
+    }
+    switch (msg.mediaType) {
+      case 'image':
+        return t('sent_a_photo', 'Sent a photo');
+      case 'video':
+        return t('sent_a_video', 'Sent a video');
+      case 'voice':
+        return t('sent_a_voice_message', 'Sent a voice message');
+      case 'gif':
+        return t('sent_a_gif', 'Sent a GIF');
+      case 'sticker':
+        return t('sent_a_sticker', 'Sent a sticker');
+      case 'file':
+        return t('sent_a_file', 'Sent a file');
+      default:
+        return t('sent_an_attachment', 'Sent an attachment');
+    }
+  };
+
+  const formatOutgoingSentPreview = (timestamp?: number): string => {
+    if (!timestamp || Number.isNaN(timestamp)) return t('sent', 'Sent');
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return t('sent', 'Sent');
+    const now = new Date();
+    const diffSec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
+    if (diffSec < 60) {
+      return t('sent_just_now', 'Sent just now');
+    }
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) {
+      return t('sent_minutes_ago', 'Sent {count}m ago', { count: diffMin });
+    }
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) {
+      return t('sent_hours_ago', 'Sent {count}h ago', { count: diffHr });
+    }
+    const dayDiff = getLocalCalendarDayDiff(date, now);
+    if (dayDiff === 1) {
+      return t('sent_yesterday', 'Sent yesterday');
+    }
+    const dateLabel = formatLocalizedDate(
+      date,
+      language,
+      date.getFullYear() === now.getFullYear()
+        ? { month: 'short', day: 'numeric' }
+        : { month: 'short', day: 'numeric', year: 'numeric' }
+    );
+    return dateLabel
+      ? t('sent_on_date', 'Sent {date}', { date: dateLabel })
+      : t('sent', 'Sent');
+  };
+
+  const renderOutgoingInboxPreview = (msg: SocialMessage) => {
+    if (msg.status === 'failed') {
+      return (
+        <span className="text-[#FF3B30] font-normal">
+          {t('message_not_sent', 'Not sent')}
+        </span>
+      );
+    }
+    if (msg.status === 'sending') {
+      return (
+        <span className="text-[#636366] dark:text-[#98989D] font-normal">
+          {t('sending', 'Sending...')}
+        </span>
+      );
+    }
+    return (
+      <span className="text-[#636366] dark:text-[#98989D] font-normal">
+        {formatOutgoingSentPreview(msg.timestamp)}
+      </span>
+    );
+  };
 
   // Inspected profile modal
   const [isProfileOverviewOpen, setIsProfileOverviewOpen] = useState(false);
@@ -1489,12 +1572,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
       if (inboxFilter === 'unread') return conv.unreadCount > 0;
       if (inboxFilter === 'unanswered') {
         const last = conv.lastMessage;
-        return Boolean(
-          last &&
-            last.senderId !== currentUser.id &&
-            last.senderId !== 'user-me' &&
-            last.senderId !== 'user'
-        );
+        return Boolean(last && last.senderId !== currentUser.id);
       }
       if (inboxFilter === 'verified') {
         return (conv.participants || []).some((p) => Boolean(p.isVerified));
@@ -1688,8 +1766,13 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             conv.lastMessage.senderId !== currentUser.id &&
                             conv.lastMessage.status !== 'read'
                         );
+                      const isLastMsgMine = conv.lastMessage?.senderId === currentUser.id;
                       const timeStr = conv.lastMessage?.timestamp
-                        ? formatCompactRequestTime(conv.lastMessage.timestamp)
+                        ? formatLocalizedCompactTime(
+                            conv.lastMessage.timestamp,
+                            language,
+                            t('just_now', 'Just now')
+                          )
                         : '';
 
                       return (
@@ -1745,17 +1828,31 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   : 'text-[#636366] dark:text-[#98989D]'
                               }`}
                             >
-                              <span className="truncate min-w-0">
-                                {conv.lastMessage?.text ? (
-                                  <EmojiText text={conv.lastMessage.text} emojiSize={14} />
-                                ) : (
-                                  t('sent_a_message', 'Sent a message')
-                                )}
-                              </span>
-                              {timeStr && (
-                                <span className="shrink-0 whitespace-nowrap text-[#636366] dark:text-[#98989D] font-normal tabular-nums">
-                                  · {timeStr}
+                              {isLastMsgMine && conv.lastMessage ? (
+                                <span className="truncate min-w-0">
+                                  {renderOutgoingInboxPreview(conv.lastMessage)}
                                 </span>
+                              ) : (
+                                <>
+                                  <span className="truncate min-w-0">
+                                    {conv.lastMessage?.text ? (
+                                      <EmojiText text={conv.lastMessage.text} emojiSize={14} />
+                                    ) : conv.lastMessage &&
+                                      (conv.lastMessage.isForwarded ||
+                                        conv.lastMessage.forwardedFrom ||
+                                        conv.lastMessage.mediaUrl ||
+                                        conv.lastMessage.mediaType) ? (
+                                      getMessageAttachmentLabel(conv.lastMessage, false)
+                                    ) : (
+                                      t('sent_a_message', 'Sent a message')
+                                    )}
+                                  </span>
+                                  {timeStr && (
+                                    <span className="shrink-0 whitespace-nowrap text-[#636366] dark:text-[#98989D] font-normal tabular-nums">
+                                      · {timeStr}
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
@@ -1820,8 +1917,13 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             reqConv.lastMessage.senderId !== currentUser.id &&
                             reqConv.lastMessage.status !== 'read'
                         );
+                      const isLastMsgMine = reqConv.lastMessage?.senderId === currentUser.id;
                       const timeStr = reqConv.lastMessage?.timestamp
-                        ? formatCompactRequestTime(reqConv.lastMessage.timestamp)
+                        ? formatLocalizedCompactTime(
+                            reqConv.lastMessage.timestamp,
+                            language,
+                            t('just_now', 'Just now')
+                          )
                         : '';
 
                       return (
@@ -1878,17 +1980,31 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   : 'text-[#636366] dark:text-[#98989D]'
                               }`}
                             >
-                              <span className="truncate min-w-0">
-                                {reqConv.lastMessage?.text ? (
-                                  <EmojiText text={reqConv.lastMessage.text} emojiSize={14} />
-                                ) : (
-                                  t('sent_a_message', 'Sent a message')
-                                )}
-                              </span>
-                              {timeStr && (
-                                <span className="shrink-0 whitespace-nowrap text-[#636366] dark:text-[#98989D] font-normal tabular-nums">
-                                  · {timeStr}
+                              {isLastMsgMine && reqConv.lastMessage ? (
+                                <span className="truncate min-w-0">
+                                  {renderOutgoingInboxPreview(reqConv.lastMessage)}
                                 </span>
+                              ) : (
+                                <>
+                                  <span className="truncate min-w-0">
+                                    {reqConv.lastMessage?.text ? (
+                                      <EmojiText text={reqConv.lastMessage.text} emojiSize={14} />
+                                    ) : reqConv.lastMessage &&
+                                      (reqConv.lastMessage.isForwarded ||
+                                        reqConv.lastMessage.forwardedFrom ||
+                                        reqConv.lastMessage.mediaUrl ||
+                                        reqConv.lastMessage.mediaType) ? (
+                                      getMessageAttachmentLabel(reqConv.lastMessage, false)
+                                    ) : (
+                                      t('sent_a_message', 'Sent a message')
+                                    )}
+                                  </span>
+                                  {timeStr && (
+                                    <span className="shrink-0 whitespace-nowrap text-[#636366] dark:text-[#98989D] font-normal tabular-nums">
+                                      · {timeStr}
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
@@ -2287,30 +2403,17 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                   const isOnline = Boolean(p?.isOnline && !isPartnerBlocked);
                   const isPinned = pinnedConvs[conv.id] ?? Boolean(conv.isPinned);
                   const isMuted = mutedConvs[conv.id];
-                  const isLastMsgMine =
-                    conv.lastMessage?.senderId === currentUser.id ||
-                    conv.lastMessage?.senderId === 'user-me' ||
-                    conv.lastMessage?.senderId === 'user';
-                  const isSeen =
-                    Boolean(isLastMsgMine) &&
-                    !conv.isRequest &&
-                    conv.lastMessage?.status === 'read' &&
-                    readReceipts;
-                  const statusTime =
-                    isLastMsgMine && isSeen && conv.lastMessage?.seenAt
-                      ? formatLocalizedTime(conv.lastMessage.seenAt, language)
-                      : conv.lastMessage?.timestamp
-                      ? formatLocalizedTime(conv.lastMessage.timestamp, language)
-                      : '';
+                  const isLastMsgMine = conv.lastMessage?.senderId === currentUser.id;
+                  const statusTime = conv.lastMessage?.timestamp
+                    ? formatLocalizedCompactTime(
+                        conv.lastMessage.timestamp,
+                        language,
+                        t('just_now', 'Just now')
+                      )
+                    : '';
                   const hasUnread = conv.unreadCount > 0;
                   const isPartnerTyping =
                     !isPartnerBlocked && conv.isTyping && conv.typingUserId !== currentUser.id;
-                  const canShowRowStreak =
-                    (!conv.isRequest || conv.requestStatus === 'accepted') &&
-                    currentUser.showStreakBadges !== false;
-                  const rowCompanion = canShowRowStreak
-                    ? resolveConversationCompanion(conv, currentUser.id)
-                    : null;
 
                   return (
                     <div
@@ -2351,52 +2454,26 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             )}
                           </button>
 
-                          <div className="flex items-center gap-1 shrink-0">
-                            {canShowRowStreak && rowCompanion && (
-                              <StreakFlamePill
-                                testId={`inbox-streak-${conv.id}`}
-                                status={rowCompanion.status}
-                                streakDays={rowCompanion.streakDays}
-                                ariaLabel={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
-                                  level: rowCompanion.level,
-                                  days: rowCompanion.streakDays,
-                                })}
-                                title={t('streak_and_pet_btn', 'Shared pet Lv.{level} · {days}d streak', {
-                                  level: rowCompanion.level,
-                                  days: rowCompanion.streakDays,
-                                })}
-                                onClick={() => setStreakDetailConv(conv)}
-                              />
-                            )}
-                            {isPinned && (
-                              <AppIcon
-                                icon={Pin}
-                                size={12}
-                                label={t('pinned_label', 'Pinned')}
-                                className="text-[#636366] dark:text-[#98989D] rotate-45"
-                              />
-                            )}
-                            {isMuted && (
-                              <AppIcon
-                                icon={BellOff}
-                                size={12}
-                                label={t('muted', 'Muted')}
-                                className="text-[#636366] dark:text-[#98989D]"
-                              />
-                            )}
-
-                            {statusTime && (
-                              <span
-                                className={`ms-1 text-[12px] tabular-nums shrink-0 ${
-                                  hasUnread
-                                    ? 'text-black dark:text-white font-semibold'
-                                    : 'text-[#636366] dark:text-[#98989D]'
-                                }`}
-                              >
-                                {statusTime}
-                              </span>
-                            )}
-                          </div>
+                          {(isPinned || isMuted) && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              {isPinned && (
+                                <AppIcon
+                                  icon={Pin}
+                                  size={12}
+                                  label={t('pinned_label', 'Pinned')}
+                                  className="text-[#636366] dark:text-[#98989D] rotate-45"
+                                />
+                              )}
+                              {isMuted && (
+                                <AppIcon
+                                  icon={BellOff}
+                                  size={12}
+                                  label={t('muted', 'Muted')}
+                                  className="text-[#636366] dark:text-[#98989D]"
+                                />
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         <button
@@ -2404,8 +2481,8 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                           onClick={() => onSelectConversation(conv.id)}
                           className="w-full text-start flex items-center justify-between gap-2.5 mt-0.5 cursor-pointer"
                         >
-                          <p
-                            className={`text-[14px] leading-snug truncate min-w-0 flex-1 ${
+                          <div
+                            className={`flex items-center gap-1 min-w-0 flex-1 text-[14px] leading-snug ${
                               isPartnerTyping
                                 ? 'text-[#0A84FF] font-medium'
                                 : hasUnread
@@ -2414,53 +2491,40 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             }`}
                           >
                             {isPartnerTyping ? (
-                              t('typing', 'Typing...')
+                              <span className="truncate min-w-0">{t('typing', 'Typing...')}</span>
                             ) : isLastMsgMine && conv.lastMessage ? (
+                              <span className="truncate min-w-0">
+                                {renderOutgoingInboxPreview(conv.lastMessage)}
+                              </span>
+                            ) : (
                               <>
-                                <span
-                                  className={
-                                    conv.lastMessage.status === 'failed'
-                                      ? 'text-[#FF3B30] font-normal'
-                                      : 'text-[#636366] dark:text-[#98989D] font-normal'
-                                  }
-                                >
-                                  {conv.lastMessage.status === 'failed'
-                                    ? t('message_not_sent', 'Not sent')
-                                    : isSeen
-                                    ? t('seen', 'Seen')
-                                    : conv.lastMessage.status === 'delivered'
-                                    ? t('delivered', 'Delivered')
-                                    : conv.lastMessage.status === 'sending'
-                                    ? t('sending', 'Sending...')
-                                    : t('sent', 'Sent')}{' '}
-                                  ·{' '}
+                                <span className="truncate min-w-0">
+                                  {conv.lastMessage?.text ? (
+                                    <EmojiText text={conv.lastMessage.text} emojiSize={14} />
+                                  ) : conv.lastMessage &&
+                                    (conv.lastMessage.isForwarded ||
+                                      conv.lastMessage.forwardedFrom ||
+                                      conv.lastMessage.mediaUrl ||
+                                      conv.lastMessage.mediaType) ? (
+                                    getMessageAttachmentLabel(conv.lastMessage, false)
+                                  ) : (
+                                    t('start_conversation_prompt', 'Send a message to start the conversation.')
+                                  )}
                                 </span>
-                                {conv.lastMessage.text ? (
-                                  <EmojiText text={conv.lastMessage.text} emojiSize={14} />
-                                ) : (
-                                  <span>
-                                    {conv.lastMessage.isForwarded
-                                      ? t('you_forwarded_message', 'You forwarded a message')
-                                      : t('sent_an_attachment', 'Sent an attachment')}
+                                {conv.lastMessage && statusTime && (
+                                  <span className="shrink-0 whitespace-nowrap text-[#636366] dark:text-[#98989D] font-normal tabular-nums">
+                                    · {statusTime}
                                   </span>
                                 )}
                               </>
-                            ) : conv.lastMessage?.text ? (
-                              <EmojiText text={conv.lastMessage.text} emojiSize={14} />
-                            ) : conv.lastMessage?.isForwarded || conv.lastMessage?.mediaUrl ? (
-                              <span>
-                                {conv.lastMessage.isForwarded
-                                  ? t('forwarded_message_label', 'Forwarded message')
-                                  : t('sent_an_attachment', 'Sent an attachment')}
-                              </span>
-                            ) : (
-                              t('start_conversation_prompt', 'Send a message to start the conversation.')
                             )}
-                          </p>
+                          </div>
 
                           {hasUnread && (
                             <span
-                              aria-label={`${conv.unreadCount} unread`}
+                              aria-label={t('unread_messages_count', '{count} unread', {
+                                count: conv.unreadCount,
+                              })}
                               className="w-2.5 h-2.5 rounded-full bg-[#0A84FF] shrink-0"
                             />
                           )}
@@ -3240,22 +3304,34 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                 ) : (
                   (() => {
                     const msgs = activeConversation.messages || [];
-                    let lastOutgoingIndex = -1;
-                    for (let i = msgs.length - 1; i >= 0; i--) {
-                      if (msgs[i].senderId === currentUser.id) {
-                        lastOutgoingIndex = i;
-                        break;
-                      }
-                    }
+                    const nowDate = new Date();
+                    const yesterdayLabel = t('yesterday_label', 'YESTERDAY');
+                    let prevDateKey = '';
 
                     return msgs.map((msg, idx) => {
+                      const currentDateKey = getLocalCalendarDateKey(msg.timestamp);
+                      const showDateSeparator = Boolean(
+                        currentDateKey && currentDateKey !== prevDateKey
+                      );
+                      if (currentDateKey) {
+                        prevDateKey = currentDateKey;
+                      }
+                      const dateSeparatorText = showDateSeparator
+                        ? formatLocalizedChatDateSeparator(
+                            msg.timestamp,
+                            language,
+                            yesterdayLabel,
+                            nowDate
+                          )
+                        : '';
+
                       const isMine = msg.senderId === currentUser.id;
                       const transKey = `${msg.id}:${language}`;
                       const translationState = translationMap[transKey];
                       const isTranslating = Boolean(translatingIds[transKey]);
                       const hasTranslation = Boolean(translationState?.translatedText);
                       const isTranslationVisible = Boolean(translationState?.isVisible && hasTranslation);
-                      const isLastOutgoing = isMine && idx === lastOutgoingIndex;
+                      const isLastOutgoing = isMine && idx === msgs.length - 1;
 
                       const selectedStyle = msg.bubbleStyle || 'default';
                       const msgBubbleDef = getBubbleStyle(selectedStyle);
@@ -3265,13 +3341,27 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         : `${activeThemeConfig.gradient} text-white rounded-[18px] rounded-br-[5px] rtl:rounded-br-[18px] rtl:rounded-bl-[5px]`;
 
                       return (
-                        <div
-                          key={msg.id}
-                          data-message-id={msg.id}
-                          className={`flex flex-col rounded-2xl transition-colors duration-300 ${
-                            highlightedMsgId === msg.id ? 'bg-[#0A84FF]/12' : ''
-                          } ${isMine ? 'items-end' : 'items-start'}`}
-                        >
+                        <React.Fragment key={msg.id}>
+                          {showDateSeparator && dateSeparatorText && (
+                            <div
+                              data-testid={`chat-date-separator-${currentDateKey}`}
+                              className="w-full flex items-center justify-center pt-2.5 pb-1 select-none"
+                            >
+                              <time
+                                dateTime={currentDateKey}
+                                className="text-[11.5px] font-medium tracking-[0.02em] text-[#636366] dark:text-[#98989D] text-center tabular-nums"
+                              >
+                                {dateSeparatorText}
+                              </time>
+                            </div>
+                          )}
+
+                          <div
+                            data-message-id={msg.id}
+                            className={`flex flex-col rounded-2xl transition-colors duration-300 ${
+                              highlightedMsgId === msg.id ? 'bg-[#0A84FF]/12' : ''
+                            } ${isMine ? 'items-end' : 'items-start'}`}
+                          >
                           {(msg.isForwarded || msg.forwardedFrom) && !msg.replyTo && (
                             <span
                               data-forwarded-indicator="true"
@@ -3545,8 +3635,6 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                   <span>
                                     {!activeConversation.isRequest && msg.status === 'read' && readReceipts
                                       ? t('seen', 'Seen')
-                                      : msg.status === 'delivered'
-                                      ? t('delivered', 'Delivered')
                                       : msg.status === 'sending'
                                       ? t('sending', 'Sending...')
                                       : t('sent', 'Sent')}
@@ -3556,6 +3644,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                             )}
                           </div>
                         </div>
+                        </React.Fragment>
                       );
                     });
                   })()
