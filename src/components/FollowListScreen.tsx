@@ -274,9 +274,9 @@ export const FollowListScreen: React.FC<FollowListScreenProps> = React.memo(({
                     description={
                       isOtherUser
                         ? mode === 'following'
-                          ? `${profileName} isn't subscribed to anyone publicly.`
-                          : `No public subscribers listed for ${profileName}.`
-                        : 'Discover creators in Search to build your subscriptions.'
+                          ? `${profileName} isn't subscribed to anyone publicly`
+                          : `No public subscribers listed for ${profileName}`
+                        : 'Discover creators in Search to build your subscriptions'
                     }
                   />
                 )

@@ -48,7 +48,7 @@ export const BadgesExplanationModal: React.FC<{ isOpen: boolean; onClose: () => 
           <div>
             <p className="text-[15px] font-semibold">{t('verified_account', 'Verified Account')}</p>
           <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 leading-relaxed">
-            Indicates authentic creators, studios, and verified community members.
+            Indicates authentic creators, studios, and verified community members
           </p>
         </div>
       </div>
@@ -58,7 +58,7 @@ export const BadgesExplanationModal: React.FC<{ isOpen: boolean; onClose: () => 
         <div>
           <p className="text-[15px] font-semibold">enmmoe Premium</p>
           <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 leading-relaxed">
-            Supports creators directly and unlocks early series access.
+            Supports creators directly and unlocks early series access
           </p>
         </div>
       </div>

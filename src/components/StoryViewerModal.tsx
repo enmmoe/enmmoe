@@ -41,7 +41,8 @@ import { loadMediaPrefs, shouldAutoplayVideo } from '../utils/streaks';
 import { safeStorage } from '../utils/storage';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import { BackButton } from './BackButton';
-import { AppIcon, Avatar, BottomSheet, Button, Dialog, VerifiedBadge, useToast } from './ui';
+import { useBackLayer } from '../navigation/NavigationContext';
+import { AppIcon, Avatar, BottomSheet, Button, Dialog, VerifiedBadge, hasAnyOverlay, useToast } from './ui';
 
 export interface StoryViewerModalProps {
   isOpen: boolean;
@@ -118,7 +119,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   onAddToHighlight,
   onOpenUserProfile,
 }) => {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const { showToast } = useToast();
 
   // Flatten highlight into a single group when highlightMode is active
@@ -349,23 +350,32 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [isOpen]);
 
+  useBackLayer(isOpen && !isSheetOpen, onClose, 'story-viewer');
+
   // Keyboard shortcuts
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (hasAnyOverlay()) return;
       const activeTag = document.activeElement?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowRight') handleNext();
-      else if (e.key === 'ArrowLeft') handlePrev();
-      else if (e.key === ' ') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'ArrowRight') {
+        if (isRtl) handlePrev();
+        else handleNext();
+      } else if (e.key === 'ArrowLeft') {
+        if (isRtl) handleNext();
+        else handlePrev();
+      } else if (e.key === ' ') {
         e.preventDefault();
         setIsPaused((p) => !p);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, groupIndex, slideIndex]);
+  }, [isOpen, isRtl, groupIndex, slideIndex]);
 
   if (!isOpen || !currentStory || !currentGroup) return null;
 
@@ -1167,7 +1177,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             </p>
             {(currentStory.viewers || []).length === 0 ? (
               <p className="text-[14px] text-[#636366] dark:text-[#98989D] py-4 text-center">
-                No individual viewers recorded yet.
+                No individual viewers recorded yet
               </p>
             ) : (
               <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
@@ -1378,7 +1388,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         isOpen={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
         title={t('delete_story', 'Delete Story')}
-        description="This removes the story from your subscribers' feeds immediately."
+        description="This removes the story from your subscribers' feeds immediately"
         confirmLabel={t('delete', 'Delete')}
         destructive
         onConfirm={async () => {

@@ -78,7 +78,7 @@ export async function translateText(
 ): Promise<TranslationResponse> {
   const cleanText = text.trim();
   if (!cleanText) {
-    throw new Error('Empty message cannot be translated.');
+    throw new Error('Empty message cannot be translated');
   }
 
   const detectedSource = detectClearScriptLanguage(cleanText);
@@ -136,7 +136,7 @@ export async function translateText(
       const translatedText =
         typeof payload?.translatedText === 'string' ? payload.translatedText.trim() : '';
       if (!translatedText) {
-        throw new Error('Translation service returned an empty result.');
+        throw new Error('Translation service returned an empty result');
       }
 
       clientTranslationCache.set(cacheKey, translatedText);

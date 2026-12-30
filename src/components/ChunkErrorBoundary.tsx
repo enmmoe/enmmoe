@@ -109,7 +109,7 @@ export class ChunkErrorBoundary extends Component<
           </p>
           <p className="text-[13px] text-[#636366] dark:text-[#98989D] max-w-xs mb-4">
             {exhausted
-              ? translateBoundary('chunk_error_exhausted_desc', 'Check your connection or reload the app to try again.')
+              ? translateBoundary('chunk_error_exhausted_desc', 'Check your connection or reload the app to try again')
               : translateBoundary('chunk_error_retry_desc', 'A connection hiccup interrupted loading. Try again without losing your place.')}
           </p>
           <div className="flex items-center gap-2.5">

@@ -60,6 +60,7 @@ import {
   ProgressBar,
   SmartImage,
   Toggle,
+  hasAnyOverlay,
   useToast,
 } from './ui';
 import { EmojiText } from './AppleEmoji';
@@ -456,6 +457,23 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
     () => setActiveTab('episodes'),
     `webtoon-inline-reader-${bookId}`
   );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || hasAnyOverlay()) return;
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+      e.preventDefault();
+      if (activeTab === 'reader' && initialTab !== 'reader' && !onSelectChapter) {
+        setActiveTab('episodes');
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, activeTab, initialTab, onSelectChapter, onClose]);
 
   useLayoutEffect(() => {
     if (!isOpen || isPreviewMode || activeTab === 'reader' || !bookId || !detailsScrollRef.current) return;
@@ -1477,7 +1495,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               }
               description={
                 effectiveChaptersError.status === 404
-                  ? t('chapter_not_found_desc', 'This chapter is not available right now.')
+                  ? t('chapter_not_found_desc', 'This chapter is not available right now')
                   : t('catalog_load_error', 'Unable to load webtoons right now. Check your connection and try again.')
               }
               onRetry={effectiveChaptersError.status === 404 ? undefined : retryChapters}
@@ -1489,8 +1507,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
               title={t('episodes_coming_soon', 'Episodes coming soon')}
               description={
                 isPreviewMode
-                  ? t('studio_preview_no_chapters', 'No chapters available to preview yet.')
-                  : t('episodes_coming_soon_desc', 'Check back soon for the first published episode.')
+                  ? t('studio_preview_no_chapters', 'No chapters available to preview yet')
+                  : t('episodes_coming_soon_desc', 'Check back soon for the first published episode')
               }
               actionLabel={t('back_to_series', 'Back to Series')}
               onAction={() => {
@@ -1625,8 +1643,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   }
                   description={
                     panelsError.status === 404
-                      ? t('chapter_not_found_desc', 'This chapter is not available right now.')
-                      : t('panels_load_error_desc', 'Check your connection and try loading these panels again.')
+                      ? t('chapter_not_found_desc', 'This chapter is not available right now')
+                      : t('panels_load_error_desc', 'Check your connection and try loading these panels again')
                   }
                   onRetry={panelsError.status === 404 ? undefined : retryPanels}
                   retryLabel={t('retry', 'Retry')}
@@ -1639,8 +1657,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   title={t('no_panels_available', 'No panels available')}
                   description={
                     isPreviewMode
-                      ? t('studio_preview_no_panels', 'Upload panels to preview how this chapter reads.')
-                      : t('no_panels_available_desc', 'This chapter has no published panels yet.')
+                      ? t('studio_preview_no_panels', 'Upload panels to preview how this chapter reads')
+                      : t('no_panels_available_desc', 'This chapter has no published panels yet')
                   }
                 />
               </div>
@@ -2317,8 +2335,8 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   }
                   description={
                     chaptersError.status === 404
-                      ? t('series_not_found_desc', 'This series is not available right now.')
-                      : t('chapters_load_error_desc', 'Check your connection and try loading episodes again.')
+                      ? t('series_not_found_desc', 'This series is not available right now')
+                      : t('chapters_load_error_desc', 'Check your connection and try loading episodes again')
                   }
                   onRetry={chaptersError.status === 404 ? undefined : retryChapters}
                   retryLabel={t('retry', 'Retry')}
@@ -2331,7 +2349,7 @@ export const WebtoonReaderModal: React.FC<WebtoonReaderModalProps> = ({
                   title={t('episodes_coming_soon', 'Episodes coming soon')}
                   description={t(
                     'episodes_coming_soon_desc',
-                    'Subscribe to keep this series in your list while new chapters are prepared.'
+                    'Subscribe to keep this series in your list while new chapters are prepared'
                   )}
                 />
               </div>

@@ -18,6 +18,14 @@ import {
 } from '../utils/webtoonCatalogApi';
 import { useWebtoonCatalog } from '../utils/useWebtoonCatalog';
 import {
+  getLoadedDevPreviewChapters,
+  getLoadedDevPreviewContinueSeriesId,
+  getLoadedDevPreviewModalData,
+  isDevPosterPreviewActive,
+  isDevPreviewSeriesId,
+  loadDevPosterPreviewFixtures,
+} from '../dev/devPosterPreview';
+import {
   WebtoonReaderModal,
   getAllReadingProgress,
   getBookReadingProgress,
@@ -343,7 +351,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
     isLoading: isCatalogLoading,
     error: catalogError,
     retry: retryCatalog,
-  } = useWebtoonCatalog({ limit: 100 });
+  } = useWebtoonCatalog({ limit: 100 }, true);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const isScrolled = useNearestScrollScrolled(rootRef, 10);
@@ -442,7 +450,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
     }
   }, [isActive]);
 
-  // Only show Continue Reading entries matching real live catalog series (never demo fallback)
+  // Only show Continue Reading entries matching real live catalog series (or read-only dev preview fixture when preview mode is active)
   const liveContinueReading = useMemo(() => {
     if (catalogById.size === 0) return [];
     const savedAll = getAllReadingProgress(currentUser.id);
@@ -451,12 +459,25 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
     Object.entries(savedAll).forEach(([seriesId, prog]) => {
       const liveSeries = catalogById.get(seriesId);
       if (!liveSeries || liveSeries.publishedEpisodeCount === 0) return;
+      if (isDevPreviewSeriesId(liveSeries.id)) return;
       map.set(liveSeries.id, {
         item: liveSeries,
         episodeNumber: Math.max(1, prog.episodeNumber || 1),
         updatedAt: prog.updatedAt || 0,
       });
     });
+
+    if (map.size === 0 && import.meta.env?.DEV && !import.meta.env?.PROD && isDevPosterPreviewActive()) {
+      const continueId = getLoadedDevPreviewContinueSeriesId();
+      const previewFeatured = continueId ? catalogById.get(continueId) : undefined;
+      if (previewFeatured && previewFeatured.publishedEpisodeCount > 0) {
+        map.set(previewFeatured.id, {
+          item: previewFeatured,
+          episodeNumber: 1,
+          updatedAt: previewFeatured.publishedAt || 1,
+        });
+      }
+    }
 
     return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt);
   }, [catalogById, currentUser.id, progressTick]);
@@ -494,6 +515,29 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
     if (e) e.stopPropagation();
     if (item.publishedEpisodeCount === 0) {
       handleSelectSeries(item);
+      return;
+    }
+
+    if (isDevPosterPreviewActive() && isDevPreviewSeriesId(item.id)) {
+      const loadedChapters =
+        getLoadedDevPreviewChapters(item.id) ??
+        (await loadDevPosterPreviewFixtures())?.getDevPreviewChapters(item.id) ??
+        [];
+      if (loadedChapters.length === 0) {
+        handleSelectSeries(item);
+        return;
+      }
+      const firstChapter = loadedChapters[0];
+      if (onOpenChapter) {
+        onOpenChapter(firstChapter.id, item.id, firstChapter.episodeNumber);
+        return;
+      }
+      setReaderOpenState({
+        webtoon: toLegacyWebtoonItem(item, loadedChapters),
+        initialTab: 'reader',
+        episodeId: firstChapter.id,
+        episodeNumber: firstChapter.episodeNumber,
+      });
       return;
     }
 
@@ -565,6 +609,13 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
 
   const handleToggleSubscribe = (id: string, title?: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (isDevPosterPreviewActive() && isDevPreviewSeriesId(id)) {
+      showToast(t('studio_preview_readonly', 'Draft preview is read-only'), {
+        type: 'info',
+        durationMs: 1800,
+      });
+      return;
+    }
     const nextState = !isWebtoonSubscribed(subscribedIds, id, false);
     if (externalToggleSubscribe) {
       externalToggleSubscribe(id);
@@ -581,6 +632,13 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
 
   const handleToggleLike = (id: string, title?: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (isDevPosterPreviewActive() && isDevPreviewSeriesId(id)) {
+      showToast(t('studio_preview_readonly', 'Draft preview is read-only'), {
+        type: 'info',
+        durationMs: 1800,
+      });
+      return;
+    }
     const nextState = !isWebtoonLiked(likedIds, id);
     if (externalToggleLike) {
       externalToggleLike(id);
@@ -648,7 +706,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
           title={t('catalog_empty_title', 'No webtoons published yet')}
           description={t(
             'catalog_empty_desc',
-            'New original stories will appear here as soon as they are published.'
+            'New original stories will appear here as soon as they are published'
           )}
           actionLabel={t('refresh', 'Refresh')}
           onAction={retryCatalog}
@@ -977,7 +1035,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
                 title={t('no_series_found', 'No series found')}
                 description={t(
                   'no_series_scheduled_day',
-                  'No published webtoons are scheduled for this day.'
+                  'No published webtoons are scheduled for this day'
                 )}
                 actionLabel={t('show_popular', 'Show Popular')}
                 onAction={() => setActiveScheduleTab('POPULAR')}
@@ -1125,6 +1183,11 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = React.memo(({
             handleToggleLike(id, readerOpenState.webtoon.title)
           }
           theme={currentUser.theme === 'light' ? 'light' : 'dark'}
+          previewData={
+            isDevPosterPreviewActive() && isDevPreviewSeriesId(readerOpenState.webtoon.id)
+              ? (getLoadedDevPreviewModalData(readerOpenState.webtoon.id) ?? undefined)
+              : undefined
+          }
         />
       )}
     </div>

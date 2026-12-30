@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { ChevronLeft, X } from 'lucide-react';
 import { useLanguage } from '../../utils/i18n';
 import { AppIcon } from './Icon';
+import { BackButton } from '../BackButton';
 import {
   IOS_EASE,
   IOS_SHEET_DISMISS_OFFSET,
@@ -11,6 +12,55 @@ import {
   IOS_TRANSITION_FAST,
   IOS_TRANSITION_ROUTE,
 } from '../../utils/motion';
+
+const overlayStack: symbol[] = [];
+
+/** Returns true when at least one BottomSheet, Dialog, or FullScreenScreen is mounted open. */
+export function hasAnyOverlay(): boolean {
+  return overlayStack.length > 0;
+}
+
+function pushOverlay(token: symbol) {
+  const existing = overlayStack.indexOf(token);
+  if (existing !== -1) overlayStack.splice(existing, 1);
+  overlayStack.push(token);
+}
+
+function popOverlay(token: symbol) {
+  const idx = overlayStack.indexOf(token);
+  if (idx !== -1) overlayStack.splice(idx, 1);
+}
+
+function isTopOverlay(token: symbol): boolean {
+  return overlayStack.length > 0 && overlayStack[overlayStack.length - 1] === token;
+}
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function trapTabKey(container: HTMLElement | null, e: KeyboardEvent) {
+  if (e.key !== 'Tab' || !container) return;
+  const focusable = Array.from(
+    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+  ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+  if (focusable.length === 0) {
+    e.preventDefault();
+    container.focus({ preventScroll: true });
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement as HTMLElement | null;
+  if (e.shiftKey) {
+    if (!active || active === first || active === container || !container.contains(active)) {
+      e.preventDefault();
+      last.focus({ preventScroll: true });
+    }
+  } else if (!active || active === last || !container.contains(active)) {
+    e.preventDefault();
+    first.focus({ preventScroll: true });
+  }
+}
 
 export interface BottomSheetProps {
   isOpen: boolean;
@@ -39,23 +89,39 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const dragControls = useDragControls();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const overlayTokenRef = useRef<symbol>(Symbol('BottomSheet'));
 
   useEffect(() => {
     if (!isOpen) return;
+    const token = overlayTokenRef.current;
+    pushOverlay(token);
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const raf = requestAnimationFrame(() => {
       sheetRef.current?.focus({ preventScroll: true });
     });
     return () => {
       cancelAnimationFrame(raf);
-      prevFocusRef.current?.focus?.({ preventScroll: true });
+      popOverlay(token);
+      if (prevFocusRef.current?.isConnected) {
+        prevFocusRef.current.focus({ preventScroll: true });
+      }
     };
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen || !dismissible) return;
+    if (!isOpen) return;
+    const token = overlayTokenRef.current;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (!isTopOverlay(token)) return;
+      if (e.key === 'Tab') {
+        trapTabKey(sheetRef.current, e);
+        return;
+      }
+      if (e.key === 'Escape' && dismissible) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
@@ -175,21 +241,41 @@ export const Dialog: React.FC<DialogProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const overlayTokenRef = useRef<symbol>(Symbol('Dialog'));
+  const confirmLockRef = useRef(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      confirmLockRef.current = false;
+      return;
+    }
+    const token = overlayTokenRef.current;
+    pushOverlay(token);
+    confirmLockRef.current = false;
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const raf = requestAnimationFrame(() => {
       dialogRef.current?.focus({ preventScroll: true });
     });
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (!isTopOverlay(token)) return;
+      if (e.key === 'Tab') {
+        trapTabKey(dialogRef.current, e);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', handleKey);
-      prevFocusRef.current?.focus?.({ preventScroll: true });
+      popOverlay(token);
+      if (prevFocusRef.current?.isConnected) {
+        prevFocusRef.current.focus({ preventScroll: true });
+      }
     };
   }, [isOpen, onClose]);
 
@@ -239,6 +325,8 @@ export const Dialog: React.FC<DialogProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (confirmLockRef.current) return;
+                  confirmLockRef.current = true;
                   onConfirm?.();
                   onClose();
                 }}
@@ -279,6 +367,7 @@ export interface FullScreenScreenProps {
   bodyClassName?: string;
   hideHeader?: boolean;
   hideHeaderBorder?: boolean;
+  headerAlign?: 'center' | 'start';
   footerClassName?: string;
 }
 
@@ -303,6 +392,7 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
   bodyClassName = '',
   hideHeader = false,
   hideHeaderBorder = false,
+  headerAlign = 'center',
   footerClassName,
 }) => {
   const isGroupedCanvas = bgClassName.includes('[#F2F2F7]');
@@ -319,6 +409,7 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
   const { t, isRtl } = useLanguage();
   const screenRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const overlayTokenRef = useRef<symbol>(Symbol('FullScreenScreen'));
   const [isBodyScrolled, setIsBodyScrolled] = React.useState(false);
   const swipeControls = useDragControls();
   const canSwipeBack =
@@ -329,20 +420,35 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
       setIsBodyScrolled(false);
       return;
     }
+    const token = overlayTokenRef.current;
+    pushOverlay(token);
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const raf = requestAnimationFrame(() => {
       screenRef.current?.focus({ preventScroll: true });
     });
     return () => {
       cancelAnimationFrame(raf);
-      prevFocusRef.current?.focus?.({ preventScroll: true });
+      popOverlay(token);
+      if (prevFocusRef.current?.isConnected) {
+        prevFocusRef.current.focus({ preventScroll: true });
+      }
     };
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen || !dismissible) return;
+    if (!isOpen) return;
+    const token = overlayTokenRef.current;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (!isTopOverlay(token)) return;
+      if (e.key === 'Tab') {
+        trapTabKey(screenRef.current, e);
+        return;
+      }
+      if (e.key === 'Escape' && dismissible) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
@@ -350,7 +456,8 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
 
   const effectiveCloseButton = dismissible && showCloseButton;
   const resolvedCompactTitle = title ?? largeTitle;
-  const showCompactTitle = !largeTitle || isBodyScrolled;
+  const isStartAlignedHeader = headerAlign === 'start';
+  const showCompactTitle = isStartAlignedHeader || !largeTitle || isBodyScrolled;
   const showHairline = !hideHeaderBorder && (!largeTitle || isBodyScrolled);
 
   return (
@@ -401,21 +508,14 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
                   : 'border-0'
               } ${resolvedHeaderBgClassName}`}
             >
-              <div
-                className={`w-full ${contentMaxWidthClass} mx-auto min-h-[46px] px-3 sm:px-4 flex items-center justify-between gap-2`}
-              >
-                <div className="min-w-[44px] flex items-center justify-start">
+              {isStartAlignedHeader ? (
+                <div
+                  className={`w-full ${contentMaxWidthClass} mx-auto flex items-center gap-2.5 px-3 min-h-[52px]`}
+                >
                   {React.isValidElement(leftAction) ? (
                     leftAction
                   ) : effectiveCloseButton && leftAction === 'back' ? (
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      aria-label={t('back', 'Back')}
-                      className="min-w-[44px] min-h-[44px] -ms-2 px-1.5 flex items-center justify-center gap-0.5 text-[#0A84FF] hover:opacity-80 transition-opacity ios-press cursor-pointer bg-transparent border-0"
-                    >
-                      <AppIcon icon={ChevronLeft} size="xl" weight="medium" className="rtl:rotate-180" />
-                    </button>
+                    <BackButton onClick={onClose} />
                   ) : effectiveCloseButton && leftAction === 'close' ? (
                     <button
                       type="button"
@@ -426,28 +526,72 @@ export const FullScreenScreen: React.FC<FullScreenScreenProps> = ({
                       <AppIcon icon={X} size="xl" weight="medium" />
                     </button>
                   ) : null}
-                </div>
 
-                <div className="flex-1 min-w-0 flex items-center justify-center">
-                  {headerCenter ? (
-                    headerCenter
-                  ) : resolvedCompactTitle ? (
-                    <h2
-                      className={`text-[17px] font-semibold tracking-tight truncate text-center transition-all duration-200 ${
-                        showCompactTitle
-                          ? 'opacity-100 translate-y-0'
-                          : 'opacity-0 translate-y-1 pointer-events-none'
-                      }`}
-                    >
-                      {resolvedCompactTitle}
-                    </h2>
-                  ) : null}
-                </div>
+                  <div className="flex-1 min-w-0 flex items-center justify-start">
+                    {headerCenter ? (
+                      headerCenter
+                    ) : resolvedCompactTitle ? (
+                      <h2 className="text-[17px] font-semibold tracking-tight text-black dark:text-white text-start truncate">
+                        {resolvedCompactTitle}
+                      </h2>
+                    ) : null}
+                  </div>
 
-                <div className="min-w-[44px] flex items-center justify-end gap-1">
-                  {headerRight}
+                  {headerRight && (
+                    <div className="flex items-center justify-end gap-1 shrink-0">
+                      {headerRight}
+                    </div>
+                  )}
                 </div>
-              </div>
+              ) : (
+                <div
+                  className={`w-full ${contentMaxWidthClass} mx-auto min-h-[46px] px-3 sm:px-4 flex items-center justify-between gap-2`}
+                >
+                  <div className="min-w-[44px] flex items-center justify-start">
+                    {React.isValidElement(leftAction) ? (
+                      leftAction
+                    ) : effectiveCloseButton && leftAction === 'back' ? (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label={t('back', 'Back')}
+                        className="min-w-[44px] min-h-[44px] -ms-2 px-1.5 flex items-center justify-center gap-0.5 text-[#0A84FF] hover:opacity-80 transition-opacity ios-press cursor-pointer bg-transparent border-0"
+                      >
+                        <AppIcon icon={ChevronLeft} size="xl" weight="medium" className="rtl:rotate-180" />
+                      </button>
+                    ) : effectiveCloseButton && leftAction === 'close' ? (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label={t('close', 'Close')}
+                        className="min-w-[44px] min-h-[44px] -ms-2 flex items-center justify-center rounded-full text-[#636366] dark:text-[#98989D] hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors ios-press cursor-pointer bg-transparent border-0"
+                      >
+                        <AppIcon icon={X} size="xl" weight="medium" />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <div className="flex-1 min-w-0 flex items-center justify-center">
+                    {headerCenter ? (
+                      headerCenter
+                    ) : resolvedCompactTitle ? (
+                      <h2
+                        className={`text-[17px] font-semibold tracking-tight truncate text-center transition-all duration-200 ${
+                          showCompactTitle
+                            ? 'opacity-100 translate-y-0'
+                            : 'opacity-0 translate-y-1 pointer-events-none'
+                        }`}
+                      >
+                        {resolvedCompactTitle}
+                      </h2>
+                    ) : null}
+                  </div>
+
+                  <div className="min-w-[44px] flex items-center justify-end gap-1">
+                    {headerRight}
+                  </div>
+                </div>
+              )}
             </header>
           )}
 

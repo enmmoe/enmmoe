@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownRight, Flag, Heart, MessageCircle, Send, X } from 'lucide-react';
 import { PostComment } from '../types';
 import { formatLocalizedTime, useLanguage } from '../utils/i18n';
@@ -36,6 +36,13 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
   const [commentText, setCommentText] = useState('');
   const [replyingTo, setReplyingTo] = useState<{ id: string; username: string } | null>(null);
   const [sortBy, setSortBy] = useState<'top' | 'newest'>('newest');
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (replyingTo && isOpen) {
+      commentInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [replyingTo, isOpen]);
 
   const sortedComments = useMemo(() => {
     const copy = [...comments];
@@ -195,7 +202,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
             <EmptyState
               icon={<MessageCircle className="w-7 h-7" />}
               title={t('no_comments_yet', 'No Comments Yet')}
-              description="Be the first to share your thoughts."
+              description="Be the first to share your thoughts"
             />
           ) : (
             sortedComments.map((comment) => renderComment(comment))
@@ -224,7 +231,9 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
 
           <form onSubmit={handleSubmit} className="flex items-center gap-2">
             <input
+              ref={commentInputRef}
               type="text"
+              enterKeyHint="send"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder={

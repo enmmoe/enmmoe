@@ -416,7 +416,7 @@ async function fetchPublicJson(
   opts: { timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<any> {
   if (opts.signal?.aborted) {
-    throw new CatalogApiError('Catalog request was cancelled.', 0, false, 'aborted');
+    throw new CatalogApiError('Catalog request was cancelled', 0, false, 'aborted');
   }
 
   const doFetch = customFetchImpl ?? fetch;
@@ -461,12 +461,12 @@ async function fetchPublicJson(
         );
       }
       if (callerAborted || opts.signal?.aborted || isAbortError(err)) {
-        throw new CatalogApiError('Catalog request was cancelled.', 0, false, 'aborted');
+        throw new CatalogApiError('Catalog request was cancelled', 0, false, 'aborted');
       }
       const offline =
         typeof navigator !== 'undefined' && navigator.onLine === false;
       throw new CatalogApiError(
-        err instanceof Error ? err.message : 'Network error loading webtoon catalog.',
+        err instanceof Error ? err.message : 'Network error loading webtoon catalog',
         0,
         offline || true,
         'network'
@@ -485,7 +485,7 @@ async function fetchPublicJson(
         );
       }
       if (callerAborted || opts.signal?.aborted || isAbortError(err)) {
-        throw new CatalogApiError('Catalog request was cancelled.', 0, false, 'aborted');
+        throw new CatalogApiError('Catalog request was cancelled', 0, false, 'aborted');
       }
       data = null;
     }
@@ -499,12 +499,12 @@ async function fetchPublicJson(
   if (!res.ok) {
     const message =
       (data && typeof data.error === 'string' && data.error.trim()) ||
-      `Catalog request failed (${res.status}).`;
+      `Catalog request failed (${res.status})`;
     throw new CatalogApiError(message, res.status, false, 'http');
   }
 
   if (!data || typeof data !== 'object') {
-    throw new CatalogApiError('Invalid catalog response payload.', 502, false, 'invalid_payload');
+    throw new CatalogApiError('Invalid catalog response payload', 502, false, 'invalid_payload');
   }
 
   return data;
@@ -577,7 +577,7 @@ export function fetchCatalogSeriesList(
   const request = (async () => {
     const data = await fetchPublicJson(buildListRequestPath(params));
     if (!Array.isArray(data.series)) {
-      throw new CatalogApiError('Invalid series list response.', 502);
+      throw new CatalogApiError('Invalid series list response', 502);
     }
     const parsed = data.series
       .map(parseCatalogSeriesDto)
@@ -607,7 +607,7 @@ export function fetchCatalogSeriesById(
 ): Promise<CatalogSeries> {
   const cleanId = seriesId.trim();
   if (!isValidCatalogSlugId(cleanId)) {
-    return Promise.reject(new CatalogApiError('Webtoon series not found.', 404));
+    return Promise.reject(new CatalogApiError('Webtoon series not found', 404));
   }
 
   if (!opts.forceRefresh) {
@@ -623,7 +623,7 @@ export function fetchCatalogSeriesById(
       const data = await fetchPublicJson(`/api/webtoons/${encodeURIComponent(cleanId)}`);
       const parsed = parseCatalogSeriesDto(data.series);
       if (!parsed) {
-        throw new CatalogApiError('Invalid series response.', 502);
+        throw new CatalogApiError('Invalid series response', 502);
       }
       setBounded(seriesCache, cleanId, parsed, CATALOG_SERIES_CACHE_TTL_MS, CATALOG_SERIES_CACHE_MAX);
       emitCatalogUpdate();
@@ -654,7 +654,7 @@ export function fetchCatalogChapters(
 ): Promise<CatalogChapter[]> {
   const cleanId = seriesId.trim();
   if (!isValidCatalogSlugId(cleanId)) {
-    return Promise.reject(new CatalogApiError('Webtoon series not found.', 404));
+    return Promise.reject(new CatalogApiError('Webtoon series not found', 404));
   }
 
   if (!opts.forceRefresh) {
@@ -669,7 +669,7 @@ export function fetchCatalogChapters(
     try {
       const data = await fetchPublicJson(`/api/webtoons/${encodeURIComponent(cleanId)}/chapters`);
       if (!Array.isArray(data.chapters)) {
-        throw new CatalogApiError('Invalid chapter list response.', 502);
+        throw new CatalogApiError('Invalid chapter list response', 502);
       }
       const parsed = data.chapters
         .map(parseCatalogChapterDto)
@@ -712,7 +712,7 @@ export function fetchCatalogChapterById(
   const cleanSeriesId = seriesId.trim();
   const cleanChapterId = chapterId.trim();
   if (!isValidCatalogSlugId(cleanSeriesId) || !isValidCatalogSlugId(cleanChapterId)) {
-    return Promise.reject(new CatalogApiError('Chapter not found.', 404, false, 'http'));
+    return Promise.reject(new CatalogApiError('Chapter not found', 404, false, 'http'));
   }
 
   const cachedChapters = getBounded(chaptersCache, cleanSeriesId, false);
@@ -724,7 +724,7 @@ export function fetchCatalogChapterById(
     opts
   ).then((data) => {
     const parsed = parseCatalogChapterDto(data.chapter);
-    if (!parsed) throw new CatalogApiError('Invalid chapter response.', 502, false, 'invalid_payload');
+    if (!parsed) throw new CatalogApiError('Invalid chapter response', 502, false, 'invalid_payload');
     return parsed;
   });
 }
@@ -737,7 +737,7 @@ export function fetchCatalogChapterPanels(
   const cleanSeriesId = seriesId.trim();
   const cleanChapterId = chapterId.trim();
   if (!isValidCatalogSlugId(cleanSeriesId) || !isValidCatalogSlugId(cleanChapterId)) {
-    return Promise.reject(new CatalogApiError('Chapter not found.', 404));
+    return Promise.reject(new CatalogApiError('Chapter not found', 404));
   }
 
   const key = `${cleanSeriesId}:${cleanChapterId}`;
@@ -755,7 +755,7 @@ export function fetchCatalogChapterPanels(
         `/api/webtoons/${encodeURIComponent(cleanSeriesId)}/chapters/${encodeURIComponent(cleanChapterId)}/panels`
       );
       if (!Array.isArray(data.panels)) {
-        throw new CatalogApiError('Invalid panels response.', 502);
+        throw new CatalogApiError('Invalid panels response', 502);
       }
       const parsed = data.panels
         .map(parseCatalogPanelDto)

@@ -579,7 +579,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [ageValid, setAgeValid] = useState(true);
   const [gender] = useState<Gender>('Girl');
   const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_PRESETS[0] || '');
-  const [bio] = useState('Creator & story reader.');
+  const [bio] = useState('Creator & story reader');
 
   // Email verification state
   const [verificationCode, setVerificationCode] = useState('');
@@ -753,7 +753,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
-        setErrorMsg(data?.error || `Could not send verification code (${res.status}).`);
+        setErrorMsg(data?.error || `Could not send verification code (${res.status})`);
         return false;
       }
       const deliveredViaRelay = data.smtpSent === true;
@@ -788,7 +788,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isSendingCode || resendTimer > 0) return;
     setErrorMsg(null);
     if (!isEmailValid) {
-      setErrorMsg(t('invalid_email_error', 'Please enter a valid email address.'));
+      setErrorMsg(t('invalid_email_error', 'Please enter a valid email address'));
       goToSignupStep(3);
       return;
     }
@@ -800,7 +800,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       username.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '') ||
       fullName.trim().toLowerCase().replace(/[^a-z0-9_.]+/g, '_').replace(/^_+|_+$/g, '');
     if (!USERNAME_REGEX.test(cleanUsername)) {
-      setErrorMsg('Username must be between 2 and 32 characters.');
+      setErrorMsg('Username must be between 2 and 32 characters');
       goToSignupStep(1);
       return;
     }
@@ -863,7 +863,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     if (!fullName.trim()) {
-      setErrorMsg('Please enter your display name.');
+      setErrorMsg('Please enter your display name');
       return;
     }
     if (!USERNAME_REGEX.test(normalizedUsername)) {
@@ -886,7 +886,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     if (!ageValid) {
-      setErrorMsg(t('auth_age_requirement_note', 'You must be at least 18 years old to join enmmoe.'));
+      setErrorMsg(t('auth_age_requirement_note', 'You must be at least 18 years old to join enmmoe'));
       return;
     }
     triggerHaptic('light');
@@ -899,7 +899,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
 
     if (!isEmailValid) {
-      setErrorMsg(t('invalid_email_error', 'Please enter a valid email address.'));
+      setErrorMsg(t('invalid_email_error', 'Please enter a valid email address'));
       return;
     }
     if (!meetsMinLength) {
@@ -937,7 +937,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     const cleanCode = verificationCode.trim();
     if (!/^\d{6}$/.test(cleanCode)) {
-      setErrorMsg(t('enter_6_digit_code', 'Please enter the 6-digit verification code.'));
+      setErrorMsg(t('enter_6_digit_code', 'Please enter the 6-digit verification code'));
       return;
     }
 
@@ -955,7 +955,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMsg(data?.error || 'Invalid or expired verification code.');
+        setErrorMsg(data?.error || 'Invalid or expired verification code');
         return;
       }
       if (
@@ -988,7 +988,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isSubmitting) return;
     setErrorMsg(null);
     if (!loginIdentifier.trim() || !loginPassword.trim()) {
-      setErrorMsg('Please enter both your email or username and password.');
+      setErrorMsg('Please enter both your email or username and password');
       return;
     }
 
@@ -1023,7 +1023,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (!EMAIL_REGEX.test(normalized)) {
       setResetStatus({
         kind: 'error',
-        text: t('invalid_email_error', 'Please enter a valid email address.'),
+        text: t('invalid_email_error', 'Please enter a valid email address'),
       });
       return;
     }
@@ -1039,7 +1039,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (!res.ok || !data?.success) {
         setResetStatus({
           kind: 'error',
-          text: data?.error || t('reset_code_send_failed', 'Could not send reset code.'),
+          text: data?.error || t('reset_code_send_failed', 'Could not send reset code'),
         });
         return;
       }
@@ -1048,7 +1048,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         kind: 'success',
         text: t(
           'reset_code_sent',
-          'If an account matches that email, a 6-digit reset code was sent.'
+          'If an account matches that email, a 6-digit reset code was sent'
         ),
       });
       setSlideDirection(1);
@@ -1071,7 +1071,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (!/^\d{6}$/.test(resetCode.trim())) {
       setResetStatus({
         kind: 'error',
-        text: t('enter_6_digit_code', 'Please enter the 6-digit verification code.'),
+        text: t('enter_6_digit_code', 'Please enter the 6-digit verification code'),
       });
       return;
     }
@@ -1085,7 +1085,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (resetNewPassword !== resetConfirmPassword) {
       setResetStatus({
         kind: 'error',
-        text: t('passwords_do_not_match', 'New passwords do not match.'),
+        text: t('passwords_do_not_match', 'New passwords do not match'),
       });
       return;
     }
@@ -1111,7 +1111,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     } catch (err: any) {
       setResetStatus({
         kind: 'error',
-        text: err?.message || t('password_reset_failed', 'Could not reset password.'),
+        text: err?.message || t('password_reset_failed', 'Could not reset password'),
       });
     } finally {
       setIsResettingPassword(false);
@@ -1123,7 +1123,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
     const rawInitData = getTelegramInitData();
     if (!rawInitData) {
-      setErrorMsg('Open this app inside Telegram to sign in with Telegram.');
+      setErrorMsg('Open this app inside Telegram to sign in with Telegram');
       return;
     }
     setIsSubmitting(true);
@@ -1158,16 +1158,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
     if (!ageValid) {
-      setErrorMsg(t('auth_age_requirement_note', 'You must be at least 18 years old to join enmmoe.'));
+      setErrorMsg(t('auth_age_requirement_note', 'You must be at least 18 years old to join enmmoe'));
       return;
     }
     if (!fullName.trim()) {
-      setErrorMsg('Please enter your display name.');
+      setErrorMsg('Please enter your display name');
       return;
     }
     const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
     if (cleanUsername && cleanUsername.length < 2) {
-      setErrorMsg('Username must be at least 2 characters.');
+      setErrorMsg('Username must be at least 2 characters');
       return;
     }
     const formattedBirthDate = `${birthYear}-${birthMonth}-${birthDay}`;
@@ -1193,7 +1193,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         onClose();
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not complete Telegram registration.');
+      setErrorMsg(err?.message || 'Could not complete Telegram registration');
     } finally {
       setIsSubmitting(false);
     }
@@ -1366,8 +1366,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </h1>
               <p className="mt-1.5 text-[15px] leading-[1.4] text-[#636366] dark:text-[#98989D] max-w-[300px] mx-auto">
                 {activeTelegramProfile
-                  ? 'Confirm your age and profile details to continue with Telegram.'
-                  : t('auth_sign_in_subtitle', 'Sign in to continue to enmmoe.')}
+                  ? 'Confirm your age and profile details to continue with Telegram'
+                  : t('auth_sign_in_subtitle', 'Sign in to continue to enmmoe')}
               </p>
             </div>
           )}
@@ -1431,6 +1431,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         autoComplete="username"
                         autoCapitalize="none"
                         autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="next"
                         value={loginIdentifier}
                         onChange={(e) => setLoginIdentifier(e.target.value)}
                         placeholder={t('username_or_email', 'Username or email')}
@@ -1451,6 +1453,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         id="auth-login-password"
                         type={showPassword ? 'text' : 'password'}
                         autoComplete="current-password"
+                        enterKeyHint="go"
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
                         placeholder={t('password_label', 'Password')}
@@ -1552,7 +1555,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <p className="mt-1.5 text-[15px] leading-[1.4] text-[#636366] dark:text-[#98989D]">
                     {t(
                       'auth_signup_step1_subtitle',
-                      'Choose the display name and handle people will see on your profile.'
+                      'Choose the display name and handle people will see on your profile'
                     )}
                   </p>
                 </div>
@@ -1572,6 +1575,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         id="auth-signup-name"
                         type="text"
                         autoComplete="name"
+                        enterKeyHint="next"
                         autoFocus
                         value={fullName}
                         onChange={(e) => {
@@ -1606,6 +1610,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         autoComplete="username"
                         autoCapitalize="none"
                         autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="next"
                         value={username}
                         onChange={(e) => {
                           usernameEditedManuallyRef.current = e.target.value.trim().length > 0;
@@ -1771,7 +1777,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <span>
                         {t(
                           'auth_age_requirement_note',
-                          'You must be at least 18 years old to join enmmoe.'
+                          'You must be at least 18 years old to join enmmoe'
                         )}
                       </span>
                     </p>
@@ -1815,7 +1821,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <p className="mt-1.5 text-[15px] leading-[1.4] text-[#636366] dark:text-[#98989D]">
                     {t(
                       'auth_signup_step3_subtitle',
-                      'Use a valid email address and at least 8 characters for your password.'
+                      'Use a valid email address and at least 8 characters for your password'
                     )}
                   </p>
                 </div>
@@ -1837,6 +1843,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         inputMode="email"
                         autoComplete="email"
                         autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="next"
                         autoFocus
                         value={email}
                         onChange={(e) => {
@@ -1878,6 +1887,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         id="auth-signup-password"
                         type={showPassword ? 'text' : 'password'}
                         autoComplete="new-password"
+                        enterKeyHint="done"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder={t('at_least_8_chars', 'At least 8 characters')}
@@ -1955,7 +1965,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </Button>
 
                   <p className="text-[12px] leading-snug text-[#636366] dark:text-[#98989D] text-center px-1">
-                    {t('sms_unavailable_notice', 'SMS verification is not connected yet.')}
+                    {t('sms_unavailable_notice', 'SMS verification is not connected yet')}
                   </p>
                 </div>
               </motion.form>
@@ -1990,7 +2000,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <p className="mt-1.5 text-[15px] leading-[1.4] text-[#636366] dark:text-[#98989D]">
                     {t(
                       'auth_signup_step4_subtitle',
-                      'Enter the 6-digit code sent to {email} and pick an avatar.',
+                      'Enter the 6-digit code sent to {email} and pick an avatar',
                       { email: normalizedSignupEmail }
                     )}
                   </p>
@@ -2111,7 +2121,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <p className="mt-1.5 text-[15px] leading-[1.4] text-[#636366] dark:text-[#98989D]">
                     {t(
                       'auth_reset_step1_subtitle',
-                      "Enter your email address and we'll send a 6-digit reset code."
+                      "Enter your email address and we'll send a 6-digit reset code"
                     )}
                   </p>
                 </div>
@@ -2154,6 +2164,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       inputMode="email"
                       autoComplete="email"
                       autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      enterKeyHint="send"
                       autoFocus
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
@@ -2202,7 +2215,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <p className="mt-1.5 text-[15px] leading-[1.4] text-[#636366] dark:text-[#98989D]">
                     {t(
                       'auth_reset_step2_subtitle',
-                      'Enter the 6-digit code sent to {email} and choose a new password.',
+                      'Enter the 6-digit code sent to {email} and choose a new password',
                       { email: resetEmail.trim().toLowerCase() }
                     )}
                   </p>
@@ -2287,6 +2300,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       id="auth-reset-new-password"
                       type={showResetPassword ? 'text' : 'password'}
                       autoComplete="new-password"
+                      enterKeyHint="next"
                       value={resetNewPassword}
                       onChange={(e) => setResetNewPassword(e.target.value)}
                       placeholder={t('at_least_8_chars', 'At least 8 characters')}
@@ -2316,6 +2330,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       id="auth-reset-confirm-password"
                       type={showResetPassword ? 'text' : 'password'}
                       autoComplete="new-password"
+                      enterKeyHint="done"
                       value={resetConfirmPassword}
                       onChange={(e) => setResetConfirmPassword(e.target.value)}
                       placeholder={t('confirm_new_password', 'Confirm New Password')}
@@ -2383,6 +2398,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       id="tg-full-name"
                       type="text"
                       autoComplete="name"
+                      enterKeyHint="next"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder={t('example_name_placeholder', 'Full name')}
@@ -2403,6 +2419,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       autoComplete="username"
                       autoCapitalize="none"
                       autoCorrect="off"
+                      spellCheck={false}
+                      enterKeyHint="next"
                       value={username}
                       onChange={(e) =>
                         setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))

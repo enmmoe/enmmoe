@@ -584,7 +584,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
       showToast(
         t(
           'studio_reconcile_earlier_first',
-          'Check "{name}" first to prevent duplicate or out-of-order panels.',
+          'Check "{name}" first to prevent duplicate or out-of-order panels',
           { name: earlierUnreconciled.fileName }
         ),
         { type: 'info' }
@@ -995,7 +995,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
           title={t('studio_no_panels_yet', 'No panels uploaded')}
           description={t(
             'studio_no_panels_desc',
-            'Add one or more vertical comic panels to enable chapter publishing.'
+            'Add one or more vertical comic panels to enable chapter publishing'
           )}
           actionLabel={storageCapabilities.configured ? t('studio_add_panels', 'Add Panels') : undefined}
           onAction={storageCapabilities.configured ? () => fileInputRef.current?.click() : undefined}
@@ -1092,7 +1092,7 @@ export const StudioPanelManager: React.FC<StudioPanelManagerProps> = ({
               )
             : t(
                 'studio_delete_panel_desc',
-                'This panel will be removed from the chapter and scheduled for background cleanup.'
+                'This panel will be removed from the chapter and scheduled for background cleanup'
               )
         }
         confirmLabel={t('studio_delete', 'Delete')}

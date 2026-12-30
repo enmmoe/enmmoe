@@ -1263,7 +1263,15 @@ export async function upsertUserPrivacy(
     p.profileViewsEnabled !== false,
     p.preferredLanguage ?? null,
   ];
+  const savepointName = 'sp_upsert_user_privacy';
+  const useSavepoint = Boolean(client);
+  let savepointActive = false;
+
   try {
+    if (useSavepoint) {
+      await dbQuery(`SAVEPOINT ${savepointName}`, undefined, client);
+      savepointActive = true;
+    }
     await dbQuery(
       `INSERT INTO user_privacy (
          user_id, show_activity_status, read_receipts_enabled, typing_indicators_enabled,
@@ -1305,7 +1313,20 @@ export async function upsertUserPrivacy(
       ],
       client
     );
+    if (savepointActive) {
+      await dbQuery(`RELEASE SAVEPOINT ${savepointName}`, undefined, client);
+      savepointActive = false;
+    }
   } catch (err: any) {
+    if (savepointActive) {
+      try {
+        await dbQuery(`ROLLBACK TO SAVEPOINT ${savepointName}`, undefined, client);
+        await dbQuery(`RELEASE SAVEPOINT ${savepointName}`, undefined, client);
+      } catch {
+        // Ignore savepoint cleanup errors so the original database error surfaces
+      }
+      savepointActive = false;
+    }
     // Graceful pre-006 compatibility: fall back to base columns if migration 006 is not yet applied
     if (err?.code === '42703') {
       await dbQuery(

@@ -280,7 +280,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
             <EmptyState
               icon={<Archive className="w-7 h-7" />}
               title={t('archive_empty', 'Archive Empty')}
-              description="Stories you post stay saved privately here even after 24 hours."
+              description="Stories you post stay saved privately here even after 24 hours"
             />
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
@@ -343,7 +343,7 @@ export const StoryArchiveModal: React.FC<StoryArchiveModalProps> = ({
               <EmptyState
                 icon={<Users className="w-7 h-7" />}
                 title={t('no_accounts_found', 'No Accounts Found')}
-                description="Creators and subscribers will appear here."
+                description="Creators and subscribers will appear here"
               />
             ) : (
               creators

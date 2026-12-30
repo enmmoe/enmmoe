@@ -124,17 +124,17 @@ export function validateStudioImageFile(
 
   const size = typeof file.size === 'number' ? file.size : 0;
   if (size <= 0) {
-    return { ok: false, error: 'Selected image file is empty.' };
+    return { ok: false, error: 'Selected image file is empty' };
   }
   if (size > maxBytes) {
     const maxMb = (maxBytes / (1024 * 1024)).toFixed(0);
-    return { ok: false, error: `Image exceeds the ${maxMb} MB file size limit.` };
+    return { ok: false, error: `Image exceeds the ${maxMb} MB file size limit` };
   }
 
   const mime = (file.type || '').split(';')[0].trim().toLowerCase();
   const normalizedMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
   if (!allowed.includes(normalizedMime)) {
-    return { ok: false, error: 'Only JPEG, PNG, and WebP images are supported.' };
+    return { ok: false, error: 'Only JPEG, PNG, and WebP images are supported' };
   }
 
   return { ok: true };
@@ -278,7 +278,7 @@ async function readAdminJson<T>(
     const msg =
       data && typeof data === 'object' && typeof (data as { error?: unknown }).error === 'string'
         ? (data as { error: string }).error
-        : `Request failed (HTTP ${res.status}).`;
+        : `Request failed (HTTP ${res.status})`;
     const retryAfter =
       res.status === 429 ? parseRetryAfterSeconds(res.headers.get('Retry-After')) : null;
     throw new AdminCatalogApiError(msg, res.status, retryAfter);
@@ -364,7 +364,7 @@ export function uploadMediaWithProgress<T = Record<string, unknown>>(
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
       reject(
-        new AdminCatalogApiError('Upload cancelled.', 0, null, {
+        new AdminCatalogApiError('Upload cancelled', 0, null, {
           code: 'aborted',
           completionUncertain: false,
         })
@@ -460,7 +460,7 @@ export function uploadMediaWithProgress<T = Record<string, unknown>>(
       const message =
         parsed && typeof parsed.error === 'string'
           ? parsed.error
-          : `Upload failed (HTTP ${xhr.status}).`;
+          : `Upload failed (HTTP ${xhr.status})`;
       const retryAfter =
         xhr.status === 429
           ? parseRetryAfterSeconds(xhr.getResponseHeader('Retry-After'))
@@ -507,7 +507,7 @@ export function uploadMediaWithProgress<T = Record<string, unknown>>(
       settled = true;
       cleanup();
       reject(
-        new AdminCatalogApiError('Upload cancelled.', 0, null, {
+        new AdminCatalogApiError('Upload cancelled', 0, null, {
           code: 'aborted',
           completionUncertain: true,
         })

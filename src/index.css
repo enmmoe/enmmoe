@@ -105,6 +105,18 @@
     box-sizing: border-box;
   }
 
+  /* Eliminate 300ms/double-tap zoom delay on interactive controls (touch-none utility still overrides) */
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  select,
+  summary,
+  input[type="checkbox"],
+  input[type="radio"] {
+    touch-action: manipulation;
+  }
+
   /* iOS Typography Scale */
   h1 {
     font-weight: 700;

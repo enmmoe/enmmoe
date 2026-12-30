@@ -141,7 +141,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
 
   const handleTriggerCafeDate = () => {
     if (money < dateCost) {
-      onShowToast(`Need ₩${dateCost.toLocaleString()} for drinks & dessert.`, 'error');
+      onShowToast(`Need ₩${dateCost.toLocaleString()} for drinks & dessert`, 'error');
       return;
     }
     const isFavDrink = datePartner.cafePreferences.favoriteDrinkId === selectedDrink.id;
@@ -205,7 +205,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
       name: customOutfitName.trim() || 'Atelier Custom Look',
       category: customOutfitCategory,
       price: 0,
-      description: genPrompt.trim() || 'Tailored atelier webtoon piece.',
+      description: genPrompt.trim() || 'Tailored atelier webtoon piece',
       fabricNote: 'Custom Seongsu atelier edition',
       palette: {
         primary: chosenPalette.primary,
@@ -729,7 +729,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
           <div className="space-y-4">
             <h2 className="text-[19px] font-bold">{t('starlight_photo_studio', 'Starlight Photo Studio')}</h2>
             <p className="text-[14px] text-[#6F646B] dark:text-[#A89CA5]">
-              Compose Solo, Couple, Character, or Outfit portraits with pastel frames, stickers, captions, and PNG export.
+              Compose Solo, Couple, Character, or Outfit portraits with pastel frames, stickers, captions, and PNG export
             </p>
             <button
               type="button"
@@ -784,8 +784,8 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
             </div>
             <p className="text-[14px] text-[#6F646B] dark:text-[#A89CA5]">
               {location === 'metro'
-                ? 'Hop on Line 2 (₩1,400) to jump straight into a new part of the day across Seongsu.'
-                : 'Take a comfy evening cab (₩4,800) to reach another schedule window right away.'}
+                ? 'Hop on Line 2 (₩1,400) to jump straight into a new part of the day across Seongsu'
+                : 'Take a comfy evening cab (₩4,800) to reach another schedule window right away'}
             </p>
             <div className="grid grid-cols-1 gap-2">
               <button
@@ -793,7 +793,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
                 onClick={() => {
                   const fare = location === 'metro' ? 1400 : 4800;
                   if (money < fare) {
-                    onShowToast(`Need ₩${fare.toLocaleString()} for fare.`, 'error');
+                    onShowToast(`Need ₩${fare.toLocaleString()} for fare`, 'error');
                     return;
                   }
                   onEarnMoney(-fare, `${location === 'metro' ? 'Metro' : 'Taxi'} Fare`);
@@ -815,7 +815,7 @@ export const LocationSceneView: React.FC<LocationSceneViewProps> = ({
           <div className="space-y-4">
             <h2 className="text-[19px] font-bold">{t('your_seongsu_loft', 'Your Seongsu Loft')}</h2>
             <p className="text-[14px] text-[#6F646B] dark:text-[#A89CA5]">
-              Catch your breath, switch outfits in your closet, or sleep to start a fresh morning with updated character schedules.
+              Catch your breath, switch outfits in your closet, or sleep to start a fresh morning with updated character schedules
             </p>
             <button
               type="button"

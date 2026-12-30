@@ -139,7 +139,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               title={t('no_notifications', 'No Notifications')}
               description={t(
                 'no_notifications_desc',
-                'Likes, comments, and new subscribers will appear here.'
+                'Likes, comments, and new subscribers will appear here'
               )}
             />
           </div>

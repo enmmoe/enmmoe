@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, AlertCircle, Info, WifiOff, X } from 'lucide-react';
 import { useLanguage } from '../../utils/i18n';
@@ -40,6 +40,13 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const recentToastRef = useRef<{ message: string; type: ToastType; at: number } | null>(null);
 
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      Object.values(timers).forEach((timerId) => clearTimeout(timerId));
+    };
+  }, []);
+
   const dismissToast = useCallback((id: string) => {
     if (timersRef.current[id]) {
       clearTimeout(timersRef.current[id]);
@@ -73,7 +80,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       recentToastRef.current = { message: cleanMessage, type, at: now };
 
       const id = `toast-${now}-${Math.random().toString(36).slice(2, 6)}`;
-      const durationMs = options?.durationMs ?? 2600;
+      const durationMs =
+        options?.durationMs ?? (type === 'error' || type === 'offline' ? 3800 : 2600);
 
       setToasts((prev) => {
         const filtered = prev.filter((t) => t.message !== cleanMessage);
@@ -117,16 +125,25 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="fixed top-3 inset-x-0 z-[100] pointer-events-none flex flex-col items-center gap-2 px-4 pt-safe"
+        className="fixed top-[56px] inset-x-0 z-[100] pointer-events-none flex flex-col items-center gap-2 px-4 pt-safe"
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (
             <motion.div
               key={toast.id}
+              role={toast.type === 'error' ? 'alert' : 'status'}
               initial={{ opacity: 0, y: -16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.96 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              drag="y"
+              dragConstraints={{ top: -64, bottom: 0 }}
+              dragElastic={{ top: 0.4, bottom: 0 }}
+              onDragEnd={(_, info) => {
+                if (info.offset.y < -28 || info.velocity.y < -260) {
+                  dismissToast(toast.id);
+                }
+              }}
               className="pointer-events-auto max-w-sm w-auto min-w-[220px] bg-white/95 dark:bg-[#2C2C2E]/95 backdrop-blur-xl text-black dark:text-white border border-black/[0.08] dark:border-white/[0.12] rounded-2xl px-3.5 py-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.12)] flex items-center gap-2.5"
             >
               {renderIcon(toast.type)}

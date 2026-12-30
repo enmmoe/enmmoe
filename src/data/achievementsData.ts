@@ -16,7 +16,7 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {
     id: 'wrecker',
     name: 'Wrecker',
-    shortDescription: 'Demolished your first construction in Rogatka.',
+    shortDescription: 'Demolished your first construction in Rogatka',
     icon: '🧱',
     imageUrl: wreckerImg,
     category: 'milestone',
@@ -30,7 +30,7 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {
     id: 'three_stars',
     name: 'Three Stars',
-    shortDescription: 'Earned 3 stars on a Rogatka level.',
+    shortDescription: 'Earned 3 stars on a Rogatka level',
     icon: '⭐',
     imageUrl: threeStarsImg,
     category: 'mastery',
@@ -44,7 +44,7 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {
     id: 'early_access',
     name: 'Early Access',
-    shortDescription: 'First 10,000 active users — posted and earned a reaction.',
+    shortDescription: 'First 10,000 active users — posted and earned a reaction',
     icon: '🏆',
     imageUrl: earlyAccessImg,
     category: 'milestone',
@@ -57,7 +57,7 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {
     id: 'first_fan',
     name: 'First Fan',
-    shortDescription: 'Someone outside your bubble reacted to your post.',
+    shortDescription: 'Someone outside your bubble reacted to your post',
     icon: '📝',
     imageUrl: firstFanImg,
     category: 'social',
@@ -70,7 +70,7 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {
     id: 'devoted',
     name: 'Devoted',
-    shortDescription: '7-day active member.',
+    shortDescription: '7-day active member',
     icon: '7️⃣',
     imageUrl: devotedImg,
     category: 'milestone',
@@ -83,7 +83,7 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {
     id: 'veteran',
     name: 'Veteran',
-    shortDescription: '30-day active member.',
+    shortDescription: '30-day active member',
     icon: '🎖️',
     imageUrl: veteranImg,
     category: 'milestone',
@@ -96,7 +96,7 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {
     id: 'author',
     name: 'Author',
-    shortDescription: 'Published 10+ posts.',
+    shortDescription: 'Published 10+ posts',
     icon: '✍️',
     imageUrl: authorImg,
     category: 'creation',
@@ -109,7 +109,7 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   {
     id: 'prolific',
     name: 'Prolific',
-    shortDescription: 'Published 100+ posts.',
+    shortDescription: 'Published 100+ posts',
     icon: '📚',
     imageUrl: prolificImg,
     category: 'creation',

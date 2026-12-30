@@ -96,12 +96,12 @@ import {
   EmptyState,
   ENMMOE_ICON_WEIGHT,
   FullScreenScreen,
-  IosSettingIcon,
   SearchBar,
   SmartImage,
   TextField,
   Toggle,
   VerifiedBadge,
+  hasAnyOverlay,
   useToast,
 } from './ui';
 import { UserProfileModal } from './UserProfileModal';
@@ -132,6 +132,54 @@ const DirectPlaneIcon: React.FC = () => (
     <path
       d="M20.65 3.6c1.25-.45 2.45.75 2 2l-5.05 13.85c-.52 1.42-2.51 1.48-3.12.11l-2.58-5.8 4.42-4.42a.85.85 0 1 0-1.2-1.2l-4.42 4.42-5.8-2.58c-1.37-.61-1.31-2.6.11-3.12L20.65 3.6Z"
       fill="currentColor"
+    />
+  </svg>
+);
+
+const ChatDetailsIcon: React.FC<{
+  icon: React.ComponentType<{
+    className?: string;
+    strokeWidth?: number;
+    strokeLinecap?: 'round' | 'butt' | 'square';
+    strokeLinejoin?: 'round' | 'bevel' | 'miter';
+    'aria-hidden'?: boolean | 'true' | 'false';
+  }>;
+  destructive?: boolean;
+}> = ({ icon: Icon, destructive = false }) => (
+  <span
+    aria-hidden="true"
+    className={`w-6 h-6 flex items-center justify-center shrink-0 ${
+      destructive
+        ? 'text-[#FF3B30] dark:text-[#FF453A]'
+        : 'text-[#000000] dark:text-[#FFFFFF]'
+    }`}
+  >
+    <Icon
+      className="w-6 h-6 shrink-0"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    />
+  </span>
+);
+
+const ChatDetailsChevron: React.FC = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className="w-4 h-4 text-[#8E8E93] dark:text-[#98989D] shrink-0 rtl:rotate-180"
+    aria-hidden="true"
+  >
+    <path
+      d="M8.75 4.75 16.25 12l-7.5 7.25"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
     />
   </svg>
 );
@@ -1149,7 +1197,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
   useEffect(() => {
     if (!selectedMenuMessage || showEmojiPicker) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !hasAnyOverlay()) {
         closeMessageMenu();
       }
     };
@@ -1166,7 +1214,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
   useEffect(() => {
     if (!pendingDeleteMessage) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isDeletingMessage) {
+      if (e.key === 'Escape' && !isDeletingMessage && !hasAnyOverlay()) {
         setPendingDeleteMessage(null);
         setDeleteForEveryoneChecked(false);
       }
@@ -1219,7 +1267,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
           errorMsg ||
             t(
               'delete_everyone_failed',
-              'Could not delete this message for the other participant.'
+              'Could not delete this message for the other participant'
             ),
           { type: 'error', durationMs: 2400 }
         );
@@ -1749,7 +1797,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       {t('no_spam_messages', 'No spam messages')}
                     </p>
                     <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-1">
-                      {t('no_spam_desc', 'Messages marked as spam will appear here.')}
+                      {t('no_spam_desc', 'Messages marked as spam will appear here')}
                     </p>
                   </div>
                 ) : (
@@ -1899,7 +1947,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-1">
                       {t(
                         'no_requests_desc',
-                        "Messages from people you don't subscribe to will appear here."
+                        "Messages from people you don't subscribe to will appear here"
                       )}
                     </p>
                   </div>
@@ -2372,10 +2420,10 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     listSearchQuery
                       ? `"${listSearchQuery}"`
                       : inboxFilter !== 'all'
-                      ? t('clear_filter_desc', 'No conversations match the selected filter.')
+                      ? t('clear_filter_desc', 'No conversations match the selected filter')
                       : inboxTab === 'general'
-                      ? t('general_inbox_desc', 'Other conversations or muted threads appear here.')
-                      : t('start_conversation_desc', 'Start a conversation with a creator or friend.')
+                      ? t('general_inbox_desc', 'Other conversations or muted threads appear here')
+                      : t('start_conversation_desc', 'Start a conversation with a creator or friend')
                   }
                   actionLabel={
                     listSearchQuery
@@ -2508,7 +2556,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                                       conv.lastMessage.mediaType) ? (
                                     getMessageAttachmentLabel(conv.lastMessage, false)
                                   ) : (
-                                    t('start_conversation_prompt', 'Send a message to start the conversation.')
+                                    t('start_conversation_prompt', 'Send a message to start the conversation')
                                   )}
                                 </span>
                                 {conv.lastMessage && statusTime && (
@@ -2548,24 +2596,18 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               onBack={() => setIsDetailsOpen(false)}
               className="flex-1 min-h-0 flex flex-col"
             >
-            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-[#F2F2F7] dark:bg-black pb-10">
-              <header className="sticky top-0 z-20 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl pt-safe border-b-[0.5px] border-black/[0.1] dark:border-white/[0.12]">
-                <div className="h-12 px-3 sm:px-4 flex items-center justify-between gap-2">
-                  <div className="min-w-[44px] shrink-0 flex items-center justify-start">
-                    <BackButton
-                      id="tiktok-details-back-btn"
-                      onClick={() => setIsDetailsOpen(false)}
-                    />
-                  </div>
-                  <span className="text-[17px] font-semibold tracking-tight truncate text-center">
-                    {t('details', 'Details')}
-                  </span>
-                  <div className="min-w-[44px] shrink-0" />
+            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-white dark:bg-[#000000] pb-10">
+              <header className="sticky top-0 z-20 pt-[env(safe-area-inset-top)] bg-white dark:bg-[#000000] border-0">
+                <div className="max-w-2xl mx-auto flex items-center px-3 min-h-[52px]">
+                  <BackButton
+                    id="tiktok-details-back-btn"
+                    onClick={() => setIsDetailsOpen(false)}
+                  />
                 </div>
               </header>
 
               {/* Compact Contact Summary */}
-              <div className="px-4 pt-5 pb-4 flex flex-col items-center text-center">
+              <div className="px-4 pt-3 pb-5 flex flex-col items-center text-center">
                 <button
                   type="button"
                   onClick={() => !isGroup && handleOpenUserProfile(partner)}
@@ -2576,22 +2618,23 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     name={displayName}
                     size="lg"
                     isOnline={!isGroup && partner?.isOnline}
+                    className="!w-20 !h-20 text-[24px] rounded-full [&>div]:border-0"
                   />
                 </button>
                 <button
                   type="button"
                   onClick={() => !isGroup && handleOpenUserProfile(partner)}
-                  className={`mt-2.5 text-center ${isGroup ? 'cursor-default' : 'cursor-pointer ios-press'}`}
+                  className={`mt-3 text-center ${isGroup ? 'cursor-default' : 'cursor-pointer ios-press'}`}
                 >
                   <div className="flex items-center justify-center gap-1.5">
-                    <h2 className="text-[20px] font-semibold tracking-tight">{displayName}</h2>
+                    <h2 className="text-[17px] font-bold tracking-tight">{displayName}</h2>
                     {!isGroup && partner?.isVerified && <VerifiedBadge size={15} />}
                   </div>
                 </button>
 
                 {/* Primary Profile Actions */}
                 {!isGroup && (
-                  <div className="flex items-center justify-center gap-6 mt-3.5">
+                  <div className="flex items-center justify-center gap-8 mt-4">
                     <button
                       id="tiktok-action-create-group"
                       type="button"
@@ -2600,9 +2643,11 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                         setNewGroupName('');
                         setIsGroupCreateOpen(true);
                       }}
-                      className="flex flex-col items-center gap-1 cursor-pointer ios-press"
+                      className="flex flex-col items-center gap-1.5 cursor-pointer ios-press"
                     >
-                      <span className="w-11 h-11 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center"><AppIcon icon={Users} size="xl" className="text-black dark:text-white" /></span>
+                      <span className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] border-0 flex items-center justify-center">
+                        <AppIcon icon={Users} size="md" className="w-5 h-5 text-black dark:text-white" />
+                      </span>
                       <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D]">{t('create_group', 'Create Group')}</span>
                     </button>
 
@@ -2610,312 +2655,314 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                       id="tiktok-action-view-profile"
                       type="button"
                       onClick={() => handleOpenUserProfile(partner)}
-                      className="flex flex-col items-center gap-1 cursor-pointer ios-press"
+                      className="flex flex-col items-center gap-1.5 cursor-pointer ios-press"
                     >
-                      <span className="w-11 h-11 rounded-full bg-white dark:bg-[#1C1C1E] flex items-center justify-center"><AppIcon icon={UserIcon} size="xl" className="text-black dark:text-white" /></span>
+                      <span className="w-11 h-11 rounded-full bg-[#F2F2F7] dark:bg-[#1C1C1E] border-0 flex items-center justify-center">
+                        <AppIcon icon={UserIcon} size="md" className="w-5 h-5 text-black dark:text-white" />
+                      </span>
                       <span className="text-[12px] font-medium text-[#636366] dark:text-[#98989D]">{t('nav_profile', 'Profile')}</span>
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* Inset Grouped iOS Settings list matching Profile -> Settings */}
-              <div className="w-full max-w-2xl mx-auto px-4">
-              <div className="rounded-[14px] bg-white dark:bg-[#1C1C1E] divide-y divide-black/[0.08] dark:divide-white/[0.1] overflow-hidden">
-                {isGroup &&
-                  activeConversation.participants.length > 0 &&
-                  activeConversation.participants.map((member) => (
-                    <button
-                      key={member.id}
-                      type="button"
-                      onClick={() => {
-                        setIsDetailsOpen(false);
-                        handleOpenUserProfile(member);
-                      }}
-                      className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Avatar src={member.avatar} name={member.name} size="sm" />
-                        <div className="flex items-center gap-1 min-w-0">
-                          <span className="text-[17px] truncate">{member.name}</span>
-                          {member.isVerified && <VerifiedBadge size={14} />}
+              {/* Borderless monochrome list matching TikTok reference */}
+              <div className="w-full max-w-2xl mx-auto">
+                <div className="bg-white dark:bg-[#000000]">
+                  {isGroup &&
+                    activeConversation.participants.length > 0 &&
+                    activeConversation.participants.map((member) => (
+                      <button
+                        key={member.id}
+                        type="button"
+                        onClick={() => {
+                          setIsDetailsOpen(false);
+                          handleOpenUserProfile(member);
+                        }}
+                        className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <Avatar src={member.avatar} name={member.name} size="sm" />
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">{member.name}</span>
+                            {member.isVerified && <VerifiedBadge size={14} />}
+                          </div>
                         </div>
-                      </div>
-                      <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                    </button>
-                  ))}
+                        <ChatDetailsChevron />
+                      </button>
+                    ))}
 
-                {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') &&
-                  !isCurrentBlocked &&
-                  activeCompanionModel && (
-                      <>
-                        <button
-                          type="button"
-                          data-testid="details-companion-row"
-                          onClick={() => setStreakDetailConv(activeConversation)}
-                          className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className="w-[30px] h-[30px] rounded-[7px] bg-[#F2F2F7] dark:bg-[#1C1C1E] flex items-center justify-center shrink-0"
-                              aria-hidden="true"
-                            >
-                              <StreakPetSpriteSvg
-                                size={22}
-                                streakDays={activeCompanionModel.streakDays}
-                                status={activeCompanionModel.status}
-                                stage={activeCompanionModel.stage}
-                                species={activeCompanionModel.species}
-                                accessory={activeCompanionModel.equippedClothing}
-                                isFrozen={activeCompanionModel.isFrozen}
-                                compact
-                              />
+                  {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') &&
+                    !isCurrentBlocked &&
+                    activeCompanionModel && (
+                        <>
+                          <button
+                            type="button"
+                            data-testid="details-companion-row"
+                            onClick={() => setStreakDetailConv(activeConversation)}
+                            className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <div
+                                className="w-6 h-6 flex items-center justify-center shrink-0"
+                                aria-hidden="true"
+                              >
+                                <StreakPetSpriteSvg
+                                  size={22}
+                                  streakDays={activeCompanionModel.streakDays}
+                                  status={activeCompanionModel.status}
+                                  stage={activeCompanionModel.stage}
+                                  species={activeCompanionModel.species}
+                                  accessory={activeCompanionModel.equippedClothing}
+                                  isFrozen={activeCompanionModel.isFrozen}
+                                  compact
+                                />
+                              </div>
+                              <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">
+                                {activeCompanionModel.name}
+                              </span>
                             </div>
-                            <span className="text-[17px] text-black dark:text-white truncate">
-                              {activeCompanionModel.name}
-                            </span>
+                            <ChatDetailsChevron />
+                          </button>
+
+                          <div className="min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <ChatDetailsIcon icon={Eye} />
+                              <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">
+                                {t('show_companion_in_chat', 'Show companion in chat')}
+                              </span>
+                            </div>
+                            <Toggle
+                              checked={!minimizedCompanionByConv[activeConvId]}
+                              onChange={(checked) =>
+                                setMinimizedCompanionByConv((prev) => ({
+                                  ...prev,
+                                  [activeConvId]: !checked,
+                                }))
+                              }
+                              ariaLabel={t('show_companion_in_chat', 'Show companion in chat')}
+                            />
                           </div>
-                          <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                        </button>
-
-                        <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <IosSettingIcon icon={Eye} bg="#5856D6" />
-                            <span className="text-[17px] text-black dark:text-white truncate">
-                              {t('show_companion_in_chat', 'Show companion in chat')}
-                            </span>
-                          </div>
-                          <Toggle
-                            checked={!minimizedCompanionByConv[activeConvId]}
-                            onChange={(checked) =>
-                              setMinimizedCompanionByConv((prev) => ({
-                                ...prev,
-                                [activeConvId]: !checked,
-                              }))
-                            }
-                            ariaLabel={t('show_companion_in_chat', 'Show companion in chat')}
-                          />
-                        </div>
-                      </>
-                  )}
-
-                <button
-                  type="button"
-                  onClick={() => setIsThemeSheetOpen(true)}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={Palette} bg="#FF2D55" />
-                    <span className="text-[17px] truncate">{t('chat_theme', 'Chat Theme')}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[15px] text-[#636366] dark:text-[#98989D] truncate max-w-[110px]">
-                      {currentThemeName}
-                    </span>
-                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                  </div>
-                </button>
-
-                <button
-                  id="tiktok-opt-chat-bubble"
-                  type="button"
-                  onClick={() => setIsBubbleStyleModalOpen(true)}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={Sparkles} bg="#5856D6" />
-                    <span className="text-[17px] truncate">{t('bubble_style', 'Bubble Style')}</span>
-                  </div>
-                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTempNickname(customNickname || '');
-                    setIsNicknameSheetOpen(true);
-                  }}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={PenLine} bg="#FF9500" />
-                    <span className="text-[17px] truncate">{t('nickname', 'Nickname')}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {customNickname && (
-                      <span className="text-[15px] text-[#636366] dark:text-[#98989D] truncate max-w-[120px]">
-                        {customNickname}
-                      </span>
+                        </>
                     )}
-                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                  </div>
-                </button>
 
-                <button
-                  id="chat-details-search-btn"
-                  type="button"
-                  onClick={() => {
-                    setIsDetailsOpen(false);
-                    setIsInChatSearchOpen(true);
-                    setTimeout(() => inChatSearchInputRef.current?.focus(), 60);
-                  }}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={Search} bg="#0A84FF" />
-                    <span className="text-[17px] truncate">
-                      {t('search_in_conversation', 'Search in Conversation')}
-                    </span>
-                  </div>
-                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsThemeSheetOpen(true)}
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={Palette} />
+                      <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">{t('chat_theme', 'Chat Theme')}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[15px] text-[#636366] dark:text-[#98989D] truncate max-w-[110px]">
+                        {currentThemeName}
+                      </span>
+                      <ChatDetailsChevron />
+                    </div>
+                  </button>
 
-                <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={BellOff} bg="#8E8E93" />
-                    <span className="text-[17px] truncate">{t('mute_messages', 'Mute Messages')}</span>
-                  </div>
-                  <Toggle
-                    checked={isCurrentMuted}
-                    onChange={(next) => {
-                      setMutedConvs((prev) => ({ ...prev, [activeConvId]: next }));
-                      showToast(next ? t('muted', 'Muted') : t('mute_messages', 'Mute Messages'), {
-                        type: 'info',
-                        durationMs: 1800,
-                      });
-                    }}
-                    ariaLabel={t('mute_messages', 'Mute Messages')}
-                  />
-                </div>
+                  <button
+                    id="tiktok-opt-chat-bubble"
+                    type="button"
+                    onClick={() => setIsBubbleStyleModalOpen(true)}
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={Sparkles} />
+                      <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">{t('bubble_style', 'Bubble Style')}</span>
+                    </div>
+                    <ChatDetailsChevron />
+                  </button>
 
-                <div className="min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={ArrowUpToLine} bg="#0A84FF" />
-                    <span className="text-[17px] truncate">{t('pin_to_top', 'Pin to Top')}</span>
-                  </div>
-                  <Toggle
-                    checked={isCurrentPinned}
-                    onChange={(next) => {
-                      setPinnedConvs((prev) => ({ ...prev, [activeConvId]: next }));
-                      showToast(t('pin_to_top', 'Pin to Top'), {
-                        type: 'info',
-                        durationMs: 1800,
-                      });
-                    }}
-                    ariaLabel={t('pin_to_top', 'Pin to Top')}
-                  />
-                </div>
-
-                {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') && (
                   <button
                     type="button"
                     onClick={() => {
-                      const currentCat =
-                        convCategories[activeConvId] ||
-                        activeConversation.inboxCategory ||
-                        (isCurrentMuted ? 'general' : 'primary');
-                      const nextCat: 'primary' | 'general' =
-                        currentCat === 'general' ? 'primary' : 'general';
-                      setConvCategories((prev) => ({ ...prev, [activeConvId]: nextCat }));
-                      showToast(
-                        nextCat === 'general'
-                          ? t('moved_to_general', 'Moved to General')
-                          : t('moved_to_primary', 'Moved to Primary'),
-                        { type: 'info', durationMs: 1800 }
-                      );
+                      setTempNickname(customNickname || '');
+                      setIsNicknameSheetOpen(true);
                     }}
-                    className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <IosSettingIcon icon={FolderInput} bg="#0A84FF" />
-                      <span className="text-[17px] truncate">
-                        {(convCategories[activeConvId] ||
-                          activeConversation.inboxCategory ||
-                          (isCurrentMuted ? 'general' : 'primary')) === 'general'
-                          ? t('move_to_primary', 'Move to Primary')
-                          : t('move_to_general', 'Move to General')}
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={PenLine} />
+                      <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">{t('nickname', 'Nickname')}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {customNickname && (
+                        <span className="text-[15px] text-[#636366] dark:text-[#98989D] truncate max-w-[120px]">
+                          {customNickname}
+                        </span>
+                      )}
+                      <ChatDetailsChevron />
+                    </div>
+                  </button>
+
+                  <button
+                    id="chat-details-search-btn"
+                    type="button"
+                    onClick={() => {
+                      setIsDetailsOpen(false);
+                      setIsInChatSearchOpen(true);
+                      setTimeout(() => inChatSearchInputRef.current?.focus(), 60);
+                    }}
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={Search} />
+                      <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">
+                        {t('search_in_conversation', 'Search in Conversation')}
                       </span>
                     </div>
-                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
+                    <ChatDetailsChevron />
                   </button>
-                )}
 
-                <button
-                  type="button"
-                  onClick={() => setIsChatControlsOpen(true)}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={Clock} bg="#FF9500" />
-                    <span className="text-[17px] truncate">{t('disappearing_messages', 'Disappearing Messages')}</span>
+                  <div className="min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={BellOff} />
+                      <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">{t('mute_messages', 'Mute Messages')}</span>
+                    </div>
+                    <Toggle
+                      checked={isCurrentMuted}
+                      onChange={(next) => {
+                        setMutedConvs((prev) => ({ ...prev, [activeConvId]: next }));
+                        showToast(next ? t('muted', 'Muted') : t('mute_messages', 'Mute Messages'), {
+                          type: 'info',
+                          durationMs: 1800,
+                        });
+                      }}
+                      ariaLabel={t('mute_messages', 'Mute Messages')}
+                    />
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[15px] text-[#636366] dark:text-[#98989D]">
-                      {currentDisappearing === 'off'
-                        ? t('off', 'Off')
-                        : currentDisappearing === '24h'
-                        ? t('hours_24', '24 hours')
-                        : currentDisappearing === '7d'
-                        ? t('days_7', '7 days')
-                        : t('days_90', '90 days')}
-                    </span>
-                    <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                  </div>
-                </button>
 
-                <button
-                  type="button"
-                  onClick={() => setIsPrivacySheetOpen(true)}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={Lock} bg="#30B0C7" />
-                    <span className="text-[17px] truncate">{t('privacy_safety', 'Privacy & Safety')}</span>
+                  <div className="min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={ArrowUpToLine} />
+                      <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">{t('pin_to_top', 'Pin to Top')}</span>
+                    </div>
+                    <Toggle
+                      checked={isCurrentPinned}
+                      onChange={(next) => {
+                        setPinnedConvs((prev) => ({ ...prev, [activeConvId]: next }));
+                        showToast(t('pin_to_top', 'Pin to Top'), {
+                          type: 'info',
+                          durationMs: 1800,
+                        });
+                      }}
+                      ariaLabel={t('pin_to_top', 'Pin to Top')}
+                    />
                   </div>
-                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isCurrentBlocked) {
-                      setBlockedConvs((prev) => ({ ...prev, [activeConvId]: false }));
-                      if (partner?.id) onToggleBlockUser?.(partner.id, false);
-                      showToast(t('account_unblocked', 'Account unblocked'), { type: 'success' });
-                    } else {
-                      setIsBlockDialogOpen(true);
-                    }
-                  }}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={Ban} bg="#FF3B30" />
-                    <span className="text-[17px] font-medium text-[#FF3B30] dark:text-[#FF453A] truncate">
-                      {isCurrentBlocked ? `${t('unblock', 'Unblock')} ${displayName}` : `${t('block', 'Block')} ${displayName}`}
-                    </span>
-                  </div>
-                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                </button>
+                  {(!activeConversation.isRequest || activeConversation.requestStatus === 'accepted') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const currentCat =
+                          convCategories[activeConvId] ||
+                          activeConversation.inboxCategory ||
+                          (isCurrentMuted ? 'general' : 'primary');
+                        const nextCat: 'primary' | 'general' =
+                          currentCat === 'general' ? 'primary' : 'general';
+                        setConvCategories((prev) => ({ ...prev, [activeConvId]: nextCat }));
+                        showToast(
+                          nextCat === 'general'
+                            ? t('moved_to_general', 'Moved to General')
+                            : t('moved_to_primary', 'Moved to Primary'),
+                          { type: 'info', durationMs: 1800 }
+                        );
+                      }}
+                      className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <ChatDetailsIcon icon={FolderInput} />
+                        <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">
+                          {(convCategories[activeConvId] ||
+                            activeConversation.inboxCategory ||
+                            (isCurrentMuted ? 'general' : 'primary')) === 'general'
+                            ? t('move_to_primary', 'Move to Primary')
+                            : t('move_to_general', 'Move to General')}
+                        </span>
+                      </div>
+                      <ChatDetailsChevron />
+                    </button>
+                  )}
 
-                <button
-                  id="tiktok-opt-report"
-                  type="button"
-                  onClick={() => {
-                    setReportTargetType('conversation');
-                    setReportTargetId(activeConvId);
-                    setIsReportSheetOpen(true);
-                  }}
-                  className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IosSettingIcon icon={Flag} bg="#FF3B30" />
-                    <span className="text-[17px] font-medium text-[#FF3B30] dark:text-[#FF453A] truncate">
-                      {t('report_conversation', 'Report Conversation')}
-                    </span>
-                  </div>
-                  <AppIcon icon={ChevronRight} size="sm" rtlFlip className="text-[#C7C7CC]" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsChatControlsOpen(true)}
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={Clock} />
+                      <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">{t('disappearing_messages', 'Disappearing Messages')}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[15px] text-[#636366] dark:text-[#98989D]">
+                        {currentDisappearing === 'off'
+                          ? t('off', 'Off')
+                          : currentDisappearing === '24h'
+                          ? t('hours_24', '24 hours')
+                          : currentDisappearing === '7d'
+                          ? t('days_7', '7 days')
+                          : t('days_90', '90 days')}
+                      </span>
+                      <ChatDetailsChevron />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsPrivacySheetOpen(true)}
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={Lock} />
+                      <span className="text-[17px] text-[#000000] dark:text-[#FFFFFF] truncate">{t('privacy_safety', 'Privacy & Safety')}</span>
+                    </div>
+                    <ChatDetailsChevron />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isCurrentBlocked) {
+                        setBlockedConvs((prev) => ({ ...prev, [activeConvId]: false }));
+                        if (partner?.id) onToggleBlockUser?.(partner.id, false);
+                        showToast(t('account_unblocked', 'Account unblocked'), { type: 'success' });
+                      } else {
+                        setIsBlockDialogOpen(true);
+                      }
+                    }}
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={Ban} destructive />
+                      <span className="text-[17px] font-medium text-[#FF3B30] dark:text-[#FF453A] truncate">
+                        {isCurrentBlocked ? `${t('unblock', 'Unblock')} ${displayName}` : `${t('block', 'Block')} ${displayName}`}
+                      </span>
+                    </div>
+                    <ChatDetailsChevron />
+                  </button>
+
+                  <button
+                    id="tiktok-opt-report"
+                    type="button"
+                    onClick={() => {
+                      setReportTargetType('conversation');
+                      setReportTargetId(activeConvId);
+                      setIsReportSheetOpen(true);
+                    }}
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start transition-opacity active:opacity-70 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <ChatDetailsIcon icon={Flag} destructive />
+                      <span className="text-[17px] font-medium text-[#FF3B30] dark:text-[#FF453A] truncate">
+                        {t('report_conversation', 'Report Conversation')}
+                      </span>
+                    </div>
+                    <ChatDetailsChevron />
+                  </button>
+                </div>
               </div>
             </div>
             </EdgeSwipeBack>
@@ -3298,7 +3345,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                     <EmptyState
                       icon={<AppIcon icon={MessageCircle} size="hero" />}
                       title={`${t('say_hello', 'Say hello')} · ${displayName}`}
-                      description={t('start_conversation_prompt', 'Send a message to start the conversation.')}
+                      description={t('start_conversation_prompt', 'Send a message to start the conversation')}
                     />
                   </div>
                 ) : (
@@ -3874,6 +3921,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                               }
                             }}
                             onChange={(e) => handleInputChange(e.target.value)}
+                            enterKeyHint="send"
                             placeholder={t('message_placeholder', 'Message...')}
                             className="flex-1 min-w-0 bg-transparent border-0 ring-0 outline-none focus:ring-0 focus:outline-none text-[15px] leading-[20px] text-black dark:text-white placeholder:text-[#636366] dark:placeholder:text-[#98989D] resize-none max-h-[120px] overflow-y-auto py-1.5"
                           />
@@ -3927,7 +3975,23 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               <TextField
                 label={t('or_message_by_username', 'Or message by username')}
                 value={customUsername}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="go"
                 onChange={(e) => setCustomUsername(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && customUsername.trim()) {
+                    e.preventDefault();
+                    const clean = customUsername.trim().replace(/^@/, '');
+                    handleComposeSelectUser({
+                      id: `custom-${clean.toLowerCase()}`,
+                      name: clean,
+                      username: clean.toLowerCase(),
+                      avatar: '',
+                    });
+                  }
+                }}
                 placeholder={t('example_handle_placeholder', 'e.g. username')}
               />
             </div>
@@ -4315,7 +4379,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               <div className="pr-3">
                 <p className="text-[16px] font-medium">{t('read_receipts', 'Read Receipts')}</p>
                 <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
-                  Show people when you have seen their messages.
+                  Show people when you have seen their messages
                 </p>
               </div>
               <Toggle
@@ -4329,7 +4393,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               <div className="pr-3">
                 <p className="text-[16px] font-medium">{t('typing_indicators', 'Typing Indicators')}</p>
                 <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
-                  Show when you are actively typing.
+                  Show when you are actively typing
                 </p>
               </div>
               <Toggle
@@ -4343,7 +4407,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
           <div>
             <p className="text-[15px] font-semibold mb-1">{t('disappearing_messages', 'Disappearing Messages')}</p>
             <p className="text-[13px] text-[#636366] dark:text-[#98989D] mb-3">
-              New messages in this chat clear automatically after the selected timer.
+              New messages in this chat clear automatically after the selected timer
             </p>
             <div className="grid grid-cols-4 gap-2">
               {(['off', '24h', '7d', '90d'] as const).map((opt) => {
@@ -4395,7 +4459,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
             <div>
               <p className="text-[15px] font-semibold text-[#0A84FF]">{t('privacy_moderation', 'Privacy & Moderation')}</p>
               <p className="text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 leading-relaxed">
-                Manage blocking, reporting, and disappearing message controls for this conversation.
+                Manage blocking, reporting, and disappearing message controls for this conversation
               </p>
             </div>
           </div>
@@ -4602,7 +4666,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
       >
         <div className="px-4 py-3 space-y-4">
           <p className="text-[15px] text-[#636366] dark:text-[#98989D]">
-            Select a reason for submitting this report.
+            Select a reason for submitting this report
           </p>
           <div className="space-y-1.5">
             {[
@@ -4761,7 +4825,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
                   <p className="text-[12px] text-[#636366] dark:text-[#98989D] leading-snug pl-[34px]">
                     {t(
                       'only_sender_can_delete_everyone',
-                      'Only messages you sent can be deleted for others.'
+                      'Only messages you sent can be deleted for others'
                     )}
                   </p>
                 </div>
@@ -4873,17 +4937,17 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
             {
               id: 'everyone' as const,
               title: t('everyone', 'Everyone'),
-              desc: t('msg_everyone_desc', 'Receive message requests from anyone on enmmoe.'),
+              desc: t('msg_everyone_desc', 'Receive message requests from anyone on enmmoe'),
             },
             {
               id: 'following' as const,
               title: t('people_you_follow', 'People you follow'),
-              desc: t('msg_following_desc', 'Filter messages from others into your requests folder.'),
+              desc: t('msg_following_desc', 'Filter messages from others into your requests folder'),
             },
             {
               id: 'nobody' as const,
               title: t('dont_receive_requests', "Don't receive requests"),
-              desc: t('msg_nobody_desc', 'Stop new message requests from people you do not chat with.'),
+              desc: t('msg_nobody_desc', 'Stop new message requests from people you do not chat with'),
             },
           ].map((opt) => {
             const currentSetting = currentUser.allowMessagesFrom || 'everyone';
@@ -4963,7 +5027,7 @@ export const MessagesHubView: React.FC<MessagesHubViewProps> = React.memo(({
               <p className="text-[14px] text-[#636366] dark:text-[#98989D] mt-1.5 leading-snug">
                 {t(
                   'delete_all_requests_desc',
-                  'These message requests will be permanently deleted from your inbox.'
+                  'These message requests will be permanently deleted from your inbox'
                 )}
               </p>
 

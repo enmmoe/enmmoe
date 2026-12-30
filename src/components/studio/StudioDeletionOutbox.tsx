@@ -48,7 +48,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
       setError(
         err instanceof Error
           ? err.message
-          : t('studio_cleanup_load_error', 'Unable to load cleanup queue.')
+          : t('studio_cleanup_load_error', 'Unable to load cleanup queue')
       );
     } finally {
       setIsLoading(false);
@@ -117,7 +117,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
           <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
             {t(
               'studio_cleanup_desc',
-              'Replaced or removed media files are retired safely in the background.'
+              'Replaced or removed media files are retired safely in the background'
             )}
           </p>
         </div>
@@ -173,7 +173,7 @@ export const StudioDeletionOutbox: React.FC<StudioDeletionOutboxProps> = ({
           title={t('studio_cleanup_empty', 'Queue is clear')}
           description={t(
             'studio_cleanup_empty_desc',
-            'No media cleanup jobs match the selected status.'
+            'No media cleanup jobs match the selected status'
           )}
         />
       ) : (

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Check, Users } from 'lucide-react';
 import { BackButton } from './BackButton';
 import {
@@ -7,10 +7,7 @@ import {
   EdgeSwipeBack,
   EmptyState,
   InsetGroupedSection,
-  IosLargeTitle,
-  IosNavHeader,
   SearchBar,
-  useNearestScrollScrolled,
 } from './ui';
 import { User } from '../types';
 import { useLanguage } from '../utils/i18n';
@@ -30,8 +27,6 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
 }) => {
   const { t, isRtl } = useLanguage();
   const [query, setQuery] = useState('');
-  const rootRef = useRef<HTMLDivElement>(null);
-  const isScrolled = useNearestScrollScrolled(rootRef, 12);
 
   const closeFriendIds = useMemo(
     () => Array.from(new Set(currentUser.closeFriendIds || [])),
@@ -88,26 +83,23 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
   return (
     <EdgeSwipeBack onBack={onBack}>
       <div
-        ref={rootRef}
         id="close-friends-screen"
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#FFFFFF] dark:bg-[#000000] text-black dark:text-white select-none"
+        className="min-h-full w-full overflow-x-hidden flex flex-col bg-white dark:bg-[#000000] text-black dark:text-white select-none"
       >
-        <IosNavHeader
-          title={t('close_friends', 'Close Friends')}
-          largeTitle={t('close_friends', 'Close Friends')}
-          scrolled={isScrolled}
-          left={<BackButton id="close-friends-back-btn" onClick={onBack} />}
-          right={
-            closeFriendIds.length > 0 ? (
-              <span className="text-[15px] font-medium text-[#636366] dark:text-[#98989D] tabular-nums">
+        <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#000000]/95 backdrop-blur-xl border-0">
+          <div className="max-w-2xl mx-auto flex items-center gap-2.5 px-3 min-h-[52px]">
+            <BackButton id="close-friends-back-btn" onClick={onBack} />
+            <h1 className="flex-1 min-w-0 text-[17px] font-semibold tracking-tight text-black dark:text-white text-start truncate">
+              {t('close_friends', 'Close Friends')}
+            </h1>
+            {closeFriendIds.length > 0 && (
+              <span className="pe-1 text-[15px] font-medium text-[#8E8E93] dark:text-[#98989D] tabular-nums shrink-0">
                 {closeFriendIds.length}
               </span>
-            ) : null
-          }
-          unscrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
-          scrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
-          subContent={
+            )}
+          </div>
+          <div className="max-w-2xl mx-auto px-4 pb-2.5 pt-0.5">
             <SearchBar
               id="close-friends-search-input"
               value={query}
@@ -116,25 +108,25 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
               showCancelOnFocus
               cancelLabel={t('cancel', 'Cancel')}
             />
-          }
-        />
+          </div>
+        </header>
 
         <main className="flex-1 w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-3 pt-1">
-          <IosLargeTitle
-            title={t('close_friends', 'Close Friends')}
-            collapsed={isScrolled}
-          />
-
           {peopleList.length === 0 ? (
             <div className="px-4 py-10">
               <EmptyState
                 icon={<AppIcon icon={Users} size="lg" />}
                 title={t('no_accounts_found', 'No Accounts Found')}
-                description={t('close_friends_empty_desc', 'People you can add to Close Friends will appear here.')}
+                description={t('close_friends_empty_desc', 'People you can add to Close Friends will appear here')}
               />
             </div>
           ) : (
-            <InsetGroupedSection variant="plain" insetDivider="icon">
+            <InsetGroupedSection
+              variant="plain"
+              className="[&>div]:border-0 [&>div>div[aria-hidden]]:ms-[54px]"
+              cardClassName="bg-[#FFFFFF] dark:bg-[#000000]"
+              insetDivider="icon"
+            >
               {peopleList.map((person) => {
                 const isSelected = closeFriendIds.includes(person.id);
                 return (
@@ -144,15 +136,15 @@ export const CloseFriendsScreen: React.FC<CloseFriendsScreenProps> = ({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => toggleCloseFriend(person.id)}
-                    className="w-full min-h-[56px] px-4 py-2.5 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                    className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3 text-start cursor-pointer transition-opacity active:opacity-70"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
                       <Avatar src={person.avatar} name={person.name} size="sm" />
                       <div className="min-w-0">
-                        <p className="text-[16px] font-normal text-black dark:text-white truncate leading-snug">
+                        <p className="text-[16px] font-normal text-[#000000] dark:text-[#FFFFFF] truncate leading-snug">
                           {person.name}
                         </p>
-                        <p className="text-[13px] text-[#636366] dark:text-[#98989D] truncate leading-snug">
+                        <p className="text-[13px] text-[#8E8E93] dark:text-[#98989D] truncate leading-snug">
                           @{person.username.replace(/^@/, '')}
                         </p>
                       </div>

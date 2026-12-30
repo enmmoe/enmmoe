@@ -289,7 +289,7 @@ export const RelationshipsAndMenuView: React.FC<RelationshipsAndMenuViewProps> =
             <div className="p-4 rounded-2xl bg-white dark:bg-[#171C27] border border-black/8 dark:border-white/10 space-y-2">
               <h3 className="text-[14px] font-bold">{t('gift_inventory', 'Gift Inventory')}</h3>
               {Object.entries(saveState.inventoryGifts).filter(([, qty]) => qty > 0).length === 0 ? (
-                <p className="text-[12px] text-[#64748B]">{t('no_gifts_in_bag', 'No gifts in bag yet.')}</p>
+                <p className="text-[12px] text-[#64748B]">{t('no_gifts_in_bag', 'No gifts in bag yet')}</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {Object.entries(saveState.inventoryGifts)

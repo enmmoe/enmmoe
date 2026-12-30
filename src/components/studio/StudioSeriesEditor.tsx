@@ -193,20 +193,20 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
       setFormError(
         t(
           'studio_slug_invalid',
-          'Series ID must start with a letter or number and contain only letters, numbers, hyphens, or underscores.'
+          'Series ID must start with a letter or number and contain only letters, numbers, hyphens, or underscores'
         )
       );
       return;
     }
     if (!title.trim() || !authorName.trim() || !genre.trim() || !summary.trim()) {
       setFormError(
-        t('studio_series_required', 'Title, author, genre, and synopsis are required.')
+        t('studio_series_required', 'Title, author, genre, and synopsis are required')
       );
       return;
     }
     if (Number.isNaN(parsedRankOrder)) {
       setFormError(
-        t('studio_rank_invalid', 'Rank order must be a whole number starting at 1.')
+        t('studio_rank_invalid', 'Rank order must be a whole number starting at 1')
       );
       return;
     }
@@ -250,7 +250,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
       setFormError(
         err instanceof Error
           ? err.message
-          : t('studio_series_save_failed', 'Unable to save series.')
+          : t('studio_series_save_failed', 'Unable to save series')
       );
     } finally {
       setIsSaving(false);
@@ -435,8 +435,8 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
           placeholder={t('studio_slug_placeholder', 'echoes-of-dawn')}
           helperText={
             isNew
-              ? t('studio_slug_hint', 'Cannot be changed after creation.')
-              : t('studio_slug_locked', 'Locked after creation to preserve links.')
+              ? t('studio_slug_hint', 'Cannot be changed after creation')
+              : t('studio_slug_locked', 'Locked after creation to preserve links')
           }
           className="bg-white dark:bg-[#2C2C2E] font-mono disabled:opacity-60"
         />
@@ -463,7 +463,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
           value={subGenresText}
           onChange={(e) => setSubGenresText(e.target.value)}
           placeholder={t('studio_subgenres_placeholder', 'Action, Mystery, Slow Burn')}
-          helperText={t('studio_subgenres_hint', 'Separate tags with commas.')}
+          helperText={t('studio_subgenres_hint', 'Separate tags with commas')}
           className="bg-white dark:bg-[#2C2C2E]"
         />
 
@@ -535,7 +535,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
               {t('studio_artwork', 'Artwork')}
             </h3>
             <p className="text-[12px] text-[#636366] dark:text-[#98989D] mt-0.5">
-              {t('studio_artwork_hint', 'JPEG, PNG, or WebP up to {mb} MB.', { mb: maxMb })}
+              {t('studio_artwork_hint', 'JPEG, PNG, or WebP up to {mb} MB', { mb: maxMb })}
             </p>
           </div>
 
@@ -692,7 +692,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                 <span>
                   {t(
                     'studio_unsaved_before_publish',
-                    'Save your unsaved edits before publishing.'
+                    'Save your unsaved edits before publishing'
                   )}
                 </span>
               </div>
@@ -738,7 +738,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
               title={t('studio_no_chapters_yet', 'No chapters yet')}
               description={t(
                 'studio_no_chapters_desc',
-                'Add a chapter to upload vertical panels and publish episodes.'
+                'Add a chapter to upload vertical panels and publish episodes'
               )}
               actionLabel={t('studio_new_chapter', 'New Chapter')}
               onAction={onCreateChapter}
@@ -806,7 +806,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
                 )
               : t(
                   'studio_delete_series_hint',
-                  'Deleting removes the series, its chapters, and queues all media for background cleanup.'
+                  'Deleting removes the series, its chapters, and queues all media for background cleanup'
                 )}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -921,7 +921,7 @@ export const StudioSeriesEditor: React.FC<StudioSeriesEditorProps> = ({
               )
             : t(
                 'studio_delete_series_confirm_desc',
-                'This permanently deletes the series and all chapters, and schedules attached media for cleanup.'
+                'This permanently deletes the series and all chapters, and schedules attached media for cleanup'
               )
         }
         confirmLabel={t('studio_delete', 'Delete')}

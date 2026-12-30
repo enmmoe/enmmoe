@@ -97,7 +97,7 @@ export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({
     const correct = choice === currentOrder.answer;
     const nextScore = correct ? score + 1 : score;
     setScore(nextScore);
-    setFeedback(correct ? 'Exact aesthetic match!' : `Customer hoped for ${currentOrder.answer}.`);
+    setFeedback(correct ? 'Exact aesthetic match!' : `Customer hoped for ${currentOrder.answer}`);
 
     if (round >= totalRounds) {
       finishGame(nextScore);

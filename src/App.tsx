@@ -28,6 +28,7 @@ import {
   INITIAL_NOTIFICATIONS,
 } from './data/socialMockData';
 import { useLanguage } from './utils/i18n';
+import { triggerHaptic } from './utils/telegram';
 
 // Views (keep PulseView eager as initial Home tab)
 import { BottomNav } from './components/BottomNav';
@@ -93,6 +94,11 @@ import { ENMMOE_AVATARS } from './data/enmmoeAvatars';
 import { getCanonicalWebtoonId } from './data/webtoonData';
 import { toLegacyWebtoonItem } from './utils/webtoonCatalogApi';
 import { useCachedCatalogSnapshot, useCatalogSeries } from './utils/useWebtoonCatalog';
+import {
+  getLoadedDevPreviewModalData,
+  isDevPosterPreviewActive,
+  isDevPreviewSeriesId,
+} from './dev/devPosterPreview';
 import { NavigationProvider, useNavigation, useBackLayer } from './navigation/NavigationContext';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { safeStorage } from './utils/storage';
@@ -471,8 +477,15 @@ const LiveBookRouteView: React.FC<
   onOpenUserProfile,
 }) => {
   const { t } = useLanguage();
-  const { data: series, isLoading, error, retry } = useCatalogSeries(bookId, Boolean(bookId));
+  const { data: series, isLoading, error, retry } = useCatalogSeries(bookId, Boolean(bookId), true);
   const book = useMemo(() => (series ? toLegacyWebtoonItem(series) : null), [series]);
+  const devPreviewModalData = useMemo(
+    () =>
+      book && isDevPosterPreviewActive() && isDevPreviewSeriesId(book.id)
+        ? (getLoadedDevPreviewModalData(book.id) ?? undefined)
+        : undefined,
+    [book]
+  );
 
   if (isLoading && !book) {
     return <ReaderRouteSkeleton isDark={theme === 'dark'} />;
@@ -492,7 +505,7 @@ const LiveBookRouteView: React.FC<
               title={t('series_not_found_title', 'Series not found')}
               description={t(
                 'series_not_found_desc',
-                'This series is not available right now.'
+                'This series is not available right now'
               )}
               actionLabel={t('explore_catalog', 'Explore catalog')}
               onAction={onOpenDiscover}
@@ -502,7 +515,7 @@ const LiveBookRouteView: React.FC<
               title={t('series_load_error_title', 'Unable to load series')}
               description={t(
                 'series_load_error_desc',
-                'Check your connection and try again.'
+                'Check your connection and try again'
               )}
               onRetry={retry}
               retryLabel={t('retry', 'Retry')}
@@ -547,6 +560,7 @@ const LiveBookRouteView: React.FC<
           currentUser={currentUser}
           onOpenUserProfile={onOpenUserProfile}
           theme={theme}
+          previewData={devPreviewModalData}
         />
       </Suspense>
     </ChunkErrorBoundary>
@@ -584,8 +598,15 @@ const LiveChapterRouteView: React.FC<
 }) => {
   const { t } = useLanguage();
   const hasBookId = Boolean(bookId && bookId.trim());
-  const { data: series, isLoading, error, retry } = useCatalogSeries(bookId || '', hasBookId);
+  const { data: series, isLoading, error, retry } = useCatalogSeries(bookId || '', hasBookId, true);
   const book = useMemo(() => (series ? toLegacyWebtoonItem(series) : null), [series]);
+  const devPreviewModalData = useMemo(
+    () =>
+      book && isDevPosterPreviewActive() && isDevPreviewSeriesId(book.id)
+        ? (getLoadedDevPreviewModalData(book.id) ?? undefined)
+        : undefined,
+    [book]
+  );
 
   if (!hasBookId) {
     return (
@@ -599,7 +620,7 @@ const LiveChapterRouteView: React.FC<
             title={t('chapter_link_incomplete', 'Unable to open chapter link')}
             description={t(
               'chapter_link_incomplete_desc',
-              'Open this chapter from its series page so we can load the right panels.'
+              'Open this chapter from its series page so we can load the right panels'
             )}
             actionLabel={t('explore_catalog', 'Explore catalog')}
             onAction={onOpenDiscover}
@@ -627,7 +648,7 @@ const LiveChapterRouteView: React.FC<
               title={t('chapter_unavailable_title', 'Chapter unavailable')}
               description={t(
                 'chapter_not_found_desc',
-                'This chapter is not available right now.'
+                'This chapter is not available right now'
               )}
               actionLabel={t('explore_catalog', 'Explore catalog')}
               onAction={onOpenDiscover}
@@ -637,7 +658,7 @@ const LiveChapterRouteView: React.FC<
               title={t('panels_load_error_title', 'Unable to load chapter')}
               description={t(
                 'panels_load_error_desc',
-                'Check your connection and try loading these panels again.'
+                'Check your connection and try loading these panels again'
               )}
               onRetry={retry}
               retryLabel={t('retry', 'Retry')}
@@ -684,6 +705,7 @@ const LiveChapterRouteView: React.FC<
           currentUser={currentUser}
           onOpenUserProfile={onOpenUserProfile}
           theme={theme}
+          previewData={devPreviewModalData}
         />
       </Suspense>
     </ChunkErrorBoundary>
@@ -860,7 +882,11 @@ function AppContent() {
     const list = Array.isArray(loaded) ? loaded : INITIAL_NOTIFICATIONS;
     const deduped = Array.from(new Map(list.map((n) => [n.id, n])).values());
     return deduped.map((n) =>
-      n.text === 'started following you.' ? { ...n, text: 'subscribed to you.' } : n
+      n.text === 'started following you.' ||
+      n.text === 'started following you' ||
+      n.text === 'subscribed to you.'
+        ? { ...n, text: 'subscribed to you' }
+        : n
     );
   });
 
@@ -3720,7 +3746,7 @@ function AppContent() {
     setAuthModalIdentifier(account.username || '');
     setSessionExpiredNotice(
       account.sessionExpired
-        ? t('session_expired_reauth', 'Sign in again to continue as @{username}.', {
+        ? t('session_expired_reauth', 'Sign in again to continue as @{username}', {
             username: account.username || account.name,
           })
         : null
@@ -3867,7 +3893,7 @@ function AppContent() {
     openHome();
     setShowAuthModal(true);
     showToast(
-      t('account_deleted_toast', 'Your account has been permanently deleted.'),
+      t('account_deleted_toast', 'Your account has been permanently deleted'),
       { type: 'info' }
     );
   }, [openHome, showToast, t, closeActiveWebSocket, clearAccountRuntimeState, resetAccountWebtoonPreferences]);
@@ -3895,7 +3921,7 @@ function AppContent() {
         return {
           ok: false,
           deletedForEveryone: false,
-          error: 'Could not delete this message for the other participant.',
+          error: 'Could not delete this message for the other participant',
         };
       }
       removeFromLocalState();
@@ -3908,7 +3934,7 @@ function AppContent() {
       return {
         ok: false,
         deletedForEveryone: false,
-        error: err?.message || 'Unable to delete this message for everyone.',
+        error: err?.message || 'Unable to delete this message for everyone',
       };
     }
   };
@@ -4504,6 +4530,23 @@ function AppContent() {
   const handleBottomNavTabChange = useCallback(
     (tab: NavDestination) => {
       if (tab === navActiveTab && !isDeepScreen) {
+        const container =
+          tab === 'home'
+            ? homeScrollRef.current
+            : tab === 'discover'
+            ? discoverScrollRef.current
+            : tab === 'pulse'
+            ? pulseScrollRef.current
+            : tab === 'profile'
+            ? profileScrollRef.current
+            : null;
+        if (container && container.scrollTop > 24) {
+          const reducedMotion =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+          triggerHaptic('light');
+          container.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+        }
         return;
       }
       if (tab === 'home') {
@@ -4614,7 +4657,7 @@ function AppContent() {
             <p className="text-[15px] text-[#636366] dark:text-[#98989D]">
               {t(
                 'auth_gate_subtitle',
-                'Sign in or create an account to read webtoons, follow creators, and message friends.'
+                'Sign in or create an account to read webtoons, follow creators, and message friends'
               )}
             </p>
             <button

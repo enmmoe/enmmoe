@@ -345,7 +345,7 @@ export const TikTokBubbleStyleModal: React.FC<TikTokBubbleStyleModalProps> = ({
               {t('bubble_styles', 'Bubble Styles')}
             </h2>
             <p className="text-[12.5px] sm:text-[13px] text-[#636366] dark:text-[#98989D] mt-0.5 sm:mt-1 leading-normal">
-              Applies to new outgoing messages across all chats.
+              Applies to new outgoing messages across all chats
             </p>
           </div>
 

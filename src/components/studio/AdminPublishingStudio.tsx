@@ -196,7 +196,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
         setStatusError(
           err instanceof Error
             ? err.message
-            : t('studio_status_unavailable', 'Publishing Studio is currently unavailable.')
+            : t('studio_status_unavailable', 'Publishing Studio is currently unavailable')
         );
       }
     } finally {
@@ -224,7 +224,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
       setSeriesListError(
         err instanceof Error
           ? err.message
-          : t('studio_series_load_error', 'Unable to load series.')
+          : t('studio_series_load_error', 'Unable to load series')
       );
     } finally {
       setSeriesListLoading(false);
@@ -491,7 +491,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
             title={t('studio_access_denied_title', 'Owner access required')}
             description={t(
               'studio_access_denied_desc',
-              'Publishing Studio is restricted to the authorized owner account.'
+              'Publishing Studio is restricted to the authorized owner account'
             )}
             actionLabel={t('back', 'Back')}
             onAction={onBack}
@@ -501,7 +501,7 @@ export const AdminPublishingStudio: React.FC<AdminPublishingStudioProps> = ({
             title={t('studio_status_unavailable_title', 'Studio unavailable')}
             description={
               statusError ||
-              t('studio_status_unavailable', 'Publishing Studio is currently unavailable.')
+              t('studio_status_unavailable', 'Publishing Studio is currently unavailable')
             }
             onRetry={loadStatus}
             retryLabel={t('retry', 'Retry')}

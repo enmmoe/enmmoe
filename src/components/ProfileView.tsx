@@ -1511,7 +1511,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
             <EmptyState
               icon={<AppIcon icon={ShieldBan} size="hero" />}
               title={`@${displayUser.username} is blocked`}
-              description="You won't see posts or messages from this account while it's blocked."
+              description="You won't see posts or messages from this account while it's blocked"
             />
           </div>
         ) : isOtherUser && isPrivateLocked ? (
@@ -1519,7 +1519,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
             <EmptyState
               icon={<AppIcon icon={Lock} size="hero" />}
               title={t('private_account_title', 'This Account is Private')}
-              description={`Subscribe to @${displayUser.username} to see their posts and public activity.`}
+              description={`Subscribe to @${displayUser.username} to see their posts and public activity`}
             />
           </div>
         ) : (
@@ -1648,8 +1648,8 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     title={t('no_posts_yet', 'No posts yet')}
                     description={
                       isOtherUser
-                        ? `Posts shared by ${displayUser.name} will appear here.`
-                        : 'Posts you publish will appear here.'
+                        ? `Posts shared by ${displayUser.name} will appear here`
+                        : 'Posts you publish will appear here'
                     }
                   />
                 ) : (
@@ -1873,13 +1873,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     <EmptyState
                       icon={<AppIcon icon={Lock} size="hero" />}
                       title={t('library_is_private', 'Library is Private')}
-                      description={`@${displayUser.username}'s library activity is private.`}
+                      description={`@${displayUser.username}'s library activity is private`}
                     />
                   ) : otherAuthoredSeries.length === 0 ? (
                     <EmptyState
                       icon={<AppIcon icon={BookOpen} size="hero" />}
                       title={t('no_public_library', 'No public library items yet')}
-                      description={`Public library items shared by ${displayUser.name} will appear here.`}
+                      description={`Public library items shared by ${displayUser.name} will appear here`}
                     />
                   ) : (
                     <>
@@ -2061,7 +2061,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         <EmptyState
                           icon={<AppIcon icon={Clock} size="hero" />}
                           title={t('no_series_in_progress', 'No series in progress')}
-                          description={t('series_start_reading_hint', 'Series you start reading will appear here.')}
+                          description={t('series_start_reading_hint', 'Series you start reading will appear here')}
                         />
                       ) : (
                         <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3.5 gap-y-5">
@@ -2095,7 +2095,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         <EmptyState
                           icon={<AppIcon icon={Bookmark} size="hero" />}
                           title={t('nothing_saved_yet', 'Nothing saved yet')}
-                          description="Series and posts you save will appear here."
+                          description="Series and posts you save will appear here"
                         />
                       ) : (
                         <div id="profile-saved-list" className="space-y-6">
@@ -2156,7 +2156,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                         <EmptyState
                           icon={<AppIcon icon={CheckCircle2} size="hero" />}
                           title={t('no_completed_series', 'No completed series yet')}
-                          description={t('completed_series_appear_here', 'Series you finish reading will appear here.')}
+                          description={t('completed_series_appear_here', 'Series you finish reading will appear here')}
                         />
                       ) : (
                         <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3.5 gap-y-5">
@@ -2176,7 +2176,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                       <EmptyState
                         icon={<AppIcon icon={Heart} size="hero" />}
                         title={t('no_likes_yet', 'No likes yet')}
-                        description={t('likes_appear_here', 'Series and posts you like will appear here.')}
+                        description={t('likes_appear_here', 'Series and posts you like will appear here')}
                       />
                     ) : (
                       <div id="profile-likes-list" className="space-y-6">
@@ -2267,8 +2267,8 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     title={t('no_reposts_yet', 'No reposts yet')}
                     description={
                       isOtherUser
-                        ? t('user_reposts_appear_here', 'Posts reposted by {name} will appear here.', { name: displayUser.name })
-                        : t('reposts_appear_here', 'Posts you repost from the feed will appear here.')
+                        ? t('user_reposts_appear_here', 'Posts reposted by {name} will appear here', { name: displayUser.name })
+                        : t('reposts_appear_here', 'Posts you repost from the feed will appear here')
                     }
                   />
                 ) : (
@@ -2523,13 +2523,13 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
                     <EmptyState
                       icon={<AppIcon icon={Lock} size="hero" />}
                       title={t('achievements_private', 'Achievements are Private')}
-                      description={`@${displayUser.username}'s achievements are private.`}
+                      description={`@${displayUser.username}'s achievements are private`}
                     />
                   ) : publicShowcasedBadges.length === 0 && !displayUser.achievementsCount ? (
                     <EmptyState
                       icon={<AppIcon icon={BookOpen} size="hero" />}
                       title={t('no_public_achievements', 'No public achievements yet')}
-                      description={`Badges showcased by ${displayUser.name} will appear here.`}
+                      description={`Badges showcased by ${displayUser.name} will appear here`}
                     />
                   ) : (
                     <>
@@ -2931,7 +2931,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
             />
             {currentUser.isVerified && (
               <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
-                {t('verified_badge_server_managed', 'Verified status is granted and managed automatically by enmmoe.')}
+                {t('verified_badge_server_managed', 'Verified status is granted and managed automatically by enmmoe')}
               </p>
             )}
           </div>
@@ -3416,7 +3416,7 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
             isOpen={isBlockConfirmOpen}
             onClose={() => setIsBlockConfirmOpen(false)}
             title={`${t('block', 'Block')} @${cleanUsername}?`}
-            description={`They won't be able to message you or find your posts and stories on enmmoe.`}
+            description={`They won't be able to message you or find your posts and stories on enmmoe`}
             confirmLabel={t('block', 'Block')}
             cancelLabel={t('cancel', 'Cancel')}
             destructive

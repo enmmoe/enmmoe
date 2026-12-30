@@ -70,7 +70,7 @@ export function computeFastHash(input: string): string {
 export async function processStoryImageFile(file: File): Promise<ProcessedStoryMedia> {
   const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   if (!allowedTypes.includes(file.type)) {
-    throw new Error('Please choose a JPG, PNG, WebP, or GIF image.');
+    throw new Error('Please choose a JPG, PNG, WebP, or GIF image');
   }
   if (file.size > 15 * 1024 * 1024) {
     throw new Error('Image is larger than 15 MB. Please choose a smaller image.');
@@ -79,7 +79,7 @@ export async function processStoryImageFile(file: File): Promise<ProcessedStoryM
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onerror = () => reject(new Error('Failed to read image file'));
     reader.readAsDataURL(file);
   });
 
@@ -87,7 +87,7 @@ export async function processStoryImageFile(file: File): Promise<ProcessedStoryM
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Could not decode selected image.'));
+    el.onerror = () => reject(new Error('Could not decode selected image'));
     el.src = dataUrl;
   });
 
@@ -105,7 +105,7 @@ export async function processStoryImageFile(file: File): Promise<ProcessedStoryM
   canvas.height = targetH;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('Canvas unavailable for image optimization.');
+    throw new Error('Canvas unavailable for image optimization');
   }
   ctx.drawImage(img, 0, 0, targetW, targetH);
 
@@ -137,13 +137,13 @@ export async function processStoryVideoFile(file: File): Promise<ProcessedStoryM
     throw new Error('Unsupported video format. Please select MP4, WebM, or MOV.');
   }
   if (file.size > 12 * 1024 * 1024) {
-    throw new Error('Video must be 12 MB or smaller for smooth story playback.');
+    throw new Error('Video must be 12 MB or smaller for smooth story playback');
   }
 
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read video file.'));
+    reader.onerror = () => reject(new Error('Failed to read video file'));
     reader.readAsDataURL(file);
   });
 
@@ -163,7 +163,7 @@ export async function processStoryVideoFile(file: File): Promise<ProcessedStoryM
         const dur = Number.isFinite(video.duration) ? video.duration : 0;
         if (dur > 31) {
           cleanup();
-          reject(new Error('Story videos can be up to 30 seconds long.'));
+          reject(new Error('Story videos can be up to 30 seconds long'));
           return;
         }
         try {
@@ -190,7 +190,7 @@ export async function processStoryVideoFile(file: File): Promise<ProcessedStoryM
 
       video.onerror = () => {
         cleanup();
-        reject(new Error('Could not load video metadata.'));
+        reject(new Error('Could not load video metadata'));
       };
 
       video.src = dataUrl;

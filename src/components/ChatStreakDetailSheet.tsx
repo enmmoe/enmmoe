@@ -866,7 +866,7 @@ export const ChatStreakDetailSheet: React.FC<ChatStreakDetailSheetProps> = ({
           <p className="text-[12px] text-[#636366] dark:text-[#98989D] px-1 leading-snug">
             {t(
               'pet_growth_rules',
-              'Mutual messages, feeding (+10 XP), and daily streaks grow your shared Maltese puppy together.'
+              'Mutual messages, feeding (+10 XP), and daily streaks grow your shared Maltese puppy together'
             )}
           </p>
         </div>

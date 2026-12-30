@@ -44,7 +44,8 @@ import {
   sanitizeExternalUrl,
   saveStoryDraft,
 } from '../utils/storyMedia';
-import { AppIcon, Avatar, BottomSheet, Button, Dialog, SmartImage, Toggle, VerifiedBadge, useToast } from './ui';
+import { useBackLayer } from '../navigation/NavigationContext';
+import { AppIcon, Avatar, BottomSheet, Button, Dialog, SmartImage, Toggle, VerifiedBadge, hasAnyOverlay, useToast } from './ui';
 import { AppleEmoji, EmojiText } from './AppleEmoji';
 import { useLanguage } from '../utils/i18n';
 
@@ -262,7 +263,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
         showToast('Photo ready', { type: 'success', durationMs: 1600 });
       }
     } catch (err: any) {
-      showToast(err?.message || 'Could not process media file.', { type: 'error' });
+      showToast(err?.message || 'Could not process media file', { type: 'error' });
     } finally {
       setIsProcessingMedia(false);
     }
@@ -390,11 +391,11 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
 
   const handlePublish = async () => {
     if (mediaType !== 'text' && !mediaUrl) {
-      showToast('Select photo, video, or switch to Text Story.', { type: 'error' });
+      showToast('Select photo, video, or switch to Text Story', { type: 'error' });
       return;
     }
     if (mediaType === 'text' && !caption.trim() && textOverlays.length === 0) {
-      showToast('Write text for your text story.', { type: 'error' });
+      showToast('Write text for your text story', { type: 'error' });
       return;
     }
     setIsPublishing(true);
@@ -430,13 +431,11 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
       resetCreator();
       onClose();
     } catch (err: any) {
-      showToast(err?.message || 'Failed to publish story.', { type: 'error' });
+      showToast(err?.message || 'Failed to publish story', { type: 'error' });
     } finally {
       setIsPublishing(false);
     }
   };
-
-  if (!isOpen) return null;
 
   const hasUnsavedWork =
     Boolean(caption.trim()) ||
@@ -444,6 +443,41 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
     stickers.length > 0 ||
     Boolean(poll) ||
     Boolean(drawingDataUrl);
+
+  const handleDismissStep = () => {
+    if (isPreviewMode) {
+      setIsPreviewMode(false);
+      return;
+    }
+    if (activeTool) {
+      setActiveTool(null);
+      return;
+    }
+    if (hasUnsavedWork) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    onClose();
+  };
+
+  useBackLayer(
+    isOpen && !activeTool && !showDiscardConfirm,
+    handleDismissStep,
+    'story-creator'
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || hasAnyOverlay()) return;
+      e.preventDefault();
+      handleDismissStep();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, isPreviewMode, activeTool, hasUnsavedWork, showDiscardConfirm]);
+
+  if (!isOpen) return null;
 
   return (
     <div
@@ -1495,7 +1529,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
         {isEditingCloseFriends ? (
           <div className="p-4 space-y-3">
             <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
-              Only people selected here can view stories shared to Close Friends.
+              Only people selected here can view stories shared to Close Friends
             </p>
             <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] max-h-64 overflow-y-auto">
               {creators.map((c) => {
@@ -1642,7 +1676,7 @@ export const StoryCreatorModal: React.FC<StoryCreatorModalProps> = ({
         isOpen={showDiscardConfirm}
         onClose={() => setShowDiscardConfirm(false)}
         title={t('discard_story_q', 'Discard Story?')}
-        description="You can save your work as a draft to finish later, or discard it now."
+        description="You can save your work as a draft to finish later, or discard it now"
         confirmLabel="Discard"
         destructive
         onConfirm={() => {

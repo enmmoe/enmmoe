@@ -19,6 +19,13 @@ import {
   toLegacyWebtoonItem,
 } from '../utils/webtoonCatalogApi';
 import { useWebtoonCatalog } from '../utils/useWebtoonCatalog';
+import {
+  filterLoadedDevPreviewSeries,
+  getLoadedDevPreviewModalData,
+  isDevPosterPreviewActive,
+  isDevPreviewSeriesId,
+  loadDevPosterPreviewFixtures,
+} from '../dev/devPosterPreview';
 import { formatLocalizedNumber, useLanguage } from '../utils/i18n';
 import { WebtoonReaderModal } from './WebtoonReaderModal';
 import { BackButton } from './BackButton';
@@ -99,7 +106,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
     isLoading: isCatalogLoading,
     error: catalogError,
     retry: retryCatalog,
-  } = useWebtoonCatalog({ limit: 100 });
+  } = useWebtoonCatalog({ limit: 100 }, true);
 
   // Live server-backed search state (with stale-response guard)
   const [remoteSearchSeries, setRemoteSearchSeries] = useState<CatalogSeries[]>([]);
@@ -140,6 +147,29 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
     }
 
     const seq = ++seriesSearchSeqRef.current;
+
+    if (isDevPosterPreviewActive()) {
+      const ready = filterLoadedDevPreviewSeries({ q, limit: 50 });
+      if (ready !== null) {
+        setRemoteSearchSeries(ready);
+        setIsSearchingSeries(false);
+        setSeriesSearchError(null);
+        return;
+      }
+      setIsSearchingSeries(true);
+      setSeriesSearchError(null);
+      void loadDevPosterPreviewFixtures().then((mod) => {
+        if (seriesSearchSeqRef.current !== seq) return;
+        setRemoteSearchSeries(mod ? mod.filterDevPreviewSeries({ q, limit: 50 }) : []);
+        setIsSearchingSeries(false);
+      });
+      return () => {
+        if (seriesSearchSeqRef.current === seq) {
+          seriesSearchSeqRef.current += 1;
+        }
+      };
+    }
+
     setIsSearchingSeries(true);
     setSeriesSearchError(null);
 
@@ -160,7 +190,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
             err instanceof CatalogApiError
               ? err
               : new CatalogApiError(
-                  err instanceof Error ? err.message : 'Unable to search series.',
+                  err instanceof Error ? err.message : 'Unable to search series',
                   0,
                   true
                 )
@@ -341,10 +371,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
         if (!cached || (err instanceof ApiError && (err.status === 401 || err.status === 429))) {
           const message =
             err instanceof ApiError && err.status === 401
-              ? t('sign_in_search_users', 'Please sign in to search users.')
+              ? t('sign_in_search_users', 'Please sign in to search users')
               : err instanceof ApiError && err.status === 429
               ? t('search_rate_limited', 'Too many searches. Please wait a moment and try again.')
-              : t('search_users_error', 'Could not load user search results.');
+              : t('search_users_error', 'Could not load user search results');
           setUserSearchError(message);
           if (!cached) {
             setSearchedUsers([]);
@@ -696,7 +726,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                     })}
                     description={t(
                       'no_users_found_hint',
-                      'Check the spelling or try searching without @.'
+                      'Check the spelling or try searching without @'
                     )}
                     actionLabel={t('clear_search', 'Clear Search')}
                     onAction={() => {
@@ -912,7 +942,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                       })}
                       description={t(
                         'no_results_hint',
-                        'Try searching a different title, creator, or genre.'
+                        'Try searching a different title, creator, or genre'
                       )}
                       actionLabel={t('clear_search', 'Clear Search')}
                       onAction={() => {
@@ -922,7 +952,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                     />
                   ) : (
                     <div className="bg-[#F2F2F7] dark:bg-[#1C1C1E] rounded-2xl px-4 py-4 text-[14px] text-[#636366] dark:text-[#98989D]">
-                      {t('no_series_match', 'No published series matched "{query}".', {
+                      {t('no_series_match', 'No published series matched "{query}"', {
                         query: searchQuery.trim(),
                       })}
                     </div>
@@ -933,7 +963,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
                     title={t('catalog_empty_title', 'No webtoons published yet')}
                     description={t(
                       'catalog_empty_desc',
-                      'New original stories will appear here as soon as they are published.'
+                      'New original stories will appear here as soon as they are published'
                     )}
                     actionLabel={t('refresh', 'Refresh')}
                     onAction={retryCatalog}
@@ -971,6 +1001,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
           isLiked={isWebtoonLiked(likedWebtoons, activeReadingWebtoon.id)}
           onToggleSubscribe={onToggleSubscribe}
           onToggleLike={onToggleLike}
+          previewData={
+            isDevPosterPreviewActive() && isDevPreviewSeriesId(activeReadingWebtoon.id)
+              ? (getLoadedDevPreviewModalData(activeReadingWebtoon.id) ?? undefined)
+              : undefined
+          }
           onSelectTag={(tag) => {
             setActiveReadingWebtoon(null);
             setActiveCategory('all');

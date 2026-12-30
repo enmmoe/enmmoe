@@ -12,7 +12,7 @@ import {
 import { useLanguage } from '../utils/i18n';
 import { SocialPost, Story, User } from '../types';
 import { ALL_WEBTOONS } from '../data/webtoonData';
-import { Avatar, Button, FullScreenScreen, SmartImage, TextField, useToast } from './ui';
+import { Avatar, Button, Dialog, FullScreenScreen, SmartImage, TextField, useToast } from './ui';
 
 interface CreateModalProps {
   isOpen: boolean;
@@ -43,6 +43,35 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   const [pollOptions, setPollOptions] = useState(['Yes, definitely', 'Not sure yet']);
   const [linkUrl, setLinkUrl] = useState('');
   const [linkTitle, setLinkTitle] = useState('');
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+
+  const hasUnsavedDraft =
+    Boolean(textCaption.trim()) ||
+    Boolean(location.trim()) ||
+    Boolean(tags.trim()) ||
+    Boolean(pollQuestion.trim()) ||
+    Boolean(linkUrl.trim()) ||
+    Boolean(linkTitle.trim());
+
+  const resetDraftAndClose = () => {
+    setTextCaption('');
+    setLocation('');
+    setTags('');
+    setMediaUrl('');
+    setPollQuestion('');
+    setLinkUrl('');
+    setLinkTitle('');
+    setShowDiscardConfirm(false);
+    onClose();
+  };
+
+  const requestClose = () => {
+    if (hasUnsavedDraft) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    onClose();
+  };
 
   const sampleImages = ALL_WEBTOONS.slice(0, 4).map((w) => w.coverImage);
 
@@ -105,7 +134,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         linkPreview: {
           url: linkUrl || 'https://enmmoe.app',
           title: linkTitle || 'Featured Series',
-          description: 'Explore creators, series, and community discussions.',
+          description: 'Explore creators, series, and community discussions',
           image: mediaUrl || sampleImages[0],
           siteName: 'enmmoe',
         },
@@ -123,12 +152,12 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   return (
     <FullScreenScreen
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={requestClose}
       leftAction="close"
       title={t('create_title', 'Create')}
       footer={
         <div className="flex items-center gap-2.5">
-          <Button type="button" variant="secondary" size="md" className="flex-1" onClick={onClose}>
+          <Button type="button" variant="secondary" size="md" className="flex-1" onClick={requestClose}>
             {t('cancel', 'Cancel')}
           </Button>
           <Button
@@ -322,6 +351,16 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         </div>
 
       </div>
+
+      <Dialog
+        isOpen={showDiscardConfirm}
+        onClose={() => setShowDiscardConfirm(false)}
+        title={t('discard', 'Discard')}
+        confirmLabel={t('discard', 'Discard')}
+        cancelLabel={t('cancel', 'Cancel')}
+        destructive
+        onConfirm={resetDraftAndClose}
+      />
     </FullScreenScreen>
   );
 };

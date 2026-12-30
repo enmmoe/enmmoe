@@ -357,12 +357,12 @@ export function formatStudioLoadError(
 ): string {
   if (status === 404) {
     if (target === 'chapter') {
-      return t('studio_chapter_not_found', 'This chapter could not be found.');
+      return t('studio_chapter_not_found', 'This chapter could not be found');
     }
     if (target === 'panels') {
-      return t('studio_panels_not_found', 'This chapter is no longer available.');
+      return t('studio_panels_not_found', 'This chapter is no longer available');
     }
-    return t('studio_series_not_found', 'This series could not be found.');
+    return t('studio_series_not_found', 'This series could not be found');
   }
   if (status === 503) {
     return t(
@@ -386,10 +386,10 @@ export function formatStudioLoadError(
     return rawMessage.trim();
   }
   if (target === 'panels') {
-    return t('studio_panels_load_error', 'Unable to load chapter panels.');
+    return t('studio_panels_load_error', 'Unable to load chapter panels');
   }
   if (target === 'chapter') {
-    return t('studio_chapter_load_error', 'Unable to load chapter.');
+    return t('studio_chapter_load_error', 'Unable to load chapter');
   }
-  return t('studio_series_load_error', 'Unable to load series.');
+  return t('studio_series_load_error', 'Unable to load series');
 }

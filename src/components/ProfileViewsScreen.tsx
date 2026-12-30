@@ -88,7 +88,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
     } catch {
       if (activeUserIdRef.current !== targetUserId) return;
       if (!hasLoadedOnceRef.current) {
-        setError(t('profile_views_error', 'Could not load profile visitors.'));
+        setError(t('profile_views_error', 'Could not load profile visitors'));
       }
     } finally {
       if (showSpinner && activeUserIdRef.current === targetUserId) {
@@ -146,7 +146,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
     } catch {
       if (activeUserIdRef.current !== targetUserId) return;
       setEnabled(prevEnabled);
-      setError(t('profile_views_error', 'Could not load profile visitors.'));
+      setError(t('profile_views_error', 'Could not load profile visitors'));
     } finally {
       if (activeUserIdRef.current === targetUserId) {
         setIsSavingToggle(false);
@@ -192,7 +192,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
             <p className="text-[13px] text-[#636366] dark:text-[#98989D] leading-snug mt-0.5">
               {t(
                 'profile_views_history_desc',
-                'See who viewed your profile and let others see when you viewed theirs.'
+                'See who viewed your profile and let others see when you viewed theirs'
               )}
             </p>
           </div>
@@ -260,7 +260,7 @@ export const ProfileViewsScreen: React.FC<ProfileViewsScreenProps> = React.memo(
               title={t('profile_views_empty_title', 'No profile visitors yet')}
               description={t(
                 'profile_views_empty_desc',
-                'People who visit your profile while Profile Views History is on will appear here.'
+                'People who visit your profile while Profile Views History is on will appear here'
               )}
             />
           </div>

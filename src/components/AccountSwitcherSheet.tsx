@@ -55,7 +55,7 @@ export const AccountSwitcherSheet: React.FC<AccountSwitcherSheetProps> = ({
           <div className="rounded-[14px] bg-[#FFFFFF] dark:bg-[#1C1C1E] divide-y-[0.5px] divide-black/[0.08] dark:divide-white/[0.12] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             {savedAccounts.length === 0 ? (
               <div className="px-4 py-5 text-center text-[14px] text-[#636366] dark:text-[#98989D]">
-                {t('no_saved_accounts', 'No accounts saved on this device yet.')}
+                {t('no_saved_accounts', 'No accounts saved on this device yet')}
               </div>
             ) : (
               savedAccounts.map((account) => {

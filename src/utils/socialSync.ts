@@ -335,7 +335,7 @@ function normalizeFetchFailure(
     );
   }
   if (scope.wasCallerAborted()) {
-    return new ApiError('Request was cancelled.', 0, 'aborted');
+    return new ApiError('Request was cancelled', 0, 'aborted');
   }
   return new ApiError(
     'Network error. Please check your connection and try again.',
@@ -491,7 +491,7 @@ export async function apiFetch(
   const scope = createRequestAbortScope(callerSignal, timeoutMs);
   if (scope.wasCallerAborted()) {
     scope.cleanup();
-    throw new ApiError('Request was cancelled.', 0, 'aborted');
+    throw new ApiError('Request was cancelled', 0, 'aborted');
   }
   try {
     const res = await fetch(resolveApiUrl(path), {
@@ -560,7 +560,7 @@ async function apiJson<T>(
   const scope = createRequestAbortScope(callerSignal, timeoutMs);
   if (scope.wasCallerAborted()) {
     scope.cleanup();
-    throw new ApiError('Request was cancelled.', 0, 'aborted');
+    throw new ApiError('Request was cancelled', 0, 'aborted');
   }
   try {
     const res = await fetch(resolveApiUrl(url), {

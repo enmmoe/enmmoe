@@ -423,7 +423,7 @@ export const GameCharacter3DStage = forwardRef<
         powerPreference: isMobile ? 'default' : 'high-performance',
       });
     } catch {
-      setErrorMsg('WebGL is unavailable on this browser.');
+      setErrorMsg('WebGL is unavailable on this browser');
       setIsLoading(false);
       return;
     }
@@ -726,7 +726,7 @@ export const GameCharacter3DStage = forwardRef<
         console.error('Official GLB load failed:', err);
         if (!cancelled) {
           setIsLoading(false);
-          setErrorMsg('Failed to load 3D character asset.');
+          setErrorMsg('Failed to load 3D character asset');
         }
       });
 

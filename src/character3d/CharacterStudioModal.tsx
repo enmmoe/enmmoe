@@ -236,7 +236,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
         alpha: false,
       });
     } catch {
-      setWebglError('WebGL is unavailable on this browser or device.');
+      setWebglError('WebGL is unavailable on this browser or device');
       return;
     }
 
@@ -393,7 +393,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
         .catch((err) => {
           console.error('Official GLB studio load error:', err);
           if (!disposed && token === activeReqToken) {
-            setGlbError('Failed to fetch official GLB character.');
+            setGlbError('Failed to fetch official GLB character');
             setGlbLoading(false);
           }
         });
@@ -789,8 +789,8 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                 </div>
                 <p className={`text-[12px] ${mutedTextCls}`}>
                   {inspectionReport?.hasFacialRig
-                    ? 'Driving embedded ARKit / facial morph targets natively.'
-                    : '0 morph targets detected in this GLB — expressions remain neutral until ARKit shape keys are added.'}
+                    ? 'Driving embedded ARKit / facial morph targets natively'
+                    : '0 morph targets detected in this GLB — expressions remain neutral until ARKit shape keys are added'}
                 </p>
               </div>
             )}

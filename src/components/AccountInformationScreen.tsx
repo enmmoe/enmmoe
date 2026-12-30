@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { CheckCircle2, ChevronRight } from 'lucide-react';
 import { BackButton } from './BackButton';
 import { User } from '../types';
@@ -7,9 +7,6 @@ import {
   AppIcon,
   EdgeSwipeBack,
   InsetGroupedSection,
-  IosLargeTitle,
-  IosNavHeader,
-  useNearestScrollScrolled,
 } from './ui';
 
 interface AccountInformationScreenProps {
@@ -28,8 +25,6 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
   onOpenEmailSheet,
 }) => {
   const { t, isRtl } = useLanguage();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const isScrolled = useNearestScrollScrolled(rootRef, 12);
 
   const fullName = [currentUser.name, currentUser.surname]
     .filter((part): part is string => Boolean(part && part.trim()))
@@ -135,28 +130,24 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
   return (
     <EdgeSwipeBack onBack={onBack}>
       <div
-        ref={rootRef}
         id="account-information-screen"
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="min-h-full w-full overflow-x-hidden flex flex-col bg-[#FFFFFF] dark:bg-[#000000] text-black dark:text-white select-none"
+        className="min-h-full w-full overflow-x-hidden flex flex-col bg-white dark:bg-[#000000] text-black dark:text-white select-none"
       >
-        <IosNavHeader
-          title={t('account_information', 'Account Information')}
-          largeTitle={t('account_information', 'Account Information')}
-          scrolled={isScrolled}
-          left={<BackButton id="account-info-back-btn" onClick={onBack} />}
-          unscrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
-          scrolledBgClassName="bg-[#FFFFFF] dark:bg-[#000000]"
-        />
+        <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#000000]/95 backdrop-blur-xl border-0">
+          <div className="max-w-2xl mx-auto flex items-center gap-2.5 px-3 min-h-[52px]">
+            <BackButton id="account-info-back-btn" onClick={onBack} />
+            <h1 className="text-[17px] font-semibold tracking-tight text-black dark:text-white text-start truncate">
+              {t('account_information', 'Account Information')}
+            </h1>
+          </div>
+        </header>
 
-        <main className="flex-1 w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-6 pt-1">
-          <IosLargeTitle
-            title={t('account_information', 'Account Information')}
-            collapsed={isScrolled}
-          />
-
+        <main className="flex-1 w-full max-w-2xl mx-auto pb-[max(3rem,env(safe-area-inset-bottom,12px))] space-y-6 pt-2">
           <InsetGroupedSection
             variant="plain"
+            className="[&>h2]:text-[#000000] dark:[&>h2]:text-[#FFFFFF] [&>h2]:px-4 [&>div]:border-0"
+            cardClassName="bg-[#FFFFFF] dark:bg-[#000000]"
             title={t('email_and_verification', 'Email & Verification')}
             insetDivider="text"
           >
@@ -164,16 +155,16 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
               id="account-info-email-row"
               type="button"
               onClick={onOpenEmailSheet}
-              className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+              className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3.5 text-start cursor-pointer transition-opacity active:opacity-70"
             >
-              <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
+              <span className="text-[16px] font-normal text-[#000000] dark:text-[#FFFFFF] shrink-0">
                 {t('email', 'Email')}
               </span>
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
                   id="account-info-email-value"
                   className={`text-[15px] truncate max-w-[200px] sm:max-w-[280px] ${
-                    displayEmail ? 'text-[#636366] dark:text-[#98989D]' : 'text-[#0A84FF]'
+                    displayEmail ? 'text-[#8E8E93] dark:text-[#98989D]' : 'text-[#0A84FF]'
                   }`}
                 >
                   {displayEmail || t('add_email', 'Add email')}
@@ -187,10 +178,10 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
                     <AppIcon icon={CheckCircle2} size="sm" className="text-[#0A84FF]" />
                   </span>
                 )}
-                <AppIcon
-                  icon={ChevronRight}
-                  size="sm"
-                  className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                <ChevronRight
+                  className="w-4 h-4 text-[#8E8E93] dark:text-[#98989D] shrink-0 rtl:rotate-180"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
                 />
               </div>
             </button>
@@ -200,23 +191,23 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
                 id="account-info-email-status-row"
                 type="button"
                 onClick={onOpenEmailSheet}
-                className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3.5 text-start cursor-pointer transition-opacity active:opacity-70"
               >
-                <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
+                <span className="text-[16px] font-normal text-[#000000] dark:text-[#FFFFFF] shrink-0">
                   {t('email_status', 'Email Status')}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span
                     className={`text-[15px] ${
-                      isEmailVerified ? 'text-[#0A84FF] font-medium' : 'text-[#636366] dark:text-[#98989D]'
+                      isEmailVerified ? 'text-[#0A84FF] font-medium' : 'text-[#8E8E93] dark:text-[#98989D]'
                     }`}
                   >
                     {isEmailVerified ? t('verified', 'Verified') : t('unverified', 'Unverified')}
                   </span>
-                  <AppIcon
-                    icon={ChevronRight}
-                    size="sm"
-                    className="text-[#C7C7CC] dark:text-[#636366] shrink-0 rtl:rotate-180"
+                  <ChevronRight
+                    className="w-4 h-4 text-[#8E8E93] dark:text-[#98989D] shrink-0 rtl:rotate-180"
+                    strokeWidth={1.8}
+                    aria-hidden="true"
                   />
                 </div>
               </button>
@@ -226,6 +217,8 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
           {infoRows.length > 0 && (
             <InsetGroupedSection
               variant="plain"
+              className="[&>h2]:text-[#000000] dark:[&>h2]:text-[#FFFFFF] [&>h2]:px-4 [&>div]:border-0"
+              cardClassName="bg-[#FFFFFF] dark:bg-[#000000]"
               title={t('settings_account', 'Account')}
               insetDivider="text"
             >
@@ -233,12 +226,12 @@ export const AccountInformationScreen: React.FC<AccountInformationScreenProps> =
                 <div
                   key={row.id}
                   id={row.id}
-                  className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-4"
+                  className="w-full min-h-[52px] px-4 py-3.5 flex items-center justify-between gap-3.5"
                 >
-                  <span className="text-[16px] font-normal text-black dark:text-white shrink-0">
+                  <span className="text-[16px] font-normal text-[#000000] dark:text-[#FFFFFF] shrink-0">
                     {row.label}
                   </span>
-                  <span className="text-[15px] text-[#636366] dark:text-[#98989D] text-end truncate min-w-0">
+                  <span className="text-[15px] text-[#8E8E93] dark:text-[#98989D] text-end truncate min-w-0">
                     {row.value}
                   </span>
                 </div>

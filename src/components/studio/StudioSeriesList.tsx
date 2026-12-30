@@ -200,9 +200,9 @@ export const StudioSeriesList: React.FC<StudioSeriesListProps> = ({
             series.length === 0
               ? t(
                   'studio_no_series_desc',
-                  'Create your first series to upload artwork, organize chapters, and publish.'
+                  'Create your first series to upload artwork, organize chapters, and publish'
                 )
-              : t('studio_no_matching_desc', 'Try a different search term or status filter.')
+              : t('studio_no_matching_desc', 'Try a different search term or status filter')
           }
           actionLabel={
             series.length === 0 && catalogReady

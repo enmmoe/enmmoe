@@ -27,14 +27,14 @@ export async function checkGeminiImageStatus(): Promise<GeminiImageStatus> {
       return {
         available: false,
         model: 'gemini-3.1-flash-lite-image',
-        reason: 'Could not reach artwork generation endpoint.',
+        reason: 'Could not reach artwork generation endpoint',
       };
     }
     const json = await res.json();
     return {
       available: Boolean(json?.available),
       model: String(json?.model || 'gemini-3.1-flash-lite-image'),
-      reason: String(json?.reason || 'Status checked.'),
+      reason: String(json?.reason || 'Status checked'),
     };
   } catch {
     return {
@@ -104,7 +104,7 @@ export async function requestArtworkGeneration(params: {
         status: 'cached',
         dataUrl: existing.dataUrl,
         source: existing.source,
-        message: 'Loaded from IndexedDB artwork cache.',
+        message: 'Loaded from IndexedDB artwork cache',
       };
     }
   }
@@ -160,7 +160,7 @@ export async function requestArtworkGeneration(params: {
       status: 'cached',
       dataUrl: compressed.dataUrl,
       source: 'gemini',
-      message: 'Generated & saved to IndexedDB cache.',
+      message: 'Generated & saved to IndexedDB cache',
       lastRequestedAt: Date.now(),
     };
   } catch {

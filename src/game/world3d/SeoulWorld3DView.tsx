@@ -281,7 +281,7 @@ export const SeoulWorld3DView: React.FC<SeoulWorld3DViewProps> = ({
         powerPreference: isMobile ? 'default' : 'high-performance',
       });
     } catch {
-      setContextError('WebGL is unavailable on this browser.');
+      setContextError('WebGL is unavailable on this browser');
       return;
     }
 
@@ -1189,7 +1189,7 @@ export const SeoulWorld3DView: React.FC<SeoulWorld3DViewProps> = ({
                 ))}
             </div>
             <p className="mt-2 text-[10px] text-[#64748B] dark:text-[#94A3B8]">
-              Original static GLB scans use whole-body motion until rigged copies are attached.
+              Original static GLB scans use whole-body motion until rigged copies are attached
             </p>
           </div>
         </div>

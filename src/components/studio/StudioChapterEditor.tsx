@@ -120,17 +120,17 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
       setFormError(
         t(
           'studio_chapter_slug_invalid',
-          'Chapter ID must start with a letter or number and contain only letters, numbers, hyphens, or underscores.'
+          'Chapter ID must start with a letter or number and contain only letters, numbers, hyphens, or underscores'
         )
       );
       return;
     }
     if (!Number.isInteger(parsedEpisodeNum) || parsedEpisodeNum < 1) {
-      setFormError(t('studio_episode_num_invalid', 'Episode number must be 1 or greater.'));
+      setFormError(t('studio_episode_num_invalid', 'Episode number must be 1 or greater'));
       return;
     }
     if (!title.trim()) {
-      setFormError(t('studio_chapter_title_required', 'Chapter title is required.'));
+      setFormError(t('studio_chapter_title_required', 'Chapter title is required'));
       return;
     }
 
@@ -163,7 +163,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
       setFormError(
         err instanceof Error
           ? err.message
-          : t('studio_chapter_save_failed', 'Unable to save chapter.')
+          : t('studio_chapter_save_failed', 'Unable to save chapter')
       );
     } finally {
       setIsSaving(false);
@@ -340,8 +340,8 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
           placeholder={`ep-${suggestedEpisodeNumber}`}
           helperText={
             isNew
-              ? t('studio_slug_hint', 'Cannot be changed after creation.')
-              : t('studio_slug_locked', 'Locked after creation to preserve links.')
+              ? t('studio_slug_hint', 'Cannot be changed after creation')
+              : t('studio_slug_locked', 'Locked after creation to preserve links')
           }
           className="bg-white dark:bg-[#2C2C2E] font-mono disabled:opacity-60"
         />
@@ -351,8 +351,8 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
             <p className="text-[15px] font-semibold">{t('studio_free_chapter', 'Free to read')}</p>
             <p className="text-[12px] text-[#636366] dark:text-[#98989D]">
               {isFree
-                ? t('studio_free_desc', 'Visible in the public catalog once published.')
-                : t('studio_restricted_desc', 'Marked as restricted episode access.')}
+                ? t('studio_free_desc', 'Visible in the public catalog once published')
+                : t('studio_restricted_desc', 'Marked as restricted episode access')}
             </p>
           </div>
           <Toggle
@@ -372,7 +372,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
                 {t('studio_thumbnail_label', 'Episode Thumbnail')}
               </h3>
               <p className="text-[12px] text-[#636366] dark:text-[#98989D] mt-0.5">
-                {t('studio_thumbnail_fallback_hint', 'Readers see the series cover if no thumbnail is set.')}
+                {t('studio_thumbnail_fallback_hint', 'Readers see the series cover if no thumbnail is set')}
               </p>
             </div>
           </div>
@@ -488,7 +488,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
           <p className="text-[13px] text-[#636366] dark:text-[#98989D]">
             {t(
               'studio_delete_chapter_hint',
-              'Deleting removes this chapter and queues its thumbnail and panels for background cleanup.'
+              'Deleting removes this chapter and queues its thumbnail and panels for background cleanup'
             )}
           </p>
           <Button
@@ -585,7 +585,7 @@ export const StudioChapterEditor: React.FC<StudioChapterEditorProps> = ({
         title={t('studio_delete_chapter_title', 'Delete chapter?')}
         description={t(
           'studio_delete_chapter_confirm_desc',
-          'This permanently deletes this chapter and queues all its panels for cleanup.'
+          'This permanently deletes this chapter and queues all its panels for cleanup'
         )}
         confirmLabel={t('studio_delete', 'Delete')}
         cancelLabel={t('cancel', 'Cancel')}

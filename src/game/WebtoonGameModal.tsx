@@ -26,7 +26,8 @@ import {
 } from './types';
 import { DialogueOverlay } from './components/DialogueOverlay';
 import { RelationshipsAndMenuView } from './components/RelationshipsAndMenuViews';
-import { useToast } from '../components/ui';
+import { useBackLayer } from '../navigation/NavigationContext';
+import { hasAnyOverlay, useToast } from '../components/ui';
 import { useLanguage } from '../utils/i18n';
 
 const LocationSceneView = React.lazy(() =>
@@ -87,7 +88,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
   useEffect(() => {
     const syncCheck = loadGameSaveSync(playerDefaultName);
     if (syncCheck.recoveredFromBackup) {
-      showToast('Recovered your progress from backup save.', { type: 'info' });
+      showToast('Recovered your progress from backup save', { type: 'info' });
     } else if (syncCheck.isNewSave) {
       void recoverGameSaveFromIDB().then((restored) => {
         if (restored) {
@@ -103,6 +104,33 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
     lines: DialogueLine[];
     unlockEventId?: string;
   } | null>(null);
+
+  const handleBackStep = () => {
+    if (dialogueSession) {
+      setDialogueSession(null);
+      return;
+    }
+    if (screen !== 'world' && initialMode !== 'studio') {
+      setScreen('world');
+      return;
+    }
+    onClose();
+  };
+
+  useBackLayer(isOpen, handleBackStep, 'webtoon-game-modal');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || hasAnyOverlay()) return;
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+      e.preventDefault();
+      handleBackStep();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, dialogueSession, screen, initialMode, onClose]);
 
   if (!isOpen) return null;
 
@@ -259,7 +287,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
       ownedOutfitIds: [...prev.ownedOutfitIds, outfit.id],
       player: { ...prev.player, equippedOutfitId: outfit.id, updatedAt: Date.now() },
     }));
-    showToast(`Purchased & equipped "${outfit.name}".`, { type: 'success' });
+    showToast(`Purchased & equipped "${outfit.name}"`, { type: 'success' });
     return true;
   };
 
@@ -267,7 +295,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
     const gift = GIFT_CATALOG.find((g) => g.id === giftId);
     if (!gift) return false;
     if (saveState.money < gift.price) {
-      showToast(`Need ₩${gift.price.toLocaleString()} for ${gift.name}.`, { type: 'error' });
+      showToast(`Need ₩${gift.price.toLocaleString()} for ${gift.name}`, { type: 'error' });
       return false;
     }
     commitSave((prev) => ({
@@ -278,7 +306,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
         [gift.id]: (prev.inventoryGifts[gift.id] || 0) + 1,
       },
     }));
-    showToast(`Bought ${gift.name}.`, { type: 'success' });
+    showToast(`Bought ${gift.name}`, { type: 'success' });
     return true;
   };
 
@@ -435,7 +463,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
                       };
                     });
                     showToast(
-                      `Café visit with ${partner.name.split(' ')[0]} (+${affectionGain} affection).`,
+                      `Café visit with ${partner.name.split(' ')[0]} (+${affectionGain} affection)`,
                       { type: 'success' }
                     );
                   }}
@@ -501,7 +529,7 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
                       ...prev,
                       studioGallery: [creation, ...prev.studioGallery].slice(0, 36),
                     }));
-                    showToast('Photo saved to IndexedDB album.', { type: 'success' });
+                    showToast('Photo saved to IndexedDB album', { type: 'success' });
                   }}
                   onDeletePhoto={(creationId) => {
                     commitSave((prev) => ({
@@ -519,13 +547,13 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
                             location: 'Seongsu Photo Studio',
                             tags: ['enmmoe', 'seoul'],
                           });
-                          showToast('Shared portrait to enmmoe+.', { type: 'success' });
+                          showToast('Shared portrait to enmmoe+', { type: 'success' });
                         }
                       : undefined
                   }
                   onSetAvatar={(dataUrl) => {
                     onSelectAvatar(dataUrl);
-                    showToast('Updated your enmmoe profile photo.', { type: 'success' });
+                    showToast('Updated your enmmoe profile photo', { type: 'success' });
                   }}
                 />
               </Suspense>
@@ -547,16 +575,16 @@ export const WebtoonGameModal: React.FC<WebtoonGameModalProps> = ({
                   const recovered = await recoverGameSaveFromIDB();
                   if (recovered) {
                     setSaveState(recovered);
-                    showToast('Recovered latest save from IndexedDB.', { type: 'success' });
+                    showToast('Recovered latest save from IndexedDB', { type: 'success' });
                   } else {
-                    showToast('Current save is already up to date.', { type: 'info' });
+                    showToast('Current save is already up to date', { type: 'info' });
                   }
                 }}
                 onResetGame={() => {
                   const fresh = resetGameSave(playerDefaultName);
                   setSaveState(fresh);
                   setScreen('world');
-                  showToast('Started fresh at Day 1 with ₩135,000.', { type: 'info' });
+                  showToast('Started fresh at Day 1 with ₩135,000', { type: 'info' });
                 }}
                 onOpenCustomizer={handleReturnTo3DWorld}
               />

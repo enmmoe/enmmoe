@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { User } from '../types';
 import { ENMMOE_AVATARS } from '../data/enmmoeAvatars';
-import { AppIcon, Avatar, BackButton, FullScreenScreen, useToast } from './ui';
+import { AppIcon, Avatar, BackButton, Dialog, FullScreenScreen, useToast } from './ui';
 import { useLanguage } from '../utils/i18n';
 
 interface EditProfileModalProps {
@@ -25,6 +25,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [bio, setBio] = useState(currentUser.bio || '');
   const [avatar, setAvatar] = useState(currentUser.avatar || ENMMOE_AVATARS[0].src);
   const [error, setError] = useState<string | null>(null);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -33,8 +34,22 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       setBio(currentUser.bio || '');
       setAvatar(currentUser.avatar || ENMMOE_AVATARS[0].src);
       setError(null);
+      setShowDiscardConfirm(false);
     }
   }, [isOpen, currentUser]);
+
+  const hasUnsavedTextChanges =
+    name.trim() !== (currentUser.name || '').trim() ||
+    username.replace(/^@/, '').trim() !== (currentUser.username || '').trim() ||
+    bio.trim() !== (currentUser.bio || '').trim();
+
+  const requestClose = () => {
+    if (hasUnsavedTextChanges) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    onClose();
+  };
 
   const handleSelectAvatar = (selectedSrc: string) => {
     setAvatar(selectedSrc);
@@ -69,13 +84,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     <FullScreenScreen
       id="edit-profile-modal-sheet"
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={requestClose}
       title={t('edit_profile', 'Edit Profile')}
       hideHeaderBorder
       bgClassName="bg-white dark:bg-[#000000]"
       headerBgClassName="bg-white dark:bg-[#000000] border-0"
       leftAction={
-        <BackButton id="edit-profile-back-btn" onClick={onClose} />
+        <BackButton id="edit-profile-back-btn" onClick={requestClose} />
       }
       headerRight={
         <button
@@ -170,6 +185,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             <input
               id="edit-profile-name-input"
               type="text"
+              autoComplete="name"
+              enterKeyHint="next"
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
@@ -190,6 +207,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             <input
               id="edit-profile-username-input"
               type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="next"
               value={username}
               onChange={(e) => {
                 setUsername(e.target.value);
@@ -210,6 +232,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             <textarea
               id="edit-profile-bio-input"
               rows={4}
+              enterKeyHint="done"
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder={t('bio_placeholder', 'Write a short bio...')}
@@ -218,6 +241,19 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           </div>
         </div>
       </div>
+
+      <Dialog
+        isOpen={showDiscardConfirm}
+        onClose={() => setShowDiscardConfirm(false)}
+        title={t('discard', 'Discard')}
+        confirmLabel={t('discard', 'Discard')}
+        cancelLabel={t('cancel', 'Cancel')}
+        destructive
+        onConfirm={() => {
+          setShowDiscardConfirm(false);
+          onClose();
+        }}
+      />
     </FullScreenScreen>
   );
 };

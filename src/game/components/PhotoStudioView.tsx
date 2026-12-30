@@ -508,7 +508,7 @@ export const PhotoStudioView: React.FC<PhotoStudioViewProps> = ({
               Gemini Photo Scene
             </p>
             <p className="text-[11px] text-[#8A7D85] line-clamp-2">
-              {aiSceneState.message || 'Optional illustrated scene generation using your saved character reference.'}
+              {aiSceneState.message || 'Optional illustrated scene generation using your saved character reference'}
             </p>
           </div>
           <button
